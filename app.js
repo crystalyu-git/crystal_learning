@@ -30,7 +30,23 @@ let cardChecks = {}; // { [cardId]: { "YYYY-MM-DD": true } } — 知識庫卡片
 let habitScrollInitialized = false;
 // 點擊展開完整名稱的習慣 id；打卡等重繪後維持展開狀態（只存記憶體，重新整理就收回）
 const expandedHabitNames = new Set();
+let habitSortMode = false; // 「調整順序」模式：名稱旁換成上移／下移鈕（只存記憶體）
 const HABIT_MAX_MONTHS_BACK = 11; // 打卡表最多回溯 11 個月，避免表格無限成長
+
+// 喝水：習慣追蹤固定第一列，點名稱進喝水分頁一瓶一瓶記。全部時段喝完那天才算打勾。
+// 時段與瓶數是使用者自己的喝水計畫（水瓶 350ml），cups 是每一瓶要喝的量，不滿一瓶的畫虛線
+const WATER_BOTTLE_ML = 350;
+const WATER_GOAL_ML = 2000;
+const WATER_SEGMENTS = [
+  { name: '早上起來', time: '起床～09:00', until: 9, ml: 300, bottles: '約 1 瓶', cups: [300] },
+  { name: '早上～中午', time: '09:00～12:00', until: 12, ml: 350, bottles: '1 瓶', cups: [350] },
+  { name: '中午～下班', time: '12:00～18:00', until: 18, ml: 850, bottles: '2.5 瓶', cups: [350, 350, 175] },
+  { name: '下班～睡覺', time: '18:00～睡前', until: 24, ml: 500, bottles: '1.5 瓶', cups: [350, 175] },
+];
+const WATER_TOTAL_CUPS = WATER_SEGMENTS.reduce((n, s) => n + s.cups.length, 0);
+// { "YYYY-MM-DD": ["0-0", "2-1", …] }：喝完的瓶（時段序號-第幾瓶）。跟著 __crystal_habits__ 那張隱藏卡片同步
+let waterLog = {};
+let waterViewDate = ''; // 喝水分頁正在看哪一天
 
 // 集合A／非A 日記：內容一律加密後才落地，beliefs 是解密後的明文，只存在記憶體
 let beliefs = []; // [{ id, date: "YYYY-MM-DD", belief, reframe, createdAt, updatedAt }]
@@ -665,6 +681,12 @@ function loadHabitsFromLocal() {
   } catch (e) {
     cardChecks = {};
   }
+  try {
+    const data = localStorage.getItem('crystal_water_log');
+    waterLog = data ? JSON.parse(data) : {};
+  } catch (e) {
+    waterLog = {};
+  }
 }
 
 function saveHabitsToLocal() {
@@ -677,6 +699,10 @@ function saveHabitChecksToLocal() {
 
 function saveCardChecksToLocal() {
   localStorage.setItem('crystal_card_checks', JSON.stringify(cardChecks));
+}
+
+function saveWaterLogToLocal() {
+  localStorage.setItem('crystal_water_log', JSON.stringify(waterLog));
 }
 
 // ── Database Proxy API ──
@@ -771,6 +797,8 @@ async function syncFromNotion() {
             habits = notionData.habits || [];
             habitChecks = notionData.habitChecks || {};
             cardChecks = notionData.cardChecks || {};
+            // 還沒更新的裝置推上來的卡片沒有 waterLog 欄位，這時保留本機的，別被清空
+            if (notionData.waterLog && typeof notionData.waterLog === 'object') waterLog = notionData.waterLog;
             langAliases = notionData.langAliases || {};
             langOrder = Array.isArray(notionData.langOrder) ? notionData.langOrder : [];
             tagAudioSource = notionData.tagAudioSource || {};
@@ -781,6 +809,7 @@ async function syncFromNotion() {
             saveHabitsToLocal();
             saveHabitChecksToLocal();
             saveCardChecksToLocal();
+            saveWaterLogToLocal();
           } else if (localUpdatedAt > notionUpdatedAt) {
             pushHabitsToNotion();
           }
@@ -1032,7 +1061,7 @@ function pushHabitsToNotion() {
     const habitsCard = {
       id: HABITS_CARD_ID,
       word: '__habits__',
-      meaning: JSON.stringify({ habits, habitChecks, cardChecks, langAliases, langOrder, tagAudioSource, ...stayCloudFields() }),
+      meaning: JSON.stringify({ habits, habitChecks, cardChecks, waterLog, langAliases, langOrder, tagAudioSource, ...stayCloudFields() }),
       example: localStorage.getItem('crystal_habit_updated_at') || String(Date.now()),
       pronunciation: '', category: '', audioUrl: '', lang: '',
       level: 0, nextReview: 0, createdAt: Date.now(), reviewCount: 0,
@@ -1450,7 +1479,7 @@ async function rotateBeliefPassphrase(oldPass, newPass, onProgress = () => {}) {
       } catch (e) {
         data = null;
       }
-      if (!data) data = { habits, habitChecks, cardChecks, langAliases, langOrder, tagAudioSource };
+      if (!data) data = { habits, habitChecks, cardChecks, waterLog, langAliases, langOrder, tagAudioSource };
       const habitsCard = {
         id: HABITS_CARD_ID,
         word: '__habits__',
@@ -2495,9 +2524,11 @@ function initNavigation() {
 function switchView(viewName) {
   if (!viewName) return;
   // Update nav
+  // 喝水分頁是從習慣追蹤點進去的，導覽列維持亮在習慣追蹤
+  const navView = viewName === 'water' ? 'habit' : viewName;
   $$('.nav-btn').forEach(btn => {
     if (btn.dataset.view) {
-      btn.classList.toggle('active', btn.dataset.view === viewName);
+      btn.classList.toggle('active', btn.dataset.view === navView);
     }
   });
 
@@ -2518,6 +2549,7 @@ function switchView(viewName) {
   if (viewName === 'review') startReviewSession();
   if (viewName === 'library') renderLibrary();
   if (viewName === 'habit') renderHabitTracker({ anchorToday: true });
+  if (viewName === 'water') renderWaterView();
   if (viewName === 'stay') renderStayView();
   if (viewName === 'belief') {
     // 每次進分頁都回到預設的「待補非A」，開頁就直接看到還沒轉的那幾則
@@ -3005,6 +3037,10 @@ function getHabitDateColumns() {
     const t = new Date(c.getFullYear(), c.getMonth(), c.getDate()).getTime();
     if (t < earliest) earliest = t;
   });
+  Object.keys(waterLog).forEach(key => {
+    const t = waterDateTs(key);
+    if (t && t < earliest) earliest = t;
+  });
   return buildTrackerColumns(earliest);
 }
 
@@ -3343,14 +3379,9 @@ function renderHabitTracker({ anchorToday = false } = {}) {
   const emptyState = $('#emptyHabit');
   if (!monthRow || !dayRow || !body) return;
 
-  emptyState.style.display = habits.length === 0 ? '' : 'none';
-  container.style.display = habits.length === 0 ? 'none' : '';
-  if (habits.length === 0) {
-    monthRow.innerHTML = '';
-    dayRow.innerHTML = '';
-    body.innerHTML = '';
-    return;
-  }
+  // 喝水是固定列，表格永遠不會是空的
+  emptyState.style.display = 'none';
+  container.style.display = '';
 
   const prevScrollLeft = container.scrollLeft;
   const cols = getHabitDateColumns();
@@ -3358,8 +3389,8 @@ function renderHabitTracker({ anchorToday = false } = {}) {
 
   renderTrackerHead(monthRow, dayRow, cols, today, '習慣', true);
 
-  // Habit rows
-  body.innerHTML = habits.map(h => {
+  // Habit rows（喝水固定在第一列）
+  body.innerHTML = waterHabitRowHtml(cols) + habits.map((h, hi) => {
     const cellsHtml = cols.map((ts, idx) => {
       const key = habitDateKey(ts);
       const checked = isHabitChecked(h.id, key);
@@ -3377,10 +3408,17 @@ function renderHabitTracker({ anchorToday = false } = {}) {
         <div class="habit-name-cell">
           <span class="habit-name-text${expandedHabitNames.has(h.id) ? ' is-expanded' : ''}" data-habit-id="${h.id}" title="${escapeHtml(h.name)}">${escapeHtml(h.name)}</span>
           <div class="habit-name-actions">
+            ${habitSortMode ? `
+            <button type="button" class="habit-move-btn" data-habit-id="${h.id}" data-dir="-1" aria-label="${escapeHtml(h.name)} 上移"${hi === 0 ? ' disabled' : ''}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>
+            </button>
+            <button type="button" class="habit-move-btn" data-habit-id="${h.id}" data-dir="1" aria-label="${escapeHtml(h.name)} 下移"${hi === habits.length - 1 ? ' disabled' : ''}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+            </button>` : `
             <button type="button" class="habit-edit-btn" data-habit-id="${h.id}" title="編輯名稱">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
             </button>
-            <button type="button" class="habit-delete-btn" data-habit-id="${h.id}" title="刪除習慣">×</button>
+            <button type="button" class="habit-delete-btn" data-habit-id="${h.id}" title="刪除習慣">×</button>`}
           </div>
         </div>
       </td>
@@ -4042,6 +4080,21 @@ function initHabitTracker() {
 
   const body = $('#habitTrackerBody');
   body.addEventListener('click', (e) => {
+    const waterLink = e.target.closest('.habit-water-link');
+    if (waterLink) {
+      openWaterView(habitDateKey(getToday()));
+      return;
+    }
+    const waterCell = e.target.closest('.water-check-cell');
+    if (waterCell) {
+      openWaterView(waterCell.dataset.date);
+      return;
+    }
+    const moveBtn = e.target.closest('.habit-move-btn');
+    if (moveBtn) {
+      moveHabit(moveBtn.dataset.habitId, Number(moveBtn.dataset.dir));
+      return;
+    }
     const editBtn = e.target.closest('.habit-edit-btn');
     if (editBtn) {
       const nameEl = editBtn.closest('.habit-name-cell')?.querySelector('.habit-name-text');
@@ -4080,7 +4133,208 @@ function initHabitTracker() {
     }
   });
 
+  $('#habitSortBtn').addEventListener('click', () => {
+    habitSortMode = !habitSortMode;
+    const btn = $('#habitSortBtn');
+    btn.classList.toggle('is-active', habitSortMode);
+    btn.setAttribute('aria-pressed', String(habitSortMode));
+    btn.querySelector('span').textContent = habitSortMode ? '完成' : '調整順序';
+    renderHabitTracker();
+  });
+
   initHabitDragScroll($('#habitTrackerScroll'));
+  initWaterView();
+}
+
+// 上移／下移一格（喝水固定在第一列，不參與排序）
+function moveHabit(id, dir) {
+  const i = habits.findIndex(h => h.id === id);
+  const j = i + dir;
+  if (i === -1 || j < 0 || j >= habits.length) return;
+  [habits[i], habits[j]] = [habits[j], habits[i]];
+  saveHabitsToLocal();
+  markHabitsUpdated();
+  renderHabitTracker();
+}
+
+/* ── 喝水 ── */
+
+function waterDateTs(key) {
+  const [y, m, d] = String(key).split('-').map(Number);
+  return y && m && d ? new Date(y, m - 1, d).getTime() : 0;
+}
+
+function waterFilled(key) {
+  return new Set(Array.isArray(waterLog[key]) ? waterLog[key] : []);
+}
+
+function waterFilledCount(key) {
+  const filled = waterFilled(key);
+  let n = 0;
+  WATER_SEGMENTS.forEach((seg, si) => seg.cups.forEach((cap, ci) => { if (filled.has(si + '-' + ci)) n++; }));
+  return n;
+}
+
+function isWaterDone(key) {
+  return waterFilledCount(key) === WATER_TOTAL_CUPS;
+}
+
+// 已喝的量：喝完的時段照計畫的量算（瓶數是約略值，加總才會剛好 2000ml），沒喝完的照瓶加總
+function waterDoneMl(key) {
+  const filled = waterFilled(key);
+  return WATER_SEGMENTS.reduce((sum, seg, si) => {
+    const caps = seg.cups.filter((cap, ci) => filled.has(si + '-' + ci));
+    return sum + (caps.length === seg.cups.length ? seg.ml : Math.min(seg.ml, caps.reduce((a, b) => a + b, 0)));
+  }, 0);
+}
+
+function waterHabitRowHtml(cols) {
+  const cellsHtml = cols.map((ts, idx) => {
+    const key = habitDateKey(ts);
+    const done = isWaterDone(key);
+    const prevDone = idx > 0 && isWaterDone(habitDateKey(cols[idx - 1]));
+    const nextDone = idx < cols.length - 1 && isWaterDone(habitDateKey(cols[idx + 1]));
+    const count = done ? WATER_TOTAL_CUPS : waterFilledCount(key);
+    const cls = ['habit-check-cell', 'water-check-cell'];
+    if (done) cls.push('checked');
+    if (done && prevDone) cls.push('connect-prev');
+    if (done && nextDone) cls.push('connect-next');
+    // 喝了一部分：方塊從下往上填到對應高度，像水位
+    const partial = !done && count > 0;
+    if (partial) cls.push('is-partial');
+    const style = partial ? ` style="--water-level:${Math.round(count / WATER_TOTAL_CUPS * 100)}%"` : '';
+    return `<td><button type="button" class="${cls.join(' ')}" data-date="${key}"${style} aria-label="喝水 ${key}（${count}/${WATER_TOTAL_CUPS} 瓶）"><span class="habit-check-dot"></span></button></td>`;
+  }).join('');
+  const maxStreak = currentMonthMaxStreak(key => isWaterDone(key));
+  return `<tr class="habit-water-row">
+    <td class="habit-name-col">
+      <div class="habit-name-cell">
+        <button type="button" class="habit-water-link" aria-label="喝水：開啟喝水紀錄">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 2.5s6 6.6 6 11a6 6 0 0 1-12 0c0-4.4 6-11 6-11z"/></svg>
+          <span>喝水</span>
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+        </button>
+      </div>
+    </td>
+    ${cellsHtml}
+    <td class="habit-streak-col"><span class="habit-streak-badge"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>${maxStreak}</span></td>
+  </tr>`;
+}
+
+function openWaterView(dateKey) {
+  waterViewDate = dateKey || habitDateKey(getToday());
+  switchView('water');
+  window.scrollTo(0, 0);
+}
+
+// 水瓶圖示：照使用者的水瓶畫（提把＋瓶蓋直接接瓶身），喝完從瓶底塗滿主題強調色。
+// 不滿一瓶的用虛線標出該喝到的高度，喝完只塗到虛線
+function waterBottleSvg(ratio, filled) {
+  const BODY_Y = 26, BODY_H = 46, BOTTOM = BODY_Y + BODY_H;
+  const level = BODY_H * ratio;
+  const clipId = 'waterClip' + Math.random().toString(36).slice(2, 8);
+  const line = ratio < 1
+    ? `<line class="water-bottle-target" x1="8" x2="38" y1="${BOTTOM - level}" y2="${BOTTOM - level}"/>`
+    : '';
+  return `<svg width="46" height="75" viewBox="0 0 46 75" aria-hidden="true">
+    <defs><clipPath id="${clipId}"><rect x="6" y="${BODY_Y}" width="34" height="${BODY_H}" rx="7"/></clipPath></defs>
+    <rect class="water-bottle-cap" x="11" y="2" width="24" height="12" rx="6" fill="none" stroke-width="3"/>
+    <rect class="water-bottle-cap-fill" x="7" y="12" width="32" height="14" rx="4"/>
+    <rect class="water-bottle-glass" x="6" y="${BODY_Y}" width="34" height="${BODY_H}" rx="7"/>
+    ${filled ? `<rect class="water-bottle-water" x="6" y="${BOTTOM - level}" width="34" height="${level}" clip-path="url(#${clipId})"/>` : ''}
+    <path class="water-bottle-ticks" d="M33 37h4M34 45h3M33 53h4M34 61h3"/>
+    ${line}
+    <rect class="water-bottle-outline" x="6" y="${BODY_Y}" width="34" height="${BODY_H}" rx="7" fill="none" stroke-width="2"/>
+  </svg>`;
+}
+
+function formatWaterDate(key) {
+  const d = new Date(waterDateTs(key));
+  const weekdays = ['日', '一', '二', '三', '四', '五', '六'];
+  return `${d.getMonth() + 1}/${d.getDate()}（${weekdays[d.getDay()]}）`;
+}
+
+function renderWaterView() {
+  const wrap = $('#waterSegments');
+  if (!wrap) return;
+  const todayKey = habitDateKey(getToday());
+  if (!waterViewDate || waterDateTs(waterViewDate) > getToday()) waterViewDate = todayKey;
+  const key = waterViewDate;
+  const isToday = key === todayKey;
+  const filled = waterFilled(key);
+  const count = waterFilledCount(key);
+  const doneMl = waterDoneMl(key);
+
+  $('#waterDateLabel').textContent = formatWaterDate(key) + (isToday ? '・今天' : '');
+  $('#waterNextDay').disabled = isToday;
+  $('#waterTotalMl').textContent = doneMl.toLocaleString();
+  $('#waterTotalSub').textContent = `/ ${WATER_GOAL_ML.toLocaleString()} ml・${count}/${WATER_TOTAL_CUPS} 瓶`;
+  $('#waterProgressBar').style.width = Math.min(100, Math.round(doneMl / WATER_GOAL_ML * 100)) + '%';
+
+  // 只有看今天時才標「現在」是哪一段
+  const hour = new Date().getHours();
+  const nowIdx = isToday ? WATER_SEGMENTS.findIndex(seg => hour < seg.until) : -1;
+
+  wrap.innerHTML = WATER_SEGMENTS.map((seg, si) => {
+    const left = seg.cups.filter((cap, ci) => !filled.has(si + '-' + ci)).length;
+    const complete = left === 0;
+    const cupsHtml = seg.cups.map((cap, ci) => {
+      const cupKey = si + '-' + ci;
+      const isFilled = filled.has(cupKey);
+      const ratio = Math.min(1, cap / WATER_BOTTLE_ML);
+      const label = ratio >= 1 ? '1 瓶' : (cap * 2 === WATER_BOTTLE_ML ? '半瓶' : `${cap}ml`);
+      return `<div class="water-cup">
+        <button type="button" class="water-cup-btn${isFilled ? ' is-filled' : ''}" data-cup="${cupKey}" aria-pressed="${isFilled}" aria-label="${seg.name} 第 ${ci + 1} 瓶 ${cap}ml">${waterBottleSvg(ratio, isFilled)}</button>
+        <span class="water-cup-label">${label}</span>
+      </div>`;
+    }).join('');
+    return `<section class="water-segment${si === nowIdx ? ' is-now' : ''}${complete ? ' is-complete' : ''}">
+      <div class="water-segment-head">
+        <div class="water-segment-title">
+          <div class="water-segment-name">
+            <h2>${seg.name}</h2>
+            ${si === nowIdx ? '<span class="water-now-badge">現在</span>' : ''}
+            ${complete ? '<svg class="water-done-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="這段已完成"><path d="M5 12l5 5 9-10"/></svg>' : ''}
+          </div>
+          <span class="water-segment-time">${seg.time}</span>
+        </div>
+        <div class="water-segment-goal">
+          <strong>${seg.ml} ml</strong>
+          <span>${seg.bottles}・${complete ? '完成' : `剩 ${left} 瓶`}</span>
+        </div>
+      </div>
+      <div class="water-cups">${cupsHtml}</div>
+    </section>`;
+  }).join('');
+}
+
+function toggleWaterCup(cupKey) {
+  const key = waterViewDate || habitDateKey(getToday());
+  const filled = waterFilled(key);
+  if (filled.has(cupKey)) filled.delete(cupKey);
+  else filled.add(cupKey);
+  if (filled.size) waterLog[key] = [...filled].sort();
+  else delete waterLog[key];
+  saveWaterLogToLocal();
+  markHabitsUpdated();
+  renderWaterView();
+}
+
+function shiftWaterDate(days) {
+  const next = addDays(waterDateTs(waterViewDate || habitDateKey(getToday())), days);
+  if (next > getToday()) return;
+  waterViewDate = habitDateKey(next);
+  renderWaterView();
+}
+
+function initWaterView() {
+  $('#waterBackBtn').addEventListener('click', () => switchView('habit'));
+  $('#waterPrevDay').addEventListener('click', () => shiftWaterDate(-1));
+  $('#waterNextDay').addEventListener('click', () => shiftWaterDate(1));
+  $('#waterSegments').addEventListener('click', (e) => {
+    const btn = e.target.closest('.water-cup-btn');
+    if (btn) toggleWaterCup(btn.dataset.cup);
+  });
 }
 
 /* ── 集合A／非A 日記 UI ── */
