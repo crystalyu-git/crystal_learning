@@ -99,7 +99,7 @@ function doPost(e) {
 
         // 休息頁是從 TG 連結打開的，那台瀏覽器不一定設定過 APP_SECRET（例如 iPhone 的 Safari），
         // 所以改用每次提醒各自產生的 token 驗證：只能改那一筆休息紀錄，動不到別的資料
-        if (body.action === 'breakStart' || body.action === 'breakDone' || body.action === 'breakEyeStart') {
+        if (['breakStart', 'breakDone', 'breakEyeStart', 'breakEyeFar'].indexOf(body.action) !== -1) {
             return handleBreakAction(body);
         }
 
@@ -750,7 +750,7 @@ const BREAK_SNOOZE_OPTIONS = [5, 15];
 const BREAK_HEADERS = ['id', 'time', 'type', 'status', 'snoozeCount', 'remindedAt', 'startedAt',
     'doneAt', 'steps', 'method', 'chatId', 'messageId', 'token'];
 const BREAK_TEXT = {
-    eye: '👀 Take a break・護眼\n按 GO → 開始，鎖上手機閉眼；手錶震一下就張開看遠方，再震一下就完成',
+    eye: '👀 Take a break・護眼\n按 GO → 開始，鎖上手機閉眼；手錶震一下就張開眼睛，回畫面按「開始看遠方」，再震一下就完成',
     move: '🚶 Take a break・起身動一動\n拿著手機走一圈、伸展一下、喝口水',
 };
 
@@ -992,9 +992,9 @@ function handleBreakSnooze(callbackQuery) {
     }
 }
 
-// 休息頁回報：breakStart（打開頁面）／breakDone（做完）／breakEyeStart（護眼開始，後端計時）
+// 休息頁回報：breakStart（打開頁面）／breakDone（做完）／breakEyeStart、breakEyeFar（護眼兩段，後端計時）
 function handleBreakAction(body) {
-    if (body.action === 'breakEyeStart') return handleBreakEye(body);
+    if (body.action === 'breakEyeStart' || body.action === 'breakEyeFar') return handleBreakEye(body);
 
     const lock = LockService.getScriptLock();
     if (!lock.tryLock(10000)) return jsonResponse({ success: false, error: '忙碌中，請再試一次' });
@@ -1079,13 +1079,17 @@ function notifyBreakDone(rec, text) {
     }
 }
 
-// 護眼由後端計時：閉眼 20 秒 → TG「張開眼睛」→ 看遠方 20 秒 → TG「✅ 完成」。
-// 手機鎖著時 TG 通知會轉到 Apple Watch 震動，整段都不用看螢幕。
-// 網頁那端就算因為鎖屏斷線，這支函式也會跑完（Apps Script 不會因為用戶端離開而中斷）
+// 護眼分兩段，都由後端計時：
+//   1. breakEyeStart：閉眼 20 秒 → TG「張開眼睛」（手機鎖著時會轉到 Apple Watch 震動）
+//   2. breakEyeFar：回到畫面按「開始看遠方」→ 看遠方 20 秒 → 刪掉「張開眼睛」那則、另發 ✅ 完成
+// 網頁那端就算因為鎖屏斷線，後端也會跑完（Apps Script 不會因為用戶端離開而中斷）
 const BREAK_EYE_CLOSE_MS = 20 * 1000;
 const BREAK_EYE_FAR_MS = 20 * 1000;
+const BREAK_EYE_MSG_CACHE_SEC = 30 * 60; // 「張開眼睛」訊息 id 留多久，等使用者按看遠方後刪掉
 
 function handleBreakEye(body) {
+    const isFar = body.action === 'breakEyeFar';
+    const cache = CacheService.getScriptCache();
     const lock = LockService.getScriptLock();
     if (!lock.tryLock(10000)) return jsonResponse({ success: false, error: '忙碌中，請再試一次' });
     let rec;
@@ -1094,27 +1098,31 @@ function handleBreakEye(body) {
         if (found.error) return found.error;
         rec = found.rec;
         if (rec.status === 'done') return jsonResponse({ success: true, type: rec.type, status: 'done' });
-        // 重複按開始（或重新整理頁面）不要跑兩輪
-        const cache = CacheService.getScriptCache();
-        if (cache.get('break_eye_' + rec.id)) return jsonResponse({ success: true, type: rec.type, status: 'running' });
-        cache.put('break_eye_' + rec.id, '1', 120);
-        writeBreakFields(found.sheet, found.row, { status: 'started', startedAt: rec.startedAt || Date.now() });
+        // 重複按（或重新整理頁面）不要跑兩輪
+        const runKey = (isFar ? 'break_eye_far_' : 'break_eye_close_') + rec.id;
+        if (cache.get(runKey)) return jsonResponse({ success: true, type: rec.type, status: 'running' });
+        cache.put(runKey, '1', 120);
+        if (rec.status !== 'started') {
+            writeBreakFields(found.sheet, found.row, { status: 'started', startedAt: rec.startedAt || Date.now() });
+        }
         stopSnoozeIfActive(rec.id);
     } finally {
         lock.releaseLock();
     }
 
     // 等待期間不持有鎖，breakTick 照常每分鐘執行
-    Utilities.sleep(BREAK_EYE_CLOSE_MS);
-    let farMsgId = null;
-    try {
-        const json = tgApi('sendMessage', { chat_id: rec.chatId, text: '👀 張開眼睛，看向 6 公尺外 20 秒' });
-        if (json.ok) farMsgId = json.result.message_id;
-    } catch (e) {
-        Logger.log('TG 看遠方提示失敗：' + e);
+    if (!isFar) {
+        Utilities.sleep(BREAK_EYE_CLOSE_MS);
+        try {
+            const json = tgApi('sendMessage', { chat_id: rec.chatId, text: '👀 張開眼睛，回到畫面按「開始看遠方」' });
+            if (json.ok) cache.put('break_eye_msg_' + rec.id, String(json.result.message_id), BREAK_EYE_MSG_CACHE_SEC);
+        } catch (e) {
+            Logger.log('TG 張開眼睛提示失敗：' + e);
+        }
+        return jsonResponse({ success: true, type: rec.type, status: 'closed' });
     }
-    Utilities.sleep(BREAK_EYE_FAR_MS);
 
+    Utilities.sleep(BREAK_EYE_FAR_MS);
     const lock2 = LockService.getScriptLock();
     lock2.waitLock(20000);
     try {
@@ -1126,8 +1134,9 @@ function handleBreakEye(body) {
     } finally {
         lock2.releaseLock();
     }
-    if (farMsgId) {
-        try { tgApi('deleteMessage', { chat_id: rec.chatId, message_id: farMsgId }); } catch (e) { }
+    const openMsgId = cache.get('break_eye_msg_' + rec.id);
+    if (openMsgId) {
+        try { tgApi('deleteMessage', { chat_id: rec.chatId, message_id: Number(openMsgId) }); } catch (e) { }
     }
     notifyBreakDone(rec, `✅ ${formatBreakTime(rec.remindedAt)} 護眼完成`);
     return jsonResponse({ success: true, type: rec.type, status: 'done' });

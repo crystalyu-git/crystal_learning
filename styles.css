@@ -4486,14 +4486,11 @@ select.form-input {
 
 .break-ring-bar {
   fill: none;
+  /* 閉眼、看遠方、起身、完成都用主題強調色 */
   stroke: var(--accent-primary);
   stroke-width: 8;
   stroke-linecap: round;
   transition: stroke-dashoffset 0.25s linear, stroke 0.3s;
-}
-
-.break-ring.is-done .break-ring-bar {
-  stroke: var(--accent-success);
 }
 
 /* 眨眼提示：圓環輕輕收縮一下 */
@@ -4707,9 +4704,4 @@ select.form-input {
   .break-summary-item {
     padding: 0.65rem 0.75rem;
   }
-}
-
-/* 閉眼階段：圓環換成柔和的次要色，跟「看遠方」區分 */
-.break-ring.is-closed .break-ring-bar {
-  stroke: var(--accent-secondary);
 }

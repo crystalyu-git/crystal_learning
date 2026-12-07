@@ -4,8 +4,8 @@
 // 真的做完（倒數跑完／步數走滿）才回報後端，光打開頁面不算完成
 // =============================================
 
-const EYE_CLOSE_SECONDS = 20;    // 先閉眼休息 20 秒（實際計時在後端 BREAK_EYE_CLOSE_MS）
-const EYE_SECONDS = 20;          // 20-20-20：再看遠處 20 秒（後端 BREAK_EYE_FAR_MS）
+const EYE_CLOSE_SECONDS = 20;    // 先閉眼 20 秒（實際計時在後端 BREAK_EYE_CLOSE_MS）
+const EYE_SECONDS = 20;          // 20-20-20：按「開始看遠方」後看遠處 20 秒（後端 BREAK_EYE_FAR_MS）
 const MOVE_TARGET_STEPS = 150;   // 起身要走滿的步數（約 1.5～2 分鐘）
 const MOVE_FALLBACK_SECONDS = 180; // 沒有動作感應時改用的倒數（3 分鐘）
 const MOTION_PROBE_MS = 3000;    // 按開始後多久內沒收到感應資料就判定這台裝置不支援
@@ -118,65 +118,103 @@ function beep(times = 1) {
   }
 }
 
-// ── 護眼：閉眼 20 秒 → 看遠方 20 秒，由後端計時並用 TG 通知提示 ──
-// iPhone 網頁不能震動，但手機鎖著時 TG 通知會轉到 Apple Watch 震動，
-// 所以按開始後就可以鎖手機閉眼。畫面上的倒數只是給沒鎖手機時看的，照實際經過時間走、不會暫停
-let eyeStartedAt = 0;
+// ── 護眼：閉眼 20 秒 →（TG 通知）→ 按「開始看遠方」→ 看遠方 20 秒 →（TG 通知）完成 ──
+// 兩段都由後端計時並用 TG 通知提示：iPhone 網頁不能震動，但手機鎖著時 TG 通知會轉到 Apple Watch 震動，
+// 所以閉眼時可以鎖手機。畫面上的倒數只是給沒鎖手機時看的，照實際經過時間走、不會暫停
+let eyePhase = '';      // '' → 'close'（閉眼）→ 'wait'（等按看遠方）→ 'far'（看遠方）
+let eyePhaseAt = 0;
+let eyeTimer = null;
 
 function prepareEyeBreak() {
   setText('breakTitle', '護眼 40 秒');
-  setText('breakHint', `按開始後鎖上手機、閉眼 ${EYE_CLOSE_SECONDS} 秒。手錶（或手機）震一下就張開眼睛看向 6 公尺外，再震一下就完成。`);
-  setText('breakNum', String(EYE_CLOSE_SECONDS + EYE_SECONDS));
+  setText('breakHint', `按開始後鎖上手機、閉眼 ${EYE_CLOSE_SECONDS} 秒。手錶（或手機）震一下就張開眼睛，回到這頁按「開始看遠方」，看 6 公尺外 ${EYE_SECONDS} 秒。`);
+  setText('breakNum', String(EYE_CLOSE_SECONDS));
   setText('breakUnit', '秒');
   setRing(0);
+  $('breakStartBtn').textContent = '開始';
+  $('breakStartBtn').onclick = startEyeClose;
   show('breakStartBtn', true);
-  $('breakStartBtn').onclick = startEyeBreak;
 }
 
-async function startEyeBreak() {
-  show('breakStartBtn', false);
-  eyeStartedAt = Date.now();
+function startEyePhase(phase) {
+  eyePhase = phase;
+  eyePhaseAt = Date.now();
+  clearInterval(eyeTimer);
   tickEyeDisplay();
-  const timer = setInterval(() => {
-    if (finished) { clearInterval(timer); return; }
-    tickEyeDisplay();
-  }, 250);
+  eyeTimer = setInterval(tickEyeDisplay, 250);
+}
 
-  // 這個請求要等後端跑完 40 秒才回來；鎖屏時可能斷線，回到頁面再問一次結果就好
+// 後端請求要等計時跑完才回來；鎖屏時可能斷線，回到頁面再確認即可
+async function postEye(action) {
   try {
-    const json = await postBreak({ action: 'breakEyeStart' });
+    const json = await postBreak({ action: action });
     if (json.success && json.status === 'done') showDone('已記錄，可以關掉這頁了');
-    else if (!json.success) setText('breakStatus', `開始失敗（${json.error || '未知錯誤'}）`);
+    else if (!json.success) setText('breakStatus', `沒送出成功（${json.error || '未知錯誤'}）`);
   } catch (e) {
-    if (!finished) setText('breakStatus', '連線中斷了，回到這頁時會再確認是否完成');
+    if (!finished && eyePhase === 'far') setText('breakStatus', '連線中斷了，回到這頁時會再確認是否完成');
   }
+}
+
+function startEyeClose() {
+  show('breakStartBtn', false);
+  unlockAudio(); // 沒鎖手機時，閉眼結束嗶一聲
+  startEyePhase('close');
+  postEye('breakEyeStart');
+}
+
+function startEyeFar() {
+  show('breakStartBtn', false);
+  setText('breakStatus', '');
+  startEyePhase('far');
+  postEye('breakEyeFar');
 }
 
 function tickEyeDisplay() {
-  const elapsed = (Date.now() - eyeStartedAt) / 1000;
-  const total = EYE_CLOSE_SECONDS + EYE_SECONDS;
-  $('breakRing').classList.toggle('is-closed', elapsed < EYE_CLOSE_SECONDS);
-  if (elapsed < EYE_CLOSE_SECONDS) {
-    setText('breakTitle', '😌 閉上眼睛');
-    setText('breakHint', '可以鎖上手機了。震一下再張開眼睛。');
-    setText('breakNum', String(Math.ceil(EYE_CLOSE_SECONDS - elapsed)));
-    setRing(elapsed / EYE_CLOSE_SECONDS);
-  } else if (elapsed < total) {
-    setText('breakTitle', '👀 看向 6 公尺外');
-    setText('breakHint', '窗外的樹、遠處的建築都可以，讓眼睛放鬆對焦。');
-    setText('breakNum', String(Math.ceil(total - elapsed)));
-    setRing((elapsed - EYE_CLOSE_SECONDS) / EYE_SECONDS);
-  } else {
-    setText('breakNum', '0');
-    setRing(1);
-    if (!finished) setText('breakStatus', '紀錄中…');
+  if (finished) { clearInterval(eyeTimer); return; }
+  const elapsed = (Date.now() - eyePhaseAt) / 1000;
+  $('breakRing').classList.toggle('is-closed', eyePhase === 'close');
+
+  if (eyePhase === 'close') {
+    if (elapsed < EYE_CLOSE_SECONDS) {
+      setText('breakTitle', '😌 閉上眼睛');
+      setText('breakHint', '可以鎖上手機了。震一下再張開眼睛。');
+      setText('breakNum', String(Math.ceil(EYE_CLOSE_SECONDS - elapsed)));
+      setRing(elapsed / EYE_CLOSE_SECONDS);
+      return;
+    }
+    // 閉眼結束：停在這裡等使用者按「開始看遠方」
+    eyePhase = 'wait';
+    clearInterval(eyeTimer);
+    if (!document.hidden) beep(1);
+    $('breakRing').classList.remove('is-closed');
+    setText('breakTitle', '👀 張開眼睛');
+    setText('breakHint', `準備好就按下面的按鈕，看向 6 公尺外 ${EYE_SECONDS} 秒。`);
+    setText('breakNum', String(EYE_SECONDS));
+    setRing(0);
+    $('breakStartBtn').textContent = '開始看遠方';
+    $('breakStartBtn').onclick = startEyeFar;
+    show('breakStartBtn', true);
+    return;
+  }
+
+  if (eyePhase === 'far') {
+    if (elapsed < EYE_SECONDS) {
+      setText('breakTitle', '👀 看向 6 公尺外');
+      setText('breakHint', '窗外的樹、遠處的建築都可以，讓眼睛放鬆對焦。手錶（或手機）震一下就完成。');
+      setText('breakNum', String(Math.ceil(EYE_SECONDS - elapsed)));
+      setRing(elapsed / EYE_SECONDS);
+    } else {
+      setText('breakNum', '0');
+      setRing(1);
+      setText('breakStatus', '紀錄中…');
+    }
   }
 }
 
-// 鎖屏回來時請求可能已經斷了：時間到了就跟後端確認一次
+// 看遠方時若離開頁面，請求可能已經斷了：時間到了就跟後端確認一次
 document.addEventListener('visibilitychange', async () => {
-  if (document.hidden || finished || breakType !== 'eye' || !eyeStartedAt) return;
-  if (Date.now() - eyeStartedAt < (EYE_CLOSE_SECONDS + EYE_SECONDS + 5) * 1000) return;
+  if (document.hidden || finished || breakType !== 'eye' || eyePhase !== 'far') return;
+  if (Date.now() - eyePhaseAt < (EYE_SECONDS + 5) * 1000) return;
   try {
     const json = await postBreak({ action: 'breakStart' });
     if (json.success && json.status === 'done') showDone('已記錄，可以關掉這頁了');
