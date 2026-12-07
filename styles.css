@@ -4423,3 +4423,288 @@ select.form-input {
     gap: 0.25rem 0.75rem;
   }
 }
+
+/* =============================================
+   Take a break 休息頁（break.html）
+   ============================================= */
+.break-page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 2rem 1.25rem calc(2rem + env(safe-area-inset-bottom));
+}
+
+.break-wrap {
+  width: 100%;
+  max-width: 420px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.break-kicker {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  letter-spacing: 0.04em;
+}
+
+.break-title {
+  font-size: 1.8rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.break-hint {
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+  min-height: 1.5em;
+}
+
+.break-ring {
+  position: relative;
+  width: min(68vw, 260px);
+  aspect-ratio: 1;
+  margin: 1rem 0 0.5rem;
+  transition: transform 0.4s ease;
+}
+
+.break-ring svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.break-ring-track {
+  fill: none;
+  stroke: var(--bg-glass);
+  stroke-width: 8;
+}
+
+.break-ring-bar {
+  fill: none;
+  stroke: var(--accent-primary);
+  stroke-width: 8;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.25s linear, stroke 0.3s;
+}
+
+.break-ring.is-done .break-ring-bar {
+  stroke: var(--accent-success);
+}
+
+/* 眨眼提示：圓環輕輕收縮一下 */
+.break-ring.is-blink {
+  transform: scale(0.94);
+}
+
+.break-ring-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.break-ring-num {
+  font-size: 3.4rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.break-ring-unit {
+  margin-top: 0.35rem;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.break-status {
+  min-height: 1.5em;
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+}
+
+.break-checklist {
+  list-style: none;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  text-align: left;
+}
+
+.break-checklist label {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.7rem 1rem;
+  background: var(--bg-glass);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  cursor: pointer;
+  color: var(--text-primary);
+}
+
+.break-checklist input {
+  width: 1.15rem;
+  height: 1.15rem;
+  accent-color: var(--accent-primary);
+}
+
+.break-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+
+.break-btn {
+  min-width: 180px;
+  padding: 0.85rem 2rem;
+  border: none;
+  border-radius: 999px;
+  background: var(--accent-primary);
+  color: #fff;
+  font-size: 1.05rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.break-btn-ghost {
+  background: none;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+}
+
+.break-link {
+  color: var(--text-accent);
+  font-size: 0.9rem;
+  text-decoration: none;
+}
+
+/* =============================================
+   儀表板：休息紀錄
+   ============================================= */
+.break-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.break-summary-item {
+  padding: 0.8rem 1rem;
+  background: var(--bg-glass);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+}
+
+.break-summary-num {
+  display: block;
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.break-summary-label {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.break-summary-item.is-warn .break-summary-num {
+  color: var(--accent-warning);
+}
+
+.break-timeline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+}
+
+.break-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  background: var(--bg-glass);
+}
+
+.break-chip.is-done {
+  color: var(--accent-success);
+  border-color: color-mix(in srgb, var(--accent-success) 40%, transparent);
+}
+
+.break-chip.is-missed,
+.break-chip.is-abandoned {
+  color: var(--accent-danger);
+  border-color: color-mix(in srgb, var(--accent-danger) 35%, transparent);
+}
+
+.break-chip.is-waiting {
+  color: var(--accent-warning);
+  border-color: color-mix(in srgb, var(--accent-warning) 40%, transparent);
+}
+
+.break-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.4rem;
+  align-items: end;
+}
+
+.break-week-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.break-week-bar {
+  width: 100%;
+  max-width: 36px;
+  height: 64px;
+  border-radius: 8px;
+  background: var(--bg-glass);
+  position: relative;
+  overflow: hidden;
+}
+
+.break-week-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: var(--accent-primary);
+  border-radius: 8px;
+}
+
+.break-empty {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+@media (max-width: 600px) {
+  .break-summary {
+    gap: 0.5rem;
+  }
+
+  .break-summary-item {
+    padding: 0.65rem 0.75rem;
+  }
+}

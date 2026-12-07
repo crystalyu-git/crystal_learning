@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Take a break — Crystal Learning</title>
+    <!-- 跟 index.html 同一套 CSP；後端網址由連結帶進來，一定是 Apps Script 的網域 -->
+    <meta http-equiv="Content-Security-Policy" content="
+        default-src 'self';
+        script-src 'self' 'unsafe-inline';
+        style-src 'self' 'unsafe-inline';
+        img-src 'self' data:;
+        connect-src https://script.google.com https://script.googleusercontent.com;
+        object-src 'none';
+        base-uri 'self';
+        form-action 'self';
+    ">
+    <link rel="stylesheet" href="styles.css?v=2.20">
+    <!-- 主題早期初始化（與 index.html 相同）：從 TG 連結打開也套用使用者的配色 -->
+    <script>
+    (function() {
+      try {
+        var t = JSON.parse(localStorage.getItem('crystal_learning_theme') || '{}');
+        var root = document.documentElement;
+        if (t.accentPrimary) root.style.setProperty('--accent-primary', t.accentPrimary);
+        if (t.bgPrimary) root.style.setProperty('--bg-primary', t.bgPrimary);
+        var isLight = false;
+        if (t.bgPrimary) {
+          var hex = t.bgPrimary.replace('#','');
+          var r=parseInt(hex.slice(0,2),16), g=parseInt(hex.slice(2,4),16), b=parseInt(hex.slice(4,6),16);
+          isLight = (r*299+g*587+b*114)/1000 > 128;
+        }
+        var keys=['textPrimary','textSecondary','textMuted','bgGlass','borderLight'];
+        var vars=['--text-primary','--text-secondary','--text-muted','--bg-glass','--border-light'];
+        var defs=['#555555','#606060','#5a5a5a','rgba(0,0,0,0.06)','rgba(0,0,0,0.12)'];
+        keys.forEach(function(k,i){
+          if(t[k]) root.style.setProperty(vars[i], t[k]);
+          else if(isLight) root.style.setProperty(vars[i], defs[i]);
+        });
+        if(isLight) root.setAttribute('data-light','1');
+      } catch(e){}
+    })();
+    </script>
+</head>
+
+<body class="break-page">
+    <main class="break-wrap">
+        <p class="break-kicker" id="breakKicker">Take a break</p>
+        <h1 class="break-title" id="breakTitle">準備中…</h1>
+        <p class="break-hint" id="breakHint"></p>
+
+        <div class="break-ring" id="breakRing">
+            <svg viewBox="0 0 120 120" aria-hidden="true">
+                <circle class="break-ring-track" cx="60" cy="60" r="52" />
+                <circle class="break-ring-bar" id="breakRingBar" cx="60" cy="60" r="52" />
+            </svg>
+            <div class="break-ring-center">
+                <span class="break-ring-num" id="breakNum">–</span>
+                <span class="break-ring-unit" id="breakUnit"></span>
+            </div>
+        </div>
+
+        <p class="break-status" id="breakStatus"></p>
+
+        <ul class="break-checklist" id="breakChecklist" hidden></ul>
+
+        <div class="break-actions">
+            <button class="break-btn" id="breakStartBtn" type="button" hidden>開始</button>
+            <button class="break-btn break-btn-ghost" id="breakRetryBtn" type="button" hidden>重新送出紀錄</button>
+            <a class="break-link" href="index.html" id="breakBackLink" hidden>回 Crystal Learning</a>
+        </div>
+    </main>
+
+    <script src="break.js?v=2.20"></script>
+</body>
+
+</html>

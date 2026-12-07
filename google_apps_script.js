@@ -58,6 +58,10 @@ function doGet(e) {
             return getAudioBase64(e.parameter.fileId);
         }
 
+        if (e && e.parameter && e.parameter.action === 'getBreaks') {
+            return jsonResponse({ success: true, breaks: listBreaks(Number(e.parameter.days) || 7) });
+        }
+
         const sheet = getSheet();
         const data = sheet.getDataRange().getValues();
         const headers = data[0];
@@ -92,6 +96,12 @@ function doGet(e) {
 function doPost(e) {
     try {
         const body = JSON.parse(e.postData.contents);
+
+        // 休息頁是從 TG 連結打開的，那台瀏覽器不一定設定過 APP_SECRET（例如 iPhone 的 Safari），
+        // 所以改用每次提醒各自產生的 token 驗證：只能改那一筆休息紀錄，動不到別的資料
+        if (body.action === 'breakStart' || body.action === 'breakDone') {
+            return handleBreakAction(body);
+        }
 
         // 帶 action 的都是 App 送來的，一律驗證。Telegram webhook 沒有 action，
         // 走下面 update_id / message 的分支，用它自己的 TELEGRAM_WEBHOOK_SECRET 驗證
@@ -609,6 +619,11 @@ function handleCallbackQuery(e, callbackQuery) {
         return telegramResponse({ success: false, error: 'Unauthorized' });
     }
 
+    // 新版休息提醒的「N 分後」按鈕；舊訊息上的 yes/no 照舊走下面
+    if (String(callbackQuery.data || '').indexOf('bsnz:') === 0) {
+        return handleBreakSnooze(callbackQuery);
+    }
+
     const token = props.getProperty('TELEGRAM_BOT_TOKEN');
     const messageId = callbackQuery.message.message_id;
     const chatId = callbackQuery.message.chat.id;
@@ -697,4 +712,354 @@ function debugWaterSheet() {
             }
         }
     }
+}
+
+// =============================================================
+// 休息提醒：👀 護眼（20-20-20）＋ 🚶 起身活動
+// =============================================================
+// 流程：每分鐘的觸發器跑 breakTick() → 到點發 TG 提醒。GO 是連結按鈕，直接打開休息頁
+// （break.html）；休息頁倒數 20 秒或數步數，真的做完才回報 breakDone，
+// 這時才把 TG 訊息改成「✅ 完成」並記一筆完成。光按 GO 不算數。
+//
+// 每筆提醒的狀態：
+//   pending   已送出、還沒打開
+//   snoozed   按了「N 分後」，時間到會重送
+//   started   打開了休息頁但還沒做完
+//   done      做完了
+//   missed    下一次提醒來之前都沒打開（沒理會）
+//   abandoned 打開了但下一次提醒來之前都沒做完（中途放棄）
+//
+// 一次性設定：
+// 1. Script Properties 新增 BREAK_CHAT_ID（要收提醒的 Telegram chat id）
+//    TELEGRAM_BOT_TOKEN、WEB_APP_URL 沿用上面字庫轉發的設定
+// 2. 重新部署（管理部署作業 → 編輯 → 新版本，網址才不會變）
+// 3. 在編輯器執行一次 setupBreakTrigger()
+// 4. 把舊的 Flow 專案裡呼叫 sendBreakTimeReminder() 的那段停掉，不然會收到兩則提醒
+// =============================================================
+
+const BREAK_TZ = 'Asia/Taipei';
+const BREAK_SHEET_NAME = '休息紀錄';
+const BREAK_PAGE_URL = 'https://crystalyu-git.github.io/crystal_learning/break.html';
+// 平日這些小時內才提醒（12 點午休不提醒）
+const BREAK_WORK_HOURS = [9, 10, 11, 13, 14, 15, 16, 17];
+// 每小時的哪幾分發哪種提醒：每 20 分護眼一次，其中每小時一次換成起身（起身時眼睛也一起休息）
+const BREAK_SLOTS = { 10: 'eye', 30: 'eye', 50: 'move' };
+// 觸發器漏跑時最多補發幾分鐘內的提醒，避免 Google 延遲後一次補一堆
+const BREAK_SLOT_GRACE_MIN = 5;
+const BREAK_SNOOZE_OPTIONS = [5, 15];
+const BREAK_HEADERS = ['id', 'time', 'type', 'status', 'snoozeCount', 'remindedAt', 'startedAt',
+    'doneAt', 'steps', 'method', 'chatId', 'messageId', 'token'];
+const BREAK_TEXT = {
+    eye: '👀 Take a break・護眼\n看向 6 公尺外 20 秒，順便完整眨眨眼',
+    move: '🚶 Take a break・起身動一動\n拿著手機走一圈、伸展一下、喝口水',
+};
+
+// 一次性執行：建立每分鐘的觸發器（重複執行不會疊加）
+function setupBreakTrigger() {
+    ScriptApp.getProjectTriggers()
+        .filter(t => t.getHandlerFunction() === 'breakTick')
+        .forEach(t => ScriptApp.deleteTrigger(t));
+    ScriptApp.newTrigger('breakTick').timeBased().everyMinutes(1).create();
+    getBreakSheet(); // 順便把工作表建好
+    Logger.log('✅ 已建立 breakTick 觸發器');
+}
+
+// 手動測試用：不管時段，立刻送一則提醒
+function testBreakReminderEye() { sendBreakReminder('eye'); }
+function testBreakReminderMove() { sendBreakReminder('move'); }
+
+function getBreakSheet() {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    let sheet = ss.getSheetByName(BREAK_SHEET_NAME);
+    if (!sheet) {
+        sheet = ss.insertSheet(BREAK_SHEET_NAME);
+        sheet.getRange(1, 1, 1, BREAK_HEADERS.length).setValues([BREAK_HEADERS]);
+        sheet.setFrozenRows(1);
+    }
+    return sheet;
+}
+
+// 由下往上找（最近的紀錄在最後面），回傳 1-based 列號，找不到回 -1
+function findBreakRow(sheet, id) {
+    const last = sheet.getLastRow();
+    if (last < 2) return -1;
+    const ids = sheet.getRange(2, 1, last - 1, 1).getValues();
+    for (let i = ids.length - 1; i >= 0; i--) {
+        if (String(ids[i][0]) === String(id)) return i + 2;
+    }
+    return -1;
+}
+
+function readBreakRow(sheet, row) {
+    const values = sheet.getRange(row, 1, 1, BREAK_HEADERS.length).getValues()[0];
+    const obj = {};
+    BREAK_HEADERS.forEach((h, i) => { obj[h] = values[i]; });
+    return obj;
+}
+
+function writeBreakFields(sheet, row, fields) {
+    Object.keys(fields).forEach(key => {
+        const col = BREAK_HEADERS.indexOf(key);
+        if (col !== -1) sheet.getRange(row, col + 1).setValue(fields[key]);
+    });
+}
+
+function tgApi(method, payload) {
+    const token = PropertiesService.getScriptProperties().getProperty('TELEGRAM_BOT_TOKEN');
+    if (!token) throw new Error('缺少 TELEGRAM_BOT_TOKEN');
+    const res = UrlFetchApp.fetch(`https://api.telegram.org/bot${token}/${method}`, {
+        method: 'post',
+        contentType: 'application/json',
+        payload: JSON.stringify(payload),
+        muteHttpExceptions: true,
+    });
+    return JSON.parse(res.getContentText() || '{}');
+}
+
+// 目前進行中的那一筆（同一時間只會有一筆）：{ id, snoozeUntil }
+function getActiveBreak() {
+    try {
+        return JSON.parse(PropertiesService.getScriptProperties().getProperty('BREAK_ACTIVE') || 'null');
+    } catch (e) {
+        return null;
+    }
+}
+
+function setActiveBreak(active) {
+    const props = PropertiesService.getScriptProperties();
+    if (active) props.setProperty('BREAK_ACTIVE', JSON.stringify(active));
+    else props.deleteProperty('BREAK_ACTIVE');
+}
+
+function breakLink(rec) {
+    const props = PropertiesService.getScriptProperties();
+    const api = props.getProperty('WEB_APP_URL') || ScriptApp.getService().getUrl();
+    // 參數放在 # 後面：不會送到 GitHub Pages 的伺服器，也不會出現在它的存取紀錄
+    return `${BREAK_PAGE_URL}#id=${encodeURIComponent(rec.id)}&t=${encodeURIComponent(rec.token)}` +
+        `&type=${rec.type}&api=${encodeURIComponent(api)}`;
+}
+
+function sendBreakMessage(rec) {
+    const json = tgApi('sendMessage', {
+        chat_id: rec.chatId,
+        text: BREAK_TEXT[rec.type],
+        reply_markup: {
+            inline_keyboard: [
+                [{ text: 'GO', url: breakLink(rec) }],
+                BREAK_SNOOZE_OPTIONS.map(min => ({
+                    text: `⏰ ${min} 分後`,
+                    callback_data: `bsnz:${rec.id}:${min}`,
+                })),
+            ],
+        },
+    });
+    if (!json.ok) throw new Error('Telegram sendMessage 失敗：' + JSON.stringify(json));
+    return json.result.message_id;
+}
+
+// 改寫訊息文字，不帶 reply_markup 就等於把按鈕拿掉
+function editBreakMessage(rec, text) {
+    if (!rec.chatId || !rec.messageId) return;
+    tgApi('editMessageText', { chat_id: rec.chatId, message_id: Number(rec.messageId), text: text });
+}
+
+function formatBreakTime(ms) {
+    return Utilities.formatDate(new Date(Number(ms)), BREAK_TZ, 'HH:mm');
+}
+
+// 每分鐘執行
+function breakTick() {
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(10000)) return;
+    try {
+        const now = new Date();
+        const [dow, hour, minute] = Utilities.formatDate(now, BREAK_TZ, 'u H m').split(' ').map(Number);
+
+        // 1. 排程提醒（u：1 = 週一 … 7 = 週日）
+        if (dow <= 5 && BREAK_WORK_HOURS.indexOf(hour) !== -1) {
+            const slotMin = Object.keys(BREAK_SLOTS).map(Number)
+                .filter(m => m <= minute && minute - m <= BREAK_SLOT_GRACE_MIN)[0];
+            if (slotMin !== undefined) {
+                const props = PropertiesService.getScriptProperties();
+                const slotKey = Utilities.formatDate(now, BREAK_TZ, 'yyyy-MM-dd') + ` ${hour}:${slotMin}`;
+                if (props.getProperty('BREAK_LAST_SLOT') !== slotKey) {
+                    props.setProperty('BREAK_LAST_SLOT', slotKey);
+                    sendBreakReminder(BREAK_SLOTS[slotMin]);
+                    return; // 新提醒會取代延後中的那筆，不必再重送
+                }
+            }
+        }
+
+        // 2. 延後時間到了就重送同一筆
+        const active = getActiveBreak();
+        if (active && active.snoozeUntil && now.getTime() >= active.snoozeUntil) {
+            resendSnoozedBreak(active);
+        }
+    } finally {
+        lock.releaseLock();
+    }
+}
+
+// 上一筆還沒做完就結案成 missed / abandoned，並把它的按鈕拿掉，免得之後誤按舊訊息
+function closeActiveBreak(sheet) {
+    const active = getActiveBreak();
+    if (!active) return;
+    setActiveBreak(null);
+    const row = findBreakRow(sheet, active.id);
+    if (row === -1) return;
+    const rec = readBreakRow(sheet, row);
+    if (rec.status === 'done') return;
+    const status = rec.status === 'started' ? 'abandoned' : 'missed';
+    writeBreakFields(sheet, row, { status: status });
+    try {
+        editBreakMessage(rec, status === 'abandoned'
+            ? `⌛ ${formatBreakTime(rec.remindedAt)} 這次休息沒做完`
+            : `⌛ ${formatBreakTime(rec.remindedAt)} 這次休息錯過了`);
+    } catch (e) {
+        Logger.log('改寫舊提醒失敗：' + e);
+    }
+}
+
+function sendBreakReminder(type) {
+    const chatId = PropertiesService.getScriptProperties().getProperty('BREAK_CHAT_ID');
+    if (!chatId) throw new Error('缺少 Script Property：BREAK_CHAT_ID');
+
+    const sheet = getBreakSheet();
+    closeActiveBreak(sheet);
+
+    const now = Date.now();
+    const rec = {
+        id: 'b' + now.toString(36),
+        time: Utilities.formatDate(new Date(now), BREAK_TZ, 'yyyy-MM-dd HH:mm'),
+        type: type,
+        status: 'pending',
+        snoozeCount: 0,
+        remindedAt: now,
+        startedAt: '',
+        doneAt: '',
+        steps: '',
+        method: '',
+        chatId: chatId,
+        messageId: '',
+        token: Utilities.getUuid().replace(/-/g, ''),
+    };
+    // 先寫入再發訊息：就算 TG 那端失敗，紀錄裡也看得到這次提醒有排到
+    sheet.appendRow(BREAK_HEADERS.map(h => rec[h]));
+    const row = sheet.getLastRow();
+    const messageId = sendBreakMessage(rec);
+    writeBreakFields(sheet, row, { messageId: messageId });
+    setActiveBreak({ id: rec.id, snoozeUntil: 0 });
+}
+
+function resendSnoozedBreak(active) {
+    const sheet = getBreakSheet();
+    const row = findBreakRow(sheet, active.id);
+    if (row === -1) { setActiveBreak(null); return; }
+    const rec = readBreakRow(sheet, row);
+    if (rec.status !== 'snoozed') { setActiveBreak({ id: active.id, snoozeUntil: 0 }); return; }
+    const messageId = sendBreakMessage(rec);
+    writeBreakFields(sheet, row, { status: 'pending', messageId: messageId });
+    setActiveBreak({ id: active.id, snoozeUntil: 0 });
+}
+
+// 「⏰ N 分後」按鈕（callback_data = bsnz:<id>:<分鐘>）
+function handleBreakSnooze(callbackQuery) {
+    const [, id, minStr] = String(callbackQuery.data).split(':');
+    const minutes = Number(minStr) || 5;
+    tgApi('answerCallbackQuery', { callback_query_id: callbackQuery.id });
+
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(10000)) return telegramResponse({ success: false, error: 'busy' });
+    try {
+        const active = getActiveBreak();
+        const sheet = getBreakSheet();
+        const row = findBreakRow(sheet, id);
+        if (row === -1) return telegramResponse({ success: true, ignored: true });
+        const rec = readBreakRow(sheet, row);
+
+        // 已經被下一次提醒取代、或已經做完的舊訊息：不再延後
+        if (!active || active.id !== id || ['pending', 'snoozed', 'started'].indexOf(rec.status) === -1) {
+            return telegramResponse({ success: true, ignored: true });
+        }
+
+        const until = Date.now() + minutes * 60 * 1000;
+        writeBreakFields(sheet, row, { status: 'snoozed', snoozeCount: (Number(rec.snoozeCount) || 0) + 1 });
+        setActiveBreak({ id: id, snoozeUntil: until });
+        editBreakMessage(rec, `⏰ ${formatBreakTime(until)} 再提醒你（第 ${(Number(rec.snoozeCount) || 0) + 1} 次延後）`);
+        return telegramResponse({ success: true });
+    } finally {
+        lock.releaseLock();
+    }
+}
+
+// 休息頁回報：breakStart（打開頁面）／breakDone（做完）
+function handleBreakAction(body) {
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(10000)) return jsonResponse({ success: false, error: '忙碌中，請再試一次' });
+    try {
+        const sheet = getBreakSheet();
+        const row = body.id ? findBreakRow(sheet, body.id) : -1;
+        if (row === -1) return jsonResponse({ success: false, error: '找不到這次休息', code: 404 });
+        const rec = readBreakRow(sheet, row);
+        if (!body.t || String(body.t) !== String(rec.token)) {
+            return unauthorizedResponse();
+        }
+
+        if (body.action === 'breakStart') {
+            // 錯過之後才打開也照樣讓你做；做完一樣記成 done
+            if (rec.status !== 'done' && rec.status !== 'started') {
+                writeBreakFields(sheet, row, { status: 'started', startedAt: Date.now() });
+            }
+            return jsonResponse({ success: true, type: rec.type, status: rec.status === 'done' ? 'done' : 'started' });
+        }
+
+        // breakDone
+        if (rec.status === 'done') return jsonResponse({ success: true, type: rec.type, status: 'done' });
+        const steps = Math.max(0, Math.round(Number(body.steps) || 0));
+        const method = body.method === 'timer' ? 'timer' : (rec.type === 'move' ? 'steps' : 'timer');
+        writeBreakFields(sheet, row, {
+            status: 'done',
+            doneAt: Date.now(),
+            startedAt: rec.startedAt || Date.now(),
+            steps: rec.type === 'move' ? steps : '',
+            method: method,
+        });
+        const active = getActiveBreak();
+        if (active && active.id === rec.id) setActiveBreak(null);
+
+        try {
+            editBreakMessage(rec, rec.type === 'eye'
+                ? `✅ ${formatBreakTime(rec.remindedAt)} 護眼完成`
+                : `✅ ${formatBreakTime(rec.remindedAt)} 起身完成` + (method === 'steps' ? `・${steps} 步` : '（倒數＋打勾）'));
+        } catch (e) {
+            Logger.log('改寫 TG 訊息失敗：' + e);
+        }
+        // 舊的「每日DoWhat」表照樣打點，原本看那張表的習慣不受影響
+        if (rec.type === 'move') {
+            try { markWaterInSheet(); } catch (e) { Logger.log('❌ 每日DoWhat 寫入失敗: ' + e); }
+        }
+        return jsonResponse({ success: true, type: rec.type, status: 'done' });
+    } finally {
+        lock.releaseLock();
+    }
+}
+
+// App 儀表板用：最近 N 天的休息紀錄（不回傳 token 與 TG 訊息資訊）
+function listBreaks(days) {
+    const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(BREAK_SHEET_NAME);
+    if (!sheet || sheet.getLastRow() < 2) return [];
+    const since = Date.now() - Math.min(Math.max(days, 1), 60) * 24 * 60 * 60 * 1000;
+    const values = sheet.getRange(2, 1, sheet.getLastRow() - 1, BREAK_HEADERS.length).getValues();
+    const pick = ['id', 'type', 'status', 'snoozeCount', 'remindedAt', 'startedAt', 'doneAt', 'steps', 'method'];
+    return values
+        .filter(v => Number(v[BREAK_HEADERS.indexOf('remindedAt')]) >= since)
+        .map(v => {
+            const obj = {};
+            pick.forEach(h => {
+                const val = v[BREAK_HEADERS.indexOf(h)];
+                obj[h] = ['snoozeCount', 'remindedAt', 'startedAt', 'doneAt', 'steps'].indexOf(h) !== -1
+                    ? (Number(val) || 0) : String(val);
+            });
+            return obj;
+        });
 }

@@ -2554,6 +2554,136 @@ function updateDashboard() {
 
   renderReviewScope();
   renderCheckinToday();
+  loadBreakStats();
+}
+
+// ── 休息紀錄（儀表板） ──
+// TG 提醒 → break.html 真的做完才記成 done。資料在後端「休息紀錄」工作表，不進 localStorage：
+// 一天十幾筆，存本機或塞進隱藏卡片都會越長越肥，需要時再跟後端要最近 7 天就好
+const BREAK_WORK_WINDOWS = [[9, 12], [13, 18]]; // 與後端 BREAK_WORK_HOURS 對應的上班時段
+const BREAK_FETCH_INTERVAL_MS = 60 * 1000;
+let breakStatsFetchedAt = 0;
+let breakStatsCache = null;
+
+async function loadBreakStats() {
+  if (!getNotionProxyUrl()) return;
+  // 儀表板常被重繪，一分鐘內不重抓
+  if (breakStatsCache && Date.now() - breakStatsFetchedAt < BREAK_FETCH_INTERVAL_MS) {
+    renderBreakStats(breakStatsCache);
+    return;
+  }
+  breakStatsFetchedAt = Date.now();
+  try {
+    const res = await fetch(proxyGetUrl({ action: 'getBreaks', days: 7 }));
+    const json = await res.json();
+    throwIfUnauthorized(json);
+    if (!json.success || !Array.isArray(json.breaks)) return; // 後端還沒更新到有休息功能的版本
+    breakStatsCache = json.breaks;
+    renderBreakStats(breakStatsCache);
+  } catch (e) {
+    console.warn('休息紀錄讀取失敗:', e);
+  }
+}
+
+function breakDayKey(ms) {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+// 今天上班時段內，兩次「起身完成」之間（或時段開頭／結尾）最長隔了幾分鐘
+function longestSittingMinutes(todayBreaks, now) {
+  const moveDone = todayBreaks
+    .filter(b => b.type === 'move' && b.status === 'done' && b.doneAt)
+    .map(b => b.doneAt)
+    .sort((a, b) => a - b);
+  const base = new Date(now);
+  let longest = 0;
+  BREAK_WORK_WINDOWS.forEach(([startH, endH]) => {
+    const start = new Date(base.getFullYear(), base.getMonth(), base.getDate(), startH).getTime();
+    const end = Math.min(new Date(base.getFullYear(), base.getMonth(), base.getDate(), endH).getTime(), now);
+    if (end <= start) return;
+    let prev = start;
+    moveDone.filter(t => t > start && t < end).forEach(t => {
+      longest = Math.max(longest, t - prev);
+      prev = t;
+    });
+    longest = Math.max(longest, end - prev);
+  });
+  return Math.round(longest / 60000);
+}
+
+function formatMinutes(min) {
+  if (min < 60) return `${min} 分`;
+  return `${Math.floor(min / 60)} 時 ${String(min % 60).padStart(2, '0')} 分`;
+}
+
+function renderBreakStats(breaks) {
+  const section = $('#breakSection');
+  if (!section) return;
+  if (!breaks.length) { section.style.display = 'none'; return; }
+  section.style.display = '';
+
+  const now = Date.now();
+  const todayKey = breakDayKey(now);
+  const sorted = [...breaks].sort((a, b) => a.remindedAt - b.remindedAt);
+  const latestId = sorted.length ? sorted[sorted.length - 1].id : null;
+  const today = sorted.filter(b => breakDayKey(b.remindedAt) === todayKey);
+
+  // ── 今日摘要 ──
+  const summary = $('#breakSummary');
+  if (!today.length) {
+    summary.innerHTML = '<p class="break-empty">今天還沒有休息提醒</p>';
+  } else {
+    const count = (type) => {
+      const list = today.filter(b => b.type === type);
+      return `${list.filter(b => b.status === 'done').length}/${list.length}`;
+    };
+    const sitting = longestSittingMinutes(today, now);
+    summary.innerHTML = `
+      <div class="break-summary-item"><span class="break-summary-num">${count('eye')}</span><span class="break-summary-label">👀 護眼完成</span></div>
+      <div class="break-summary-item"><span class="break-summary-num">${count('move')}</span><span class="break-summary-label">🚶 起身完成</span></div>
+      <div class="break-summary-item${sitting > 60 ? ' is-warn' : ''}"><span class="break-summary-num">${formatMinutes(sitting)}</span><span class="break-summary-label">最長連續久坐</span></div>`;
+  }
+
+  // ── 今日每一次提醒 ──
+  // 最新那筆還沒結案時算「等你」；其餘沒做完的，打開過算中途放棄、沒打開算錯過
+  const timeline = $('#breakTimeline');
+  timeline.innerHTML = '';
+  today.forEach(b => {
+    let state = b.status;
+    if (['pending', 'snoozed', 'started'].includes(b.status)) {
+      state = b.id === latestId ? 'waiting' : (b.status === 'started' ? 'abandoned' : 'missed');
+    }
+    const mark = { done: '✓', missed: '✕', abandoned: '…', waiting: '⏳' }[state] || '';
+    const d = new Date(b.remindedAt);
+    const chip = document.createElement('span');
+    chip.className = `break-chip is-${state}`;
+    const extra = state === 'done' && b.type === 'move' && b.method === 'steps' ? ` ${b.steps}步`
+      : b.snoozeCount ? ` 延${b.snoozeCount}` : '';
+    chip.textContent = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} ${b.type === 'eye' ? '👀' : '🚶'} ${mark}${extra}`;
+    chip.title = { done: '完成', missed: '錯過', abandoned: '打開了但沒做完', waiting: '還沒做' }[state] || '';
+    timeline.appendChild(chip);
+  });
+
+  // ── 最近 7 天完成率 ──
+  const week = $('#breakWeek');
+  week.innerHTML = '';
+  const weekdays = ['日', '一', '二', '三', '四', '五', '六'];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(now - i * 86400000);
+    const key = breakDayKey(d.getTime());
+    const list = sorted.filter(b => breakDayKey(b.remindedAt) === key);
+    const done = list.filter(b => b.status === 'done').length;
+    const pct = list.length ? Math.round(done / list.length * 100) : 0;
+    const col = document.createElement('div');
+    col.className = 'break-week-day';
+    col.title = list.length ? `${done}/${list.length} 完成` : '沒有提醒';
+    col.innerHTML = `
+      <span>${list.length ? pct + '%' : '–'}</span>
+      <div class="break-week-bar"><div class="break-week-fill" style="height:${pct}%"></div></div>
+      <span>${i === 0 ? '今天' : weekdays[d.getDay()]}</span>`;
+    week.appendChild(col);
+  }
 }
 
 // ── 今日打卡列表（儀表板） ──

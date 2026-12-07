@@ -32,7 +32,7 @@
     <link
         href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Noto+Sans+TC:wght@300;400;500;700&display=swap"
         rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=2.19">
+    <link rel="stylesheet" href="styles.css?v=2.20">
     <!-- 主題早期初始化：防止 Safari 快取舊 app.js 導致閃白 -->
     <script>
     (function() {
@@ -267,6 +267,21 @@
                     <button class="review-scope-clear" id="checkinPracticeBtn" type="button" style="display:none">全部再練一次</button>
                 </div>
                 <div class="checkin-today-list" id="checkinTodayList"></div>
+            </div>
+
+            <!-- 休息紀錄：TG 提醒 → break.html 做完才算完成，資料在後端「休息紀錄」工作表 -->
+            <div class="section-block" id="breakSection" style="display:none">
+                <h2 class="section-title">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                        stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                        <circle cx="12" cy="12" r="3" />
+                    </svg>
+                    休息紀錄
+                </h2>
+                <div class="break-summary" id="breakSummary"></div>
+                <div class="break-timeline" id="breakTimeline"></div>
+                <div class="break-week" id="breakWeek"></div>
             </div>
         </section>
 
@@ -1352,8 +1367,8 @@
     <!-- wanakana 改為本地檔案：原本從 unpkg 載，第三方 CDN 或該套件被接管就能在本站
          同源執行任意程式碼、直接讀走 localStorage 裡的資料。tesseract.js 全專案 0 次
          呼叫（OCR 走後端 Google Vision），一併移除 -->
-    <script src="vendor/wanakana-5.3.1.min.js?v=2.19"></script>
-    <script src="app.js?v=2.19"></script>
+    <script src="vendor/wanakana-5.3.1.min.js?v=2.20"></script>
+    <script src="app.js?v=2.20"></script>
 
     <!-- OCR Result Overlay -->
     <div id="ocrOverlay"
