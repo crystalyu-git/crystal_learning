@@ -4,8 +4,8 @@
 // 真的做完（倒數跑完／步數走滿）才回報後端，光打開頁面不算完成
 // =============================================
 
-const EYE_SECONDS = 20;          // 20-20-20：看遠處 20 秒
-const EYE_BLINK_EVERY = 5;       // 每 5 秒提示完整眨一次眼
+const EYE_CLOSE_SECONDS = 20;    // 先閉眼休息 20 秒（實際計時在後端 BREAK_EYE_CLOSE_MS）
+const EYE_SECONDS = 20;          // 20-20-20：再看遠處 20 秒（後端 BREAK_EYE_FAR_MS）
 const MOVE_TARGET_STEPS = 150;   // 起身要走滿的步數（約 1.5～2 分鐘）
 const MOVE_FALLBACK_SECONDS = 180; // 沒有動作感應時改用的倒數（3 分鐘）
 const MOTION_PROBE_MS = 3000;    // 按開始後多久內沒收到感應資料就判定這台裝置不支援
@@ -89,21 +89,99 @@ function runCountdown(totalSec, onTick, onDone) {
   onTick(totalSec, totalSec);
 }
 
-// ── 護眼 ──
-function startEyeBreak() {
-  setText('breakTitle', '看向 6 公尺外');
-  setText('breakHint', '窗外的樹、遠處的建築都可以，讓眼睛放鬆對焦。');
-  setText('breakUnit', '秒');
-  runCountdown(EYE_SECONDS, (left, total) => {
-    setText('breakNum', String(Math.ceil(left)));
-    setRing(1 - left / total);
-    if (document.hidden) return;
-    const elapsed = total - left;
-    const blinking = left > 0 && elapsed % EYE_BLINK_EVERY < 1 && elapsed > 0.5;
-    $('breakRing').classList.toggle('is-blink', blinking);
-    setText('breakStatus', blinking ? '😌 完整眨一下眼' : '離開這頁倒數會暫停');
-  }, () => finish({ method: 'timer' }));
+// ── 提示音：起身走滿時響一聲（Android 另外震動）；iOS 的音訊要在使用者點擊當下解鎖 ──
+let audioCtx = null;
+
+function unlockAudio() {
+  try {
+    // iOS 17+：讓提示音不受靜音鍵影響（舊版沒有這個 API 就照系統設定）
+    if (navigator.audioSession) navigator.audioSession.type = 'playback';
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  } catch (e) { audioCtx = null; }
 }
+
+function beep(times = 1) {
+  if (navigator.vibrate) navigator.vibrate(times === 1 ? 300 : [200, 120, 200]);
+  if (!audioCtx) return;
+  for (let i = 0; i < times; i++) {
+    const start = audioCtx.currentTime + i * 0.35;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.frequency.value = 880;
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(0.4, start + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.25);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start(start);
+    osc.stop(start + 0.3);
+  }
+}
+
+// ── 護眼：閉眼 20 秒 → 看遠方 20 秒，由後端計時並用 TG 通知提示 ──
+// iPhone 網頁不能震動，但手機鎖著時 TG 通知會轉到 Apple Watch 震動，
+// 所以按開始後就可以鎖手機閉眼。畫面上的倒數只是給沒鎖手機時看的，照實際經過時間走、不會暫停
+let eyeStartedAt = 0;
+
+function prepareEyeBreak() {
+  setText('breakTitle', '護眼 40 秒');
+  setText('breakHint', `按開始後鎖上手機、閉眼 ${EYE_CLOSE_SECONDS} 秒。手錶（或手機）震一下就張開眼睛看向 6 公尺外，再震一下就完成。`);
+  setText('breakNum', String(EYE_CLOSE_SECONDS + EYE_SECONDS));
+  setText('breakUnit', '秒');
+  setRing(0);
+  show('breakStartBtn', true);
+  $('breakStartBtn').onclick = startEyeBreak;
+}
+
+async function startEyeBreak() {
+  show('breakStartBtn', false);
+  eyeStartedAt = Date.now();
+  tickEyeDisplay();
+  const timer = setInterval(() => {
+    if (finished) { clearInterval(timer); return; }
+    tickEyeDisplay();
+  }, 250);
+
+  // 這個請求要等後端跑完 40 秒才回來；鎖屏時可能斷線，回到頁面再問一次結果就好
+  try {
+    const json = await postBreak({ action: 'breakEyeStart' });
+    if (json.success && json.status === 'done') showDone('已記錄，可以關掉這頁了');
+    else if (!json.success) setText('breakStatus', `開始失敗（${json.error || '未知錯誤'}）`);
+  } catch (e) {
+    if (!finished) setText('breakStatus', '連線中斷了，回到這頁時會再確認是否完成');
+  }
+}
+
+function tickEyeDisplay() {
+  const elapsed = (Date.now() - eyeStartedAt) / 1000;
+  const total = EYE_CLOSE_SECONDS + EYE_SECONDS;
+  $('breakRing').classList.toggle('is-closed', elapsed < EYE_CLOSE_SECONDS);
+  if (elapsed < EYE_CLOSE_SECONDS) {
+    setText('breakTitle', '😌 閉上眼睛');
+    setText('breakHint', '可以鎖上手機了。震一下再張開眼睛。');
+    setText('breakNum', String(Math.ceil(EYE_CLOSE_SECONDS - elapsed)));
+    setRing(elapsed / EYE_CLOSE_SECONDS);
+  } else if (elapsed < total) {
+    setText('breakTitle', '👀 看向 6 公尺外');
+    setText('breakHint', '窗外的樹、遠處的建築都可以，讓眼睛放鬆對焦。');
+    setText('breakNum', String(Math.ceil(total - elapsed)));
+    setRing((elapsed - EYE_CLOSE_SECONDS) / EYE_SECONDS);
+  } else {
+    setText('breakNum', '0');
+    setRing(1);
+    if (!finished) setText('breakStatus', '紀錄中…');
+  }
+}
+
+// 鎖屏回來時請求可能已經斷了：時間到了就跟後端確認一次
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden || finished || breakType !== 'eye' || !eyeStartedAt) return;
+  if (Date.now() - eyeStartedAt < (EYE_CLOSE_SECONDS + EYE_SECONDS + 5) * 1000) return;
+  try {
+    const json = await postBreak({ action: 'breakStart' });
+    if (json.success && json.status === 'done') showDone('已記錄，可以關掉這頁了');
+  } catch (e) { /* 下次回到頁面再試 */ }
+});
 
 // ── 起身：數步數 ──
 // 用加速度的變化量偵測步伐：先用低通濾波估出重力，扣掉後剩下的才是走路的晃動，
@@ -144,6 +222,7 @@ function prepareMoveBreak() {
 
 async function startMoveBreak() {
   show('breakStartBtn', false);
+  unlockAudio(); // 走滿時響一聲，邊走邊不用一直盯著螢幕
   setText('breakStatus', '偵測動作感應中…');
 
   let granted = true;
@@ -170,6 +249,7 @@ async function startMoveBreak() {
     setRing(steps / MOVE_TARGET_STEPS);
     if (steps >= MOVE_TARGET_STEPS) {
       window.removeEventListener('devicemotion', listener);
+      beep(2);
       finish({ method: 'steps', steps });
     }
   });
@@ -210,7 +290,7 @@ function startMoveFallback(reason) {
   const allChecked = () => [...list.querySelectorAll('input')].every(cb => cb.checked);
   const tryFinish = () => {
     if (finished) return;
-    if (timeUp && allChecked()) finish({ method: 'timer' });
+    if (timeUp && allChecked()) { beep(2); finish({ method: 'timer' }); }
     else if (timeUp) setText('breakStatus', '時間到了，清單勾完就完成');
   };
   list.addEventListener('change', tryFinish);
@@ -225,16 +305,24 @@ function startMoveFallback(reason) {
 }
 
 // ── 完成 ──
-async function finish(result) {
-  if (finished) return;
+function showDone(status) {
   finished = true;
   releaseScreen();
-  $('breakRing').classList.remove('is-blink');
+  $('breakRing').classList.remove('is-blink', 'is-closed');
   $('breakRing').classList.add('is-done');
-  if (navigator.vibrate) navigator.vibrate(200);
+  setRing(1);
   setText('breakTitle', '✅ 完成！');
   setText('breakHint', breakType === 'eye' ? '眼睛休息好了，回去繼續加油。' : '動完了，記得之後也要常常起來走走。');
   show('breakChecklist', false);
+  if (status) {
+    setText('breakStatus', status);
+    show('breakBackLink', true);
+  }
+}
+
+async function finish(result) {
+  if (finished) return;
+  showDone('');
   await submitDone(result);
 }
 
@@ -264,7 +352,7 @@ async function init() {
   }
 
   setText('breakKicker', breakType === 'eye' ? '👀 Take a break・護眼' : '🚶 Take a break・起身');
-  if (breakType === 'eye') startEyeBreak();
+  if (breakType === 'eye') prepareEyeBreak();
   else prepareMoveBreak();
 
   // 回報「已打開」；失敗不擋流程，做完時還會再回報一次

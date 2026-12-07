@@ -99,7 +99,7 @@ function doPost(e) {
 
         // 休息頁是從 TG 連結打開的，那台瀏覽器不一定設定過 APP_SECRET（例如 iPhone 的 Safari），
         // 所以改用每次提醒各自產生的 token 驗證：只能改那一筆休息紀錄，動不到別的資料
-        if (body.action === 'breakStart' || body.action === 'breakDone') {
+        if (body.action === 'breakStart' || body.action === 'breakDone' || body.action === 'breakEyeStart') {
             return handleBreakAction(body);
         }
 
@@ -750,7 +750,7 @@ const BREAK_SNOOZE_OPTIONS = [5, 15];
 const BREAK_HEADERS = ['id', 'time', 'type', 'status', 'snoozeCount', 'remindedAt', 'startedAt',
     'doneAt', 'steps', 'method', 'chatId', 'messageId', 'token'];
 const BREAK_TEXT = {
-    eye: '👀 Take a break・護眼\n看向 6 公尺外 20 秒，順便完整眨眨眼',
+    eye: '👀 Take a break・護眼\n按 GO → 開始，鎖上手機閉眼；手錶震一下就張開看遠方，再震一下就完成',
     move: '🚶 Take a break・起身動一動\n拿著手機走一圈、伸展一下、喝口水',
 };
 
@@ -992,24 +992,25 @@ function handleBreakSnooze(callbackQuery) {
     }
 }
 
-// 休息頁回報：breakStart（打開頁面）／breakDone（做完）
+// 休息頁回報：breakStart（打開頁面）／breakDone（做完）／breakEyeStart（護眼開始，後端計時）
 function handleBreakAction(body) {
+    if (body.action === 'breakEyeStart') return handleBreakEye(body);
+
     const lock = LockService.getScriptLock();
     if (!lock.tryLock(10000)) return jsonResponse({ success: false, error: '忙碌中，請再試一次' });
+    let doneRec = null;
+    let doneText = '';
     try {
-        const sheet = getBreakSheet();
-        const row = body.id ? findBreakRow(sheet, body.id) : -1;
-        if (row === -1) return jsonResponse({ success: false, error: '找不到這次休息', code: 404 });
-        const rec = readBreakRow(sheet, row);
-        if (!body.t || String(body.t) !== String(rec.token)) {
-            return unauthorizedResponse();
-        }
+        const found = loadBreakForAction(body);
+        if (found.error) return found.error;
+        const { sheet, row, rec } = found;
 
         if (body.action === 'breakStart') {
             // 錯過之後才打開也照樣讓你做；做完一樣記成 done
             if (rec.status !== 'done' && rec.status !== 'started') {
                 writeBreakFields(sheet, row, { status: 'started', startedAt: Date.now() });
             }
+            stopSnoozeIfActive(rec.id);
             return jsonResponse({ success: true, type: rec.type, status: rec.status === 'done' ? 'done' : 'started' });
         }
 
@@ -1017,31 +1018,119 @@ function handleBreakAction(body) {
         if (rec.status === 'done') return jsonResponse({ success: true, type: rec.type, status: 'done' });
         const steps = Math.max(0, Math.round(Number(body.steps) || 0));
         const method = body.method === 'timer' ? 'timer' : (rec.type === 'move' ? 'steps' : 'timer');
-        writeBreakFields(sheet, row, {
-            status: 'done',
-            doneAt: Date.now(),
-            startedAt: rec.startedAt || Date.now(),
-            steps: rec.type === 'move' ? steps : '',
-            method: method,
-        });
-        const active = getActiveBreak();
-        if (active && active.id === rec.id) setActiveBreak(null);
-
-        try {
-            editBreakMessage(rec, rec.type === 'eye'
-                ? `✅ ${formatBreakTime(rec.remindedAt)} 護眼完成`
-                : `✅ ${formatBreakTime(rec.remindedAt)} 起身完成` + (method === 'steps' ? `・${steps} 步` : '（倒數＋打勾）'));
-        } catch (e) {
-            Logger.log('改寫 TG 訊息失敗：' + e);
-        }
-        // 舊的「每日DoWhat」表照樣打點，原本看那張表的習慣不受影響
-        if (rec.type === 'move') {
-            try { markWaterInSheet(); } catch (e) { Logger.log('❌ 每日DoWhat 寫入失敗: ' + e); }
-        }
-        return jsonResponse({ success: true, type: rec.type, status: 'done' });
+        markBreakDone(sheet, row, rec, { steps: rec.type === 'move' ? steps : '', method: method });
+        doneRec = rec;
+        doneText = rec.type === 'eye'
+            ? `✅ ${formatBreakTime(rec.remindedAt)} 護眼完成`
+            : `✅ ${formatBreakTime(rec.remindedAt)} 起身完成` + (method === 'steps' ? `・${steps} 步` : '（倒數＋打勾）');
     } finally {
         lock.releaseLock();
     }
+
+    // TG 與舊表的寫入放在鎖外面，不擋住每分鐘的 breakTick
+    notifyBreakDone(doneRec, doneText);
+    // 舊的「每日DoWhat」表照樣打點，原本看那張表的習慣不受影響
+    if (doneRec.type === 'move') {
+        try { markWaterInSheet(); } catch (e) { Logger.log('❌ 每日DoWhat 寫入失敗: ' + e); }
+    }
+    return jsonResponse({ success: true, type: doneRec.type, status: 'done' });
+}
+
+// 找出這筆休息並驗證 token；失敗時回傳 { error: <回應> }
+function loadBreakForAction(body) {
+    const sheet = getBreakSheet();
+    const row = body.id ? findBreakRow(sheet, body.id) : -1;
+    if (row === -1) return { error: jsonResponse({ success: false, error: '找不到這次休息', code: 404 }) };
+    const rec = readBreakRow(sheet, row);
+    if (!body.t || String(body.t) !== String(rec.token)) return { error: unauthorizedResponse() };
+    return { sheet: sheet, row: row, rec: rec };
+}
+
+// 已經打開在做了，就別再重送延後的提醒
+function stopSnoozeIfActive(id) {
+    const active = getActiveBreak();
+    if (active && active.id === id && active.snoozeUntil) setActiveBreak({ id: id, snoozeUntil: 0 });
+}
+
+function markBreakDone(sheet, row, rec, fields) {
+    const now = Date.now();
+    writeBreakFields(sheet, row, Object.assign({
+        status: 'done',
+        doneAt: now,
+        startedAt: rec.startedAt || now,
+    }, fields));
+    const active = getActiveBreak();
+    if (active && active.id === rec.id) setActiveBreak(null);
+}
+
+// 完成時刪掉原本的提醒、另發一則新的 ✅：改寫訊息不會跳通知，新訊息才會讓手機／Apple Watch 震一下。
+// 一次休息在聊天室最後只留一則，不會越積越多
+function notifyBreakDone(rec, text) {
+    try {
+        if (rec.messageId) tgApi('deleteMessage', { chat_id: rec.chatId, message_id: Number(rec.messageId) });
+        const json = tgApi('sendMessage', { chat_id: rec.chatId, text: text });
+        if (json.ok) {
+            const sheet = getBreakSheet();
+            const row = findBreakRow(sheet, rec.id);
+            if (row !== -1) writeBreakFields(sheet, row, { messageId: json.result.message_id });
+        }
+    } catch (e) {
+        Logger.log('TG 完成通知失敗：' + e);
+    }
+}
+
+// 護眼由後端計時：閉眼 20 秒 → TG「張開眼睛」→ 看遠方 20 秒 → TG「✅ 完成」。
+// 手機鎖著時 TG 通知會轉到 Apple Watch 震動，整段都不用看螢幕。
+// 網頁那端就算因為鎖屏斷線，這支函式也會跑完（Apps Script 不會因為用戶端離開而中斷）
+const BREAK_EYE_CLOSE_MS = 20 * 1000;
+const BREAK_EYE_FAR_MS = 20 * 1000;
+
+function handleBreakEye(body) {
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(10000)) return jsonResponse({ success: false, error: '忙碌中，請再試一次' });
+    let rec;
+    try {
+        const found = loadBreakForAction(body);
+        if (found.error) return found.error;
+        rec = found.rec;
+        if (rec.status === 'done') return jsonResponse({ success: true, type: rec.type, status: 'done' });
+        // 重複按開始（或重新整理頁面）不要跑兩輪
+        const cache = CacheService.getScriptCache();
+        if (cache.get('break_eye_' + rec.id)) return jsonResponse({ success: true, type: rec.type, status: 'running' });
+        cache.put('break_eye_' + rec.id, '1', 120);
+        writeBreakFields(found.sheet, found.row, { status: 'started', startedAt: rec.startedAt || Date.now() });
+        stopSnoozeIfActive(rec.id);
+    } finally {
+        lock.releaseLock();
+    }
+
+    // 等待期間不持有鎖，breakTick 照常每分鐘執行
+    Utilities.sleep(BREAK_EYE_CLOSE_MS);
+    let farMsgId = null;
+    try {
+        const json = tgApi('sendMessage', { chat_id: rec.chatId, text: '👀 張開眼睛，看向 6 公尺外 20 秒' });
+        if (json.ok) farMsgId = json.result.message_id;
+    } catch (e) {
+        Logger.log('TG 看遠方提示失敗：' + e);
+    }
+    Utilities.sleep(BREAK_EYE_FAR_MS);
+
+    const lock2 = LockService.getScriptLock();
+    lock2.waitLock(20000);
+    try {
+        const sheet = getBreakSheet();
+        const row = findBreakRow(sheet, rec.id);
+        const latest = readBreakRow(sheet, row);
+        if (latest.status !== 'done') markBreakDone(sheet, row, latest, { method: 'timer' });
+        rec = latest;
+    } finally {
+        lock2.releaseLock();
+    }
+    if (farMsgId) {
+        try { tgApi('deleteMessage', { chat_id: rec.chatId, message_id: farMsgId }); } catch (e) { }
+    }
+    notifyBreakDone(rec, `✅ ${formatBreakTime(rec.remindedAt)} 護眼完成`);
+    return jsonResponse({ success: true, type: rec.type, status: 'done' });
 }
 
 // App 儀表板用：最近 N 天的休息紀錄（不回傳 token 與 TG 訊息資訊）

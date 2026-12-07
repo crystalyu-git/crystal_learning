@@ -4708,3 +4708,8 @@ select.form-input {
     padding: 0.65rem 0.75rem;
   }
 }
+
+/* 閉眼階段：圓環換成柔和的次要色，跟「看遠方」區分 */
+.break-ring.is-closed .break-ring-bar {
+  stroke: var(--accent-secondary);
+}
