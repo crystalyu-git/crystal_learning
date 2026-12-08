@@ -124,6 +124,10 @@ function doPost(e) {
                     return performOCR(body.base64Data, body.mimeType);
                 case 'uploadImage':
                     return uploadImage(body.base64Data, body.filename, body.mimeType, body.lang);
+                case 'phoneStart':
+                    return jsonResponse(Object.assign({ success: true }, startPhoneTimer()));
+                case 'phoneStop':
+                    return jsonResponse(Object.assign({ success: true }, stopPhoneTimer()));
                 default:
                     return jsonResponse({ success: false, error: 'Unknown action' });
             }
@@ -454,6 +458,14 @@ function handleTelegramMessage(e, message) {
         return telegramResponse({ success: true, skipped: true });
     }
 
+    // 滑手機計時：只認 BREAK_CHAT_ID 那個聊天室，避免跟每日一句的格式撞到
+    const phoneCmd = matchPhoneCommand(rawText);
+    if (phoneCmd && String(chatId) === String(props.getProperty('BREAK_CHAT_ID'))) {
+        if (phoneCmd === 'start') startPhoneTimer(true);
+        else stopPhoneTimer();
+        return telegramResponse({ success: true });
+    }
+
     const parsed = parseDailySentence(rawText);
 
     if (!parsed) {
@@ -752,7 +764,12 @@ const BREAK_HEADERS = ['id', 'time', 'type', 'status', 'snoozeCount', 'remindedA
 const BREAK_TEXT = {
     eye: '👀 Take a break・護眼\n按 GO → 開始，鎖上手機閉眼；手錶震一下就張開眼睛，回畫面按「開始看遠方」，再震一下就完成',
     move: '🚶 Take a break・起身動一動\n拿著手機走一圈、伸展一下、喝口水',
+    phone: '📱 滑 20 分鐘了・護眼\n按 GO → 開始，鎖上手機閉眼；手錶震一下就張開眼睛，回畫面按「開始看遠方」，再震一下就完成',
 };
+// 滑手機計時開出來的提醒 id 用 p 開頭（排程的是 b），type 一樣是 eye，休息頁和儀表板照舊
+function breakText(rec) {
+    return String(rec.id).charAt(0) === 'p' ? BREAK_TEXT.phone : BREAK_TEXT[rec.type];
+}
 
 // 一次性執行：建立每分鐘的觸發器（重複執行不會疊加）
 function setupBreakTrigger() {
@@ -842,7 +859,7 @@ function breakLink(rec) {
 function sendBreakMessage(rec) {
     const json = tgApi('sendMessage', {
         chat_id: rec.chatId,
-        text: BREAK_TEXT[rec.type],
+        text: breakText(rec),
         reply_markup: {
             inline_keyboard: [
                 [{ text: 'GO', url: breakLink(rec) }],
@@ -890,6 +907,14 @@ function breakTick() {
             }
         }
 
+        // 滑手機計時到了：發護眼提醒（GO 之後的流程跟上班時一樣）
+        const phone = getPhoneTimer();
+        if (phone && now.getTime() >= phone.dueAt) {
+            setPhoneTimer(null);
+            sendBreakReminder('eye', 'p');
+            return;
+        }
+
         // 2. 延後時間到了就重送同一筆
         const active = getActiveBreak();
         if (active && active.snoozeUntil && now.getTime() >= active.snoozeUntil) {
@@ -920,7 +945,7 @@ function closeActiveBreak(sheet) {
     }
 }
 
-function sendBreakReminder(type) {
+function sendBreakReminder(type, idPrefix) {
     const chatId = PropertiesService.getScriptProperties().getProperty('BREAK_CHAT_ID');
     if (!chatId) throw new Error('缺少 Script Property：BREAK_CHAT_ID');
 
@@ -929,7 +954,7 @@ function sendBreakReminder(type) {
 
     const now = Date.now();
     const rec = {
-        id: 'b' + now.toString(36),
+        id: (idPrefix || 'b') + now.toString(36),
         time: Utilities.formatDate(new Date(now), BREAK_TZ, 'yyyy-MM-dd HH:mm'),
         type: type,
         status: 'pending',
@@ -960,6 +985,80 @@ function resendSnoozedBreak(active) {
     const messageId = sendBreakMessage(rec);
     writeBreakFields(sheet, row, { status: 'pending', messageId: messageId });
     setActiveBreak({ id: active.id, snoozeUntil: 0 });
+}
+
+// ── 滑手機計時 ──
+// 下班滑手機時用：Siri 捷徑（action=phoneStart / phoneStop，帶 APP_SECRET）或在 TG 打「滑手機」／「不滑了」，
+// 開始計時 PHONE_TIMER_MIN 分鐘，到點由 breakTick 發一則護眼提醒（任何時段都可用）。
+// 已經在計時就不重設，所以捷徑可以掛在「打開某個 App 時」自動執行。
+const PHONE_TIMER_MIN = 20;
+
+function matchPhoneCommand(text) {
+    const t = String(text || '').trim().replace(/[。！!～~]+$/, '');
+    if (/^(我想|我要|開始)?滑手機$/.test(t) || t === '📱') return 'start';
+    if (/^(不滑了|滑完了|停止滑手機|取消滑手機)$/.test(t)) return 'stop';
+    return null;
+}
+
+function getPhoneTimer() {
+    try {
+        return JSON.parse(PropertiesService.getScriptProperties().getProperty('PHONE_TIMER') || 'null');
+    } catch (e) {
+        return null;
+    }
+}
+
+function setPhoneTimer(timer) {
+    const props = PropertiesService.getScriptProperties();
+    if (timer) props.setProperty('PHONE_TIMER', JSON.stringify(timer));
+    else props.deleteProperty('PHONE_TIMER');
+}
+
+// 確認訊息靜音發送：是自己剛觸發的，不需要手錶震
+function phoneTimerNotice(text) {
+    const chatId = PropertiesService.getScriptProperties().getProperty('BREAK_CHAT_ID');
+    if (!chatId) return;
+    try {
+        tgApi('sendMessage', { chat_id: chatId, text: text, disable_notification: true });
+    } catch (e) {
+        Logger.log('滑手機計時通知失敗：' + e);
+    }
+}
+
+function startPhoneTimer(fromTg) {
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(10000)) throw new Error('忙碌中，請再試一次');
+    let message;
+    try {
+        const existing = getPhoneTimer();
+        if (existing && Date.now() < existing.dueAt) {
+            const runningMsg = `已經在計時了，${formatBreakTime(existing.dueAt)} 提醒你休息`;
+            // 捷徑重複觸發（例如每次打開 App）時不洗版，只有在 TG 打字問才回
+            if (fromTg) message = runningMsg;
+            return { status: 'running', dueAt: existing.dueAt, message: runningMsg };
+        }
+        const now = Date.now();
+        const dueAt = now + PHONE_TIMER_MIN * 60 * 1000;
+        setPhoneTimer({ startAt: now, dueAt: dueAt });
+        message = `開始計時，${formatBreakTime(dueAt)} 提醒你休息`;
+        return { status: 'started', dueAt: dueAt, message: message };
+    } finally {
+        lock.releaseLock();
+        if (message) phoneTimerNotice('📱 ' + message);
+    }
+}
+
+function stopPhoneTimer() {
+    const existing = getPhoneTimer();
+    setPhoneTimer(null);
+    const message = existing ? '好，滑手機計時取消了' : '目前沒有在計時';
+    phoneTimerNotice('📱 ' + message);
+    return { status: 'stopped', message: message };
+}
+
+// 手動測試用：1 分鐘後就提醒
+function testPhoneTimer() {
+    setPhoneTimer({ startAt: Date.now(), dueAt: Date.now() + 60 * 1000 });
 }
 
 // 「⏰ N 分後」按鈕（callback_data = bsnz:<id>:<分鐘>）
