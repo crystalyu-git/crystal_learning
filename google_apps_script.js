@@ -910,8 +910,7 @@ function breakTick() {
         // 滑手機計時到了：發護眼提醒（GO 之後的流程跟上班時一樣）
         const phone = getPhoneTimer();
         if (phone && now.getTime() >= phone.dueAt) {
-            setPhoneTimer(null);
-            sendBreakReminder('eye', 'p');
+            phoneTimerDue(phone);
             return;
         }
 
@@ -974,6 +973,7 @@ function sendBreakReminder(type, idPrefix) {
     const messageId = sendBreakMessage(rec);
     writeBreakFields(sheet, row, { messageId: messageId });
     setActiveBreak({ id: rec.id, snoozeUntil: 0 });
+    return rec.id;
 }
 
 function resendSnoozedBreak(active) {
@@ -991,7 +991,14 @@ function resendSnoozedBreak(active) {
 // 下班滑手機時用：Siri 捷徑（action=phoneStart / phoneStop，帶 APP_SECRET）或在 TG 打「滑手機」／「不滑了」，
 // 開始計時 PHONE_TIMER_MIN 分鐘，到點由 breakTick 發一則護眼提醒（任何時段都可用）。
 // 已經在計時就不重設，所以捷徑可以掛在「打開某個 App 時」自動執行。
+//
+// 會一直循環到說「不滑了」：
+//   護眼做完 → 從做完那刻再計時 20 分
+//   按了「⏰ N 分後」→ 延後那次重送後再算 20 分
+//   提醒發出 20 分都沒打開 → 算一次沒理，再發一次；連續 PHONE_IGNORE_LIMIT 次沒理就自動停止
+// PHONE_TIMER = { startAt, dueAt, breakId（目前等回應的那則提醒，沒有就是在等第一次）, ignored }
 const PHONE_TIMER_MIN = 20;
+const PHONE_IGNORE_LIMIT = 2;
 
 function matchPhoneCommand(text) {
     const t = String(text || '').trim().replace(/[。！!～~]+$/, '');
@@ -1032,7 +1039,9 @@ function startPhoneTimer(fromTg) {
     try {
         const existing = getPhoneTimer();
         if (existing && Date.now() < existing.dueAt) {
-            const runningMsg = `已經在計時了，${formatBreakTime(existing.dueAt)} 提醒你休息`;
+            const runningMsg = existing.breakId
+                ? '已經在計時了，先把剛剛那則護眼做完'
+                : `已經在計時了，${formatBreakTime(existing.dueAt)} 提醒你休息`;
             // 捷徑重複觸發（例如每次打開 App）時不洗版，只有在 TG 打字問才回
             if (fromTg) message = runningMsg;
             return { status: 'running', dueAt: existing.dueAt, message: runningMsg };
@@ -1048,10 +1057,53 @@ function startPhoneTimer(fromTg) {
     }
 }
 
+// 計時到了（breakTick 呼叫，已持有 lock）
+function phoneTimerDue(phone) {
+    let ignored = Number(phone.ignored) || 0;
+    // 有別的提醒（上班的排程提醒）還沒結束：不要蓋掉它，滑手機這邊晚 20 分再說
+    const other = getActiveBreak();
+    if (other && other.id !== phone.breakId) {
+        setPhoneTimer(Object.assign({}, phone, { dueAt: Date.now() + PHONE_TIMER_MIN * 60 * 1000, breakId: null }));
+        return;
+    }
+    if (phone.breakId) {
+        const sheet = getBreakSheet();
+        const row = findBreakRow(sheet, phone.breakId);
+        const rec = row === -1 ? null : readBreakRow(sheet, row);
+        const active = getActiveBreak();
+        // 還是同一則提醒、而且從沒打開過 → 沒理。被上班的排程提醒蓋掉的不算
+        const stillOurs = active && active.id === phone.breakId;
+        if (rec && stillOurs && rec.status === 'pending') ignored++;
+        else ignored = 0;
+    }
+    if (ignored >= PHONE_IGNORE_LIMIT) {
+        setPhoneTimer(null);
+        phoneTimerNotice(`📱 連續 ${PHONE_IGNORE_LIMIT} 次提醒都沒理，滑手機計時先停了`);
+        return;
+    }
+    const breakId = sendBreakReminder('eye', 'p');
+    const now = Date.now();
+    setPhoneTimer({ startAt: phone.startAt, dueAt: now + PHONE_TIMER_MIN * 60 * 1000, breakId: breakId, ignored: ignored });
+}
+
+// 滑手機那則提醒做完：從現在起再計時（markBreakDone 呼叫，已持有 lock）
+function phoneTimerOnBreakDone(id) {
+    const phone = getPhoneTimer();
+    if (!phone || phone.breakId !== id) return;
+    setPhoneTimer({ startAt: phone.startAt, dueAt: Date.now() + PHONE_TIMER_MIN * 60 * 1000, breakId: null, ignored: 0 });
+}
+
+// 滑手機那則提醒按了延後：等延後重送後再算 20 分，也算有理
+function phoneTimerOnSnooze(id, until) {
+    const phone = getPhoneTimer();
+    if (!phone || phone.breakId !== id) return;
+    setPhoneTimer(Object.assign({}, phone, { dueAt: until + PHONE_TIMER_MIN * 60 * 1000, ignored: 0 }));
+}
+
 function stopPhoneTimer() {
     const existing = getPhoneTimer();
     setPhoneTimer(null);
-    const message = existing ? '好，滑手機計時取消了' : '目前沒有在計時';
+    const message = existing ? '好，滑手機計時停止了' : '目前沒有在計時';
     phoneTimerNotice('📱 ' + message);
     return { status: 'stopped', message: message };
 }
@@ -1084,6 +1136,7 @@ function handleBreakSnooze(callbackQuery) {
         const until = Date.now() + minutes * 60 * 1000;
         writeBreakFields(sheet, row, { status: 'snoozed', snoozeCount: (Number(rec.snoozeCount) || 0) + 1 });
         setActiveBreak({ id: id, snoozeUntil: until });
+        phoneTimerOnSnooze(id, until);
         editBreakMessage(rec, `⏰ ${formatBreakTime(until)} 再提醒你（第 ${(Number(rec.snoozeCount) || 0) + 1} 次延後）`);
         return telegramResponse({ success: true });
     } finally {
@@ -1160,6 +1213,7 @@ function markBreakDone(sheet, row, rec, fields) {
     }, fields));
     const active = getActiveBreak();
     if (active && active.id === rec.id) setActiveBreak(null);
+    phoneTimerOnBreakDone(rec.id);
 }
 
 // 完成時刪掉原本的提醒、另發一則新的 ✅：改寫訊息不會跳通知，新訊息才會讓手機／Apple Watch 震一下。
@@ -1167,6 +1221,10 @@ function markBreakDone(sheet, row, rec, fields) {
 function notifyBreakDone(rec, text) {
     try {
         if (rec.messageId) tgApi('deleteMessage', { chat_id: rec.chatId, message_id: Number(rec.messageId) });
+        const phone = getPhoneTimer();
+        if (phone && !phone.breakId && String(rec.id).charAt(0) === 'p') {
+            text += `\n📱 ${formatBreakTime(phone.dueAt)} 再提醒你，滑完了就打「不滑了」`;
+        }
         const json = tgApi('sendMessage', { chat_id: rec.chatId, text: text });
         if (json.ok) {
             const sheet = getBreakSheet();
