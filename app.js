@@ -828,6 +828,9 @@ async function syncFromNotion() {
       // 加密密碼若在別台換過，上面那步會先鎖上，這裡就只收下密文、不嘗試解 ──
       if (await mergeStaysFromCards(notionCards)) pushHabitsToNotion();
 
+      // ── 感恩（半月一張，未解鎖時只記下收件匣金鑰卡片）──
+      await mergeGratitudesFromCloud(notionCards);
+
       // ── 以資料庫為主（Source of Truth）全數覆寫本地端 ──
       const realNotionCards = notionCards.filter(c => !isMetaCard(c));
       cards = [...realNotionCards];
@@ -852,6 +855,8 @@ async function syncFromNotion() {
       saveStreak(loadStreak());
       pushBeliefKeyCard();
       pushBeliefsToNotion();
+      pushGratitudesToNotion();
+      if (inboxKeyCard) saveCardToNotion(inboxKeyCard, { silent: true });
     }
     beliefCloudChecked = true; // 這輪已看過雲端有無金鑰卡片，解鎖畫面才敢放行建立
     updateSyncStatus('connected');
@@ -866,6 +871,8 @@ async function syncFromNotion() {
     if ($('#beliefView') && $('#beliefView').classList.contains('active')) {
       renderBeliefView();
     }
+    if ($('#gratitudeView')?.classList.contains('active')) renderGratitudeView();
+    processInbox(); // 已解鎖才會真的跑；不必等
     return true;
   } catch (e) {
     console.warn('Database sync failed:', e);
@@ -1016,7 +1023,9 @@ function isMetaCard(c) {
   return id === STREAK_CARD_ID
     || id === HABITS_CARD_ID
     || id === BELIEF_KEY_CARD_ID
-    || id.startsWith(BELIEF_CARD_PREFIX);
+    || id.startsWith(BELIEF_CARD_PREFIX)
+    || id === INBOX_KEY_CARD_ID
+    || id.startsWith(GRATITUDE_CARD_PREFIX);
 }
 
 function loadStreak() {
@@ -1253,6 +1262,7 @@ function lockBeliefsAndRefresh(reason, toast) {
   // renderBeliefView 內也會檢查逾時，但此時 beliefLocked 已是 true，不會再遞迴進來
   if ($('#beliefView')?.classList.contains('active')) renderBeliefView();
   if ($('#stayView')?.classList.contains('active')) renderStayView();
+  if ($('#gratitudeView')?.classList.contains('active')) renderGratitudeView();
   showToast(toast);
 }
 
@@ -1280,8 +1290,10 @@ async function createBeliefVault(passphrase) {
   beliefLocked = false;
   storeBeliefPass(passphrase);
   await loadStaysFromLocal();
+  await loadGratitudesFromLocal();
 
   pushBeliefKeyCard();
+  processInbox(); // 第一次設定密碼：順便產生收件匣金鑰，TG 才傳得進來
   return true;
 }
 
@@ -1299,6 +1311,7 @@ async function unlockBeliefs(passphrase) {
   storeBeliefPass(passphrase);
   beliefLocalStale = (await loadBeliefsFromLocal()) === 'stale';
   await loadStaysFromLocal();
+  await loadGratitudesFromLocal();
   await pullBeliefsAfterUnlock();
 
   // 本機密文對不上金鑰、雲端又沒補到內容：退回鎖定。放行只會讓人在空資料上編輯，
@@ -1309,6 +1322,7 @@ async function unlockBeliefs(passphrase) {
     beliefLocked = true;
     beliefs = [];
     clearStayMemory();
+    clearGratitudeMemory();
     return 'stale';
   }
   return true;
@@ -1324,6 +1338,8 @@ async function pullBeliefsAfterUnlock() {
     if (!notionCards) return;
     await mergeBeliefsFromCloud(notionCards);
     if (await mergeStaysFromCards(notionCards)) pushHabitsToNotion();
+    await mergeGratitudesFromCloud(notionCards);
+    processInbox(); // 不必等：收件匣在背景收進來，收完自己重繪
     // 本機密文對不上金鑰、而雲端根本一張月卡片都沒有，那就是「這個金鑰庫是空的」，
     // 不是拉取失敗。這時放行並把那份對不上的密文換掉，否則密碼正確也永遠進不來
     if (beliefLocalStale &&
@@ -1350,6 +1366,7 @@ async function tryAutoUnlockBeliefs() {
     beliefKey = key;
     beliefLocked = false;
     await loadStaysFromLocal(); // 對不上金鑰的話留給開 App 的那輪同步去跟雲端要
+    await loadGratitudesFromLocal(); // 同上，舊密文會在同步時由 mergeGratitudesFromCloud 補
     if ((await loadBeliefsFromLocal()) === 'stale') {
       // 別台裝置換過加密密碼：存的密碼還是對的，但本機密文是舊金鑰庫的，得跟雲端要
       beliefLocalStale = true;
@@ -1359,6 +1376,7 @@ async function tryAutoUnlockBeliefs() {
         beliefLocked = true;
         beliefs = [];
         clearStayMemory();
+        clearGratitudeMemory();
         return false;
       }
     }
@@ -1393,6 +1411,8 @@ async function rotateBeliefPassphrase(oldPass, newPass, onProgress = () => {}) {
   const proxy = getNotionProxyUrl();
   let cloudBeliefCards = [];
   let cloudHabitsCard = null;
+  let cloudGratitudeCards = [];
+  let newInboxCard = null;
 
   if (proxy) {
     onProgress('正在向雲端確認最新內容...');
@@ -1415,10 +1435,17 @@ async function rotateBeliefPassphrase(oldPass, newPass, onProgress = () => {}) {
     cloudBeliefCards = notionCards.filter(c => String(c.id).startsWith(BELIEF_CARD_PREFIX));
     cloudHabitsCard = notionCards.find(c => c.id === HABITS_CARD_ID) || null;
     await mergeStaysFromCards(notionCards);
+    await mergeGratitudesFromCloud(notionCards);
+    cloudGratitudeCards = notionCards.filter(c => String(c.id).startsWith(GRATITUDE_CARD_PREFIX));
   }
   // 在日天數的行程也是這把金鑰加密的，手上沒有解開的那一份就不能換
   if (!stayReady || stayLocalStale || stayUndecryptable) {
     return { ok: false, error: '在日天數的行程現在解不開，換密碼會讓它永遠解不開。請先同步到看得到行程再換。' };
+  }
+
+  // 感恩也是這把金鑰加密的，同上
+  if (gratitudeLocalStale || gratitudeUndecryptable.length) {
+    return { ok: false, error: '感恩紀錄有部分現在解不開，換密碼會讓它永遠解不開。請先同步到看得到再換。' };
   }
 
   const newSalt = crypto.getRandomValues(new Uint8Array(16));
@@ -1434,6 +1461,11 @@ async function rotateBeliefPassphrase(oldPass, newPass, onProgress = () => {}) {
   const months = [...new Set([
     ...beliefs.map(b => beliefMonthKey(b.date)),
     ...cloudBeliefCards.map(c => String(c.id).slice(BELIEF_CARD_PREFIX.length).replace(/__$/, '')),
+  ])];
+
+  const gratitudeBuckets = [...new Set([
+    ...gratitudes.map(g => gratitudeBucket(g.date)),
+    ...cloudGratitudeCards.map(c => gratitudeBucketFromCardId(c.id)),
   ])];
 
   const done = []; // 已經覆蓋掉的雲端卡片原件，回滾時原封不動寫回去
@@ -1503,6 +1535,35 @@ async function rotateBeliefPassphrase(oldPass, newPass, onProgress = () => {}) {
       }
     }
 
+    for (const bucket of gratitudeBuckets) {
+      onProgress(`重新加密感恩 ${bucket}...`);
+      const before = cloudGratitudeCards.find(c => c.id === gratitudeCardId(bucket));
+      try {
+        await NotionAPI.saveCard(await buildGratitudeCard(bucket, newKey, ts));
+        if (before) done.push(before);
+      } catch (e) {
+        await rollback();
+        return { ok: false, error: `感恩 ${bucket} 重新加密失敗，已復原成原本的內容，密碼沒有更換。` };
+      }
+    }
+
+    // 收件匣私鑰也是用這把金鑰包的，要一起重包；公鑰不變，後端照常加密
+    const inboxData = inboxKeyCardData();
+    if (inboxKeyCard && inboxData && inboxData.pub && inboxData.priv) {
+      const pkcs8 = await decryptBelief(inboxData.priv, oldKey);
+      if (pkcs8 !== null) {
+        onProgress('重新加密收件匣金鑰...');
+        newInboxCard = buildInboxKeyCard(inboxData.pub, await encryptBelief(pkcs8, newKey));
+        try {
+          await NotionAPI.saveCard(newInboxCard);
+          done.push(inboxKeyCard);
+        } catch (e) {
+          await rollback();
+          return { ok: false, error: '收件匣金鑰重新加密失敗，已復原成原本的內容，密碼沒有更換。' };
+        }
+      }
+    }
+
     // 月卡片全部就位，最後才宣告新金鑰
     onProgress('更新金鑰...');
     try {
@@ -1527,11 +1588,17 @@ async function rotateBeliefPassphrase(oldPass, newPass, onProgress = () => {}) {
     verifier: localStorage.getItem(BELIEF_VERIFIER_KEY),
     cipher: localStorage.getItem(BELIEF_STORE_KEY),
     stayCipher: localStorage.getItem(STAY_STORE_KEY),
+    gratitudeCipher: localStorage.getItem(GRATITUDE_STORE_KEY),
   }));
   beliefKey = newKey;
   localStorage.setItem(BELIEF_SALT_KEY, bytesToB64(newSalt));
   localStorage.setItem(BELIEF_VERIFIER_KEY, newVerifier);
   if (newStayEnc) storeStayCipher(newStayEnc, ts);
+  await saveGratitudesToLocal(newKey);
+  const gratitudeMap = loadGratitudeUpdatedMap();
+  gratitudeBuckets.forEach(b => { gratitudeMap[b] = ts; });
+  saveGratitudeUpdatedMap(gratitudeMap);
+  if (newInboxCard) inboxKeyCard = newInboxCard;
   storeBeliefPass(newPass);
   await saveBeliefsToLocal();
   const map = loadBeliefUpdatedMap();
@@ -1552,10 +1619,17 @@ function lockBeliefs() {
     beliefPushTimer = null;
     localStorage.setItem(BELIEF_PENDING_PUSH_KEY, '1');
   }
+  if (gratitudePushTimer) {
+    clearTimeout(gratitudePushTimer);
+    gratitudePushTimer = null;
+    gratitudePushQueue.clear();
+    localStorage.setItem(GRATITUDE_PENDING_PUSH_KEY, '1');
+  }
   beliefKey = null;
   beliefLocked = true;
   beliefs = [];
   clearStayMemory();
+  clearGratitudeMemory();
 }
 
 // ── 本機存取（本機也是加密存放）──
@@ -1705,6 +1779,7 @@ async function mergeBeliefsFromCloud(notionCards) {
           beliefLocked = true;
           beliefs = [];
           clearStayMemory();
+          clearGratitudeMemory();
           beliefUndecryptable = [];
           showToast('加密密碼已在其他裝置更換，請重新輸入新密碼');
           return;
@@ -2525,7 +2600,7 @@ function switchView(viewName) {
   if (!viewName) return;
   // Update nav
   // 喝水分頁是從習慣追蹤點進去的，導覽列維持亮在習慣追蹤
-  const navView = viewName === 'water' ? 'habit' : viewName;
+  const navView = (viewName === 'water' || viewName === 'gratitude') ? 'habit' : viewName;
   $$('.nav-btn').forEach(btn => {
     if (btn.dataset.view) {
       btn.classList.toggle('active', btn.dataset.view === navView);
@@ -2550,6 +2625,7 @@ function switchView(viewName) {
   if (viewName === 'library') renderLibrary();
   if (viewName === 'habit') renderHabitTracker({ anchorToday: true });
   if (viewName === 'water') renderWaterView();
+  if (viewName === 'gratitude') renderGratitudeView();
   if (viewName === 'stay') renderStayView();
   if (viewName === 'belief') {
     // 每次進分頁都回到預設的「待補非A」，開頁就直接看到還沒轉的那幾則
@@ -3389,8 +3465,8 @@ function renderHabitTracker({ anchorToday = false } = {}) {
 
   renderTrackerHead(monthRow, dayRow, cols, today, '習慣', true);
 
-  // Habit rows（喝水固定在第一列）
-  body.innerHTML = waterHabitRowHtml(cols) + habits.map((h, hi) => {
+  // Habit rows（喝水、感恩固定在最前面兩列）
+  body.innerHTML = waterHabitRowHtml(cols) + gratitudeHabitRowHtml(cols) + habits.map((h, hi) => {
     const cellsHtml = cols.map((ts, idx) => {
       const key = habitDateKey(ts);
       const checked = isHabitChecked(h.id, key);
@@ -4080,7 +4156,8 @@ function initHabitTracker() {
 
   const body = $('#habitTrackerBody');
   body.addEventListener('click', (e) => {
-    const waterLink = e.target.closest('.habit-water-link');
+    // 感恩的連結借用喝水連結的樣式（同一個 class），要排除掉
+    const waterLink = e.target.closest('.habit-water-link:not(.habit-gratitude-link)');
     if (waterLink) {
       openWaterView(habitDateKey(getToday()));
       return;
@@ -4088,6 +4165,16 @@ function initHabitTracker() {
     const waterCell = e.target.closest('.water-check-cell');
     if (waterCell) {
       openWaterView(waterCell.dataset.date);
+      return;
+    }
+    const gratitudeLink = e.target.closest('.habit-gratitude-link');
+    if (gratitudeLink) {
+      openGratitudeView(habitDateKey(getToday()));
+      return;
+    }
+    const gratitudeCell = e.target.closest('.gratitude-check-cell');
+    if (gratitudeCell) {
+      openGratitudeView(gratitudeCell.dataset.date);
       return;
     }
     const moveBtn = e.target.closest('.habit-move-btn');
@@ -4144,6 +4231,7 @@ function initHabitTracker() {
 
   initHabitDragScroll($('#habitTrackerScroll'));
   initWaterView();
+  initGratitudeView();
 }
 
 // 上移／下移一格（喝水固定在第一列，不參與排序）
@@ -4334,6 +4422,645 @@ function initWaterView() {
   $('#waterSegments').addEventListener('click', (e) => {
     const btn = e.target.closest('.water-cup-btn');
     if (btn) toggleWaterCup(btn.dataset.cup);
+  });
+}
+
+/* ─────────────────────────────────────────────
+   感恩紀錄＋TG 收件匣
+   ─────────────────────────────────────────────
+   跟集合A 共用同一把金鑰（beliefKey）與同一套上鎖規則，本機與雲端存的都是密文。
+   雲端每半個月一張隱藏卡片 __crystal_gratitude_YYYY-MMa__（1–15 日）／…b__（16 日起）：
+   感恩一天可能好幾則，一個月一張的話一天 5 則左右就會逼近 Sheets 單格 5 萬字的上限，
+   超過會被無聲截斷、整張解不開。
+
+   TG 傳來的感恩／集合A：後端拿不到使用者密碼，所以 App 解鎖時產生一組 RSA 金鑰，
+   公鑰放在 __crystal_inbox_key__ 給後端加密用，私鑰用 beliefKey 加密後存在同一張卡片。
+   後端收到就用公鑰加密放進「收件匣」工作表，這裡解鎖時取回 → 寫進加密紀錄 →
+   推上雲端 → 全部成功才請後端刪掉（processInbox）。中途失敗下次再跑一次，
+   靠固定的 id（grat_tg_<收件匣 id>）不會重複寫入。
+   ───────────────────────────────────────────── */
+
+const GRATITUDE_CARD_PREFIX = '__crystal_gratitude_';
+const GRATITUDE_STORE_KEY = 'crystal_gratitude';
+const GRATITUDE_UPDATED_KEY = 'crystal_gratitude_updated_at';
+const GRATITUDE_PENDING_PUSH_KEY = 'crystal_gratitude_pending_push';
+// 單格上限 50,000 字元，留點餘裕。超過就不推：推上去會被截斷，整張卡片變成解不開
+const GRATITUDE_CARD_MAX_CHARS = 48000;
+const INBOX_KEY_CARD_ID = '__crystal_inbox_key__';
+
+let gratitudes = []; // [{ id, date: "YYYY-MM-DD", text, time（毫秒）, createdAt, updatedAt, source: 'app' | 'tg' }]
+let gratitudeViewDate = '';
+let gratitudeEditingId = null;
+// 本機密文用目前的金鑰解不開（別台換過加密密碼）：內容只能等雲端補，補到之前不准寫入
+let gratitudeLocalStale = false;
+// 雲端比較新、但目前的金鑰解不開的半月份。這些半月份不准寫，免得蓋掉雲端那份
+let gratitudeUndecryptable = [];
+let gratitudePushTimer = null;
+const gratitudePushQueue = new Set();
+let inboxPrivKey = null; // 解開的收件匣私鑰，只存在記憶體
+let inboxKeyCard = null; // 最近一次從雲端看到的收件匣金鑰卡片
+let inboxBusy = false;
+let returnViewAfterUnlock = null; // 從感恩頁被帶去解鎖的話，解鎖後回到感恩頁
+
+function gratitudeBucket(dateKey) {
+  const day = Number(String(dateKey).slice(8, 10)) || 1;
+  return String(dateKey).slice(0, 7) + (day <= 15 ? 'a' : 'b');
+}
+
+function gratitudeCardId(bucket) {
+  return `${GRATITUDE_CARD_PREFIX}${bucket}__`;
+}
+
+function gratitudeBucketFromCardId(id) {
+  return String(id).slice(GRATITUDE_CARD_PREFIX.length).replace(/__$/, '');
+}
+
+function clearGratitudeMemory() {
+  gratitudes = [];
+  gratitudeEditingId = null;
+  gratitudeLocalStale = false;
+  gratitudeUndecryptable = [];
+  inboxPrivKey = null;
+}
+
+// ── 本機存取（同集合A，回傳 'ok' | 'empty' | 'stale'，解不開也絕不覆寫密文）──
+
+async function loadGratitudesFromLocal() {
+  gratitudeLocalStale = false;
+  gratitudes = [];
+  if (!beliefKey) return 'empty';
+  const raw = localStorage.getItem(GRATITUDE_STORE_KEY);
+  if (!raw) return 'empty';
+  const json = await decryptBelief(raw);
+  if (json === null) {
+    console.warn('本機感恩密文與目前金鑰對不上，保留密文不動');
+    gratitudeLocalStale = true;
+    return 'stale';
+  }
+  try {
+    gratitudes = JSON.parse(json) || [];
+  } catch (e) {
+    gratitudes = [];
+  }
+  return 'ok';
+}
+
+async function saveGratitudesToLocal(key = beliefKey) {
+  if (!key || gratitudeLocalStale) return;
+  localStorage.setItem(GRATITUDE_STORE_KEY, await encryptBelief(JSON.stringify(gratitudes), key));
+}
+
+function loadGratitudeUpdatedMap() {
+  try {
+    return JSON.parse(localStorage.getItem(GRATITUDE_UPDATED_KEY) || '{}');
+  } catch (e) {
+    return {};
+  }
+}
+
+function saveGratitudeUpdatedMap(map) {
+  localStorage.setItem(GRATITUDE_UPDATED_KEY, JSON.stringify(map));
+}
+
+// ── 雲端同步 ──
+
+async function buildGratitudeCard(bucket, key, ts) {
+  const items = gratitudes.filter(g => gratitudeBucket(g.date) === bucket);
+  const meaning = await encryptBelief(JSON.stringify(items), key);
+  if (meaning.length > GRATITUDE_CARD_MAX_CHARS) {
+    throw new Error(`${bucket.slice(0, 7)} ${bucket.endsWith('a') ? '上' : '下'}半月的感恩太多，超過雲端單格上限，這部分沒有同步`);
+  }
+  return {
+    id: gratitudeCardId(bucket),
+    word: '__gratitude__',
+    meaning,
+    example: String(ts),
+    pronunciation: '', category: '', audioUrl: '', lang: '',
+    level: 0, nextReview: 0, createdAt: Date.now(), reviewCount: 0,
+  };
+}
+
+// 集合A 的月卡片，格式跟 pushBeliefsToNotion 一樣。收件匣要等推完才能刪，所以這裡另外寫一支可以 await 的
+async function buildBeliefMonthCard(month, ts) {
+  return {
+    id: `${BELIEF_CARD_PREFIX}${month}__`,
+    word: '__beliefs__',
+    meaning: await encryptBelief(JSON.stringify(beliefs.filter(b => beliefMonthKey(b.date) === month))),
+    example: String(ts),
+    pronunciation: '', category: '', audioUrl: '', lang: '',
+    level: 0, nextReview: 0, createdAt: Date.now(), reviewCount: 0,
+  };
+}
+
+function markGratitudeUpdated(bucket) {
+  const map = loadGratitudeUpdatedMap();
+  map[bucket] = Date.now();
+  saveGratitudeUpdatedMap(map);
+  pushGratitudesToNotion([bucket]);
+}
+
+// 去抖 600ms；排隊中的半月份累積起來一起推，不會被後一次呼叫蓋掉
+function pushGratitudesToNotion(buckets = null) {
+  if (!getNotionProxyUrl()) return;
+  if (!beliefKey || gratitudeLocalStale) {
+    localStorage.setItem(GRATITUDE_PENDING_PUSH_KEY, '1');
+    return;
+  }
+  (buckets || [...new Set(gratitudes.map(g => gratitudeBucket(g.date)))]).forEach(b => gratitudePushQueue.add(b));
+  clearTimeout(gratitudePushTimer);
+  gratitudePushTimer = setTimeout(async () => {
+    gratitudePushTimer = null;
+    const list = [...gratitudePushQueue];
+    gratitudePushQueue.clear();
+    if (!beliefKey) {
+      localStorage.setItem(GRATITUDE_PENDING_PUSH_KEY, '1');
+      return;
+    }
+    const map = loadGratitudeUpdatedMap();
+    for (const bucket of list) {
+      try {
+        saveCardToNotion(await buildGratitudeCard(bucket, beliefKey, map[bucket] || Date.now()), { silent: true });
+      } catch (e) {
+        console.warn('感恩推送失敗：', bucket, e);
+        showToast(e.message);
+      }
+    }
+  }, 600);
+}
+
+// 鎖著時漏推、而雲端根本沒有那張卡片的半月份（同 takePendingBeliefMonths）
+function takePendingGratitudeBuckets(cloudCards) {
+  if (!beliefKey || !localStorage.getItem(GRATITUDE_PENDING_PUSH_KEY)) return [];
+  localStorage.removeItem(GRATITUDE_PENDING_PUSH_KEY);
+  const cloud = new Set(cloudCards.map(c => gratitudeBucketFromCardId(c.id)));
+  return [...new Set(gratitudes.map(g => gratitudeBucket(g.date)))].filter(b => !cloud.has(b));
+}
+
+async function mergeGratitudesFromCloud(notionCards) {
+  inboxKeyCard = notionCards.find(c => c.id === INBOX_KEY_CARD_ID) || null;
+  if (!beliefKey) return; // 未解鎖，不動本機密文
+
+  const cloudCards = notionCards.filter(c => String(c.id).startsWith(GRATITUDE_CARD_PREFIX));
+  const map = loadGratitudeUpdatedMap();
+  const wasStale = gratitudeLocalStale;
+  const staleBuckets = [];
+  let changed = false;
+
+  for (const card of cloudCards) {
+    const bucket = gratitudeBucketFromCardId(card.id);
+    const cloudAt = Number(card.example) || 0;
+    // 本機密文是舊金鑰庫的：本機時間戳不算數，雲端解得開的一律拿
+    const localAt = wasStale ? 0 : (Number(map[bucket]) || 0);
+    if (cloudAt > localAt) {
+      const json = await decryptBelief(card.meaning);
+      if (json === null) {
+        console.warn('雲端感恩資料解密失敗：', bucket);
+        if (!gratitudeUndecryptable.includes(bucket)) gratitudeUndecryptable.push(bucket);
+        continue;
+      }
+      gratitudeUndecryptable = gratitudeUndecryptable.filter(b => b !== bucket);
+      try {
+        const items = JSON.parse(json) || [];
+        gratitudes = gratitudes.filter(g => gratitudeBucket(g.date) !== bucket).concat(items);
+        map[bucket] = cloudAt;
+        changed = true;
+      } catch (e) {
+        console.warn('感恩資料解析失敗：', bucket, e);
+      }
+    } else if (localAt > cloudAt) {
+      staleBuckets.push(bucket);
+    }
+  }
+
+  // 舊密文的情形：雲端每張都解開了（或雲端本來就一張都沒有）才算補齊，可以換掉本機那份
+  if (wasStale && !gratitudeUndecryptable.length) {
+    gratitudeLocalStale = false;
+    changed = true;
+  }
+  if (changed && !gratitudeLocalStale) {
+    saveGratitudeUpdatedMap(map);
+    await saveGratitudesToLocal();
+  }
+  if (gratitudeLocalStale) return;
+  const buckets = [...new Set([...staleBuckets, ...takePendingGratitudeBuckets(cloudCards)])];
+  if (buckets.length) pushGratitudesToNotion(buckets);
+}
+
+// ── 資料操作 ──
+
+function getGratitudesByDate(dateKey) {
+  return gratitudes
+    .filter(g => g.date === dateKey)
+    .sort((a, b) => (a.time || a.createdAt || 0) - (b.time || b.createdAt || 0));
+}
+
+function dateHasGratitude(dateKey) {
+  return !beliefLocked && gratitudes.some(g => g.date === dateKey);
+}
+
+// 這一天現在能不能寫：鎖著、本機是舊密文、或雲端那半個月解不開，都不行
+function gratitudeWriteBlocked(dateKey) {
+  if (!beliefKey) return '請先解鎖';
+  if (gratitudeLocalStale) return '這台裝置的感恩紀錄還沒從雲端取回，暫時不能寫入';
+  if (gratitudeUndecryptable.includes(gratitudeBucket(dateKey))) return '雲端這半個月的感恩目前解不開，為了不覆寫它，暫時不能寫入';
+  return '';
+}
+
+// "YYYY-MM-DD" + "HH:MM" → 毫秒
+function gratitudeTimeMs(dateKey, hhmm) {
+  const [y, m, d] = String(dateKey).split('-').map(Number);
+  const [hh, mm] = String(hhmm || '').split(':').map(Number);
+  const now = new Date();
+  return new Date(y, m - 1, d,
+    Number.isFinite(hh) ? hh : now.getHours(),
+    Number.isFinite(mm) ? mm : now.getMinutes()).getTime();
+}
+
+function formatClock(ms) {
+  const d = new Date(ms);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+async function addGratitude(dateKey, text, hhmm) {
+  const t = String(text || '').trim();
+  if (!t || gratitudeWriteBlocked(dateKey)) return null;
+  const now = Date.now();
+  const item = {
+    id: 'grat_' + now + '_' + Math.random().toString(36).slice(2, 7),
+    date: dateKey,
+    text: t,
+    time: gratitudeTimeMs(dateKey, hhmm),
+    createdAt: now,
+    updatedAt: now,
+    source: 'app',
+  };
+  gratitudes.push(item);
+  await saveGratitudesToLocal();
+  markGratitudeUpdated(gratitudeBucket(dateKey));
+  return item;
+}
+
+async function updateGratitude(id, text, hhmm) {
+  const item = gratitudes.find(g => g.id === id);
+  const t = String(text || '').trim();
+  if (!item || !t || gratitudeWriteBlocked(item.date)) return false;
+  item.text = t;
+  item.time = gratitudeTimeMs(item.date, hhmm);
+  item.updatedAt = Date.now();
+  await saveGratitudesToLocal();
+  markGratitudeUpdated(gratitudeBucket(item.date));
+  return true;
+}
+
+async function deleteGratitude(id) {
+  const item = gratitudes.find(g => g.id === id);
+  if (!item || gratitudeWriteBlocked(item.date)) return false;
+  gratitudes = gratitudes.filter(g => g.id !== id);
+  await saveGratitudesToLocal();
+  markGratitudeUpdated(gratitudeBucket(item.date));
+  return true;
+}
+
+// ── TG 收件匣 ──
+
+function inboxKeyCardData() {
+  try {
+    return inboxKeyCard ? JSON.parse(inboxKeyCard.meaning || '{}') : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function buildInboxKeyCard(pub, privEnc) {
+  return {
+    id: INBOX_KEY_CARD_ID,
+    word: '__inboxkey__',
+    meaning: JSON.stringify({ pub, priv: privEnc }),
+    example: String(Date.now()),
+    pronunciation: '', category: '', audioUrl: '', lang: '',
+    level: 0, nextReview: 0, createdAt: Date.now(), reviewCount: 0,
+  };
+}
+
+// 取得收件匣私鑰；雲端還沒有金鑰卡片就產生一組。只在剛跟雲端拉過資料之後呼叫
+// （inboxKeyCard 要是雲端的現況，否則會誤以為沒有而產生新的，蓋掉舊的那組）
+async function ensureInboxKey() {
+  if (inboxPrivKey) return inboxPrivKey;
+  if (!beliefKey || !getNotionProxyUrl()) return null;
+  const data = inboxKeyCardData();
+  if (data && data.pub && data.priv) {
+    const pkcs8 = await decryptBelief(data.priv);
+    if (pkcs8 !== null) {
+      try {
+        inboxPrivKey = await crypto.subtle.importKey(
+          'pkcs8', b64ToBytes(pkcs8), { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['decrypt']
+        );
+        return inboxPrivKey;
+      } catch (e) {
+        console.warn('收件匣私鑰匯入失敗：', e);
+      }
+    }
+    // 換密碼時會一起重包私鑰，走到這裡代表那步沒成功。收件匣裡用舊公鑰加密的內容會讀不到，
+    // 但不換的話之後 TG 傳來的也永遠讀不到
+    console.warn('收件匣私鑰解不開，重新產生一組');
+  }
+  const kp = await crypto.subtle.generateKey(
+    { name: 'RSA-OAEP', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
+    true, ['encrypt', 'decrypt']
+  );
+  const jwk = await crypto.subtle.exportKey('jwk', kp.publicKey);
+  const pkcs8 = new Uint8Array(await crypto.subtle.exportKey('pkcs8', kp.privateKey));
+  const card = buildInboxKeyCard({ n: jwk.n, e: jwk.e }, await encryptBelief(bytesToB64(pkcs8)));
+  await NotionAPI.saveCard(card); // 公鑰要真的放上雲端，後端才加密得了
+  inboxKeyCard = card;
+  inboxPrivKey = kp.privateKey;
+  return inboxPrivKey;
+}
+
+// "r1.<base64>.<base64>…" → 物件；解不開回傳 null
+async function decryptInboxCipher(cipher) {
+  const parts = String(cipher || '').split('.');
+  if (parts[0] !== 'r1' || parts.length < 2 || !inboxPrivKey) return null;
+  try {
+    const chunks = [];
+    for (const p of parts.slice(1)) {
+      chunks.push(new Uint8Array(await crypto.subtle.decrypt({ name: 'RSA-OAEP' }, inboxPrivKey, b64ToBytes(p))));
+    }
+    const all = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0));
+    let off = 0;
+    chunks.forEach(c => { all.set(c, off); off += c.length; });
+    return JSON.parse(new TextDecoder().decode(all));
+  } catch (e) {
+    return null;
+  }
+}
+
+// 把收件匣的內容收進加密紀錄。解鎖後、每次同步完都會跑，沒東西就只是一次查詢
+async function processInbox() {
+  if (inboxBusy || !beliefKey || beliefLocalStale || gratitudeLocalStale || !getNotionProxyUrl()) return;
+  inboxBusy = true;
+  try {
+    if (!(await ensureInboxKey())) return;
+    const res = await proxyPost({ action: 'inboxList' });
+    throwIfUnauthorized(res);
+    if (!res.success || !Array.isArray(res.items) || !res.items.length) return;
+
+    const items = res.items.slice().sort((a, b) => a.at - b.at); // 集合A 先於補它的非A
+    const now = Date.now();
+    const ackIds = [];
+    const gBuckets = new Set();
+    const bMonths = new Set();
+
+    for (const it of items) {
+      const data = await decryptInboxCipher(it.cipher);
+      if (!data || typeof data.text !== 'string' || !data.text.trim()) {
+        console.warn('收件匣有一則解不開，留在收件匣：', it.id);
+        continue;
+      }
+      const text = data.text.trim();
+      const date = habitDateKey(it.at);
+      if (it.kind === 'gratitude') {
+        if (gratitudeUndecryptable.includes(gratitudeBucket(date))) continue;
+        const id = 'grat_tg_' + it.id;
+        if (!gratitudes.some(g => g.id === id)) {
+          gratitudes.push({ id, date, text, time: it.at, createdAt: it.at, updatedAt: now, source: 'tg' });
+        }
+        gBuckets.add(gratitudeBucket(date));
+      } else if (it.kind === 'belief') {
+        if (beliefUndecryptable.includes(beliefMonthKey(date))) continue;
+        const id = 'belief_tg_' + it.id;
+        if (!beliefs.some(b => b.id === id)) {
+          beliefs.push({ id, date, belief: text, reframe: String(data.reframe || '').trim(), createdAt: it.at, updatedAt: now });
+        }
+        bMonths.add(beliefMonthKey(date));
+      } else if (it.kind === 'reframe') {
+        const target = beliefs.find(b => b.id === 'belief_tg_' + it.ref);
+        if (target) {
+          if (beliefUndecryptable.includes(beliefMonthKey(target.date))) continue;
+          // 記下補過哪幾則，重跑時才不會重複接上去
+          const applied = Array.isArray(target.tgReframes) ? target.tgReframes : [];
+          if (!applied.includes(it.id)) {
+            target.reframe = target.reframe ? `${target.reframe}\n${text}` : text;
+            target.tgReframes = applied.concat(it.id);
+            target.updatedAt = now;
+          }
+          bMonths.add(beliefMonthKey(target.date));
+        } else {
+          // 原本那則集合A 已經刪掉了：存成一則新的，內容不能丟
+          if (beliefUndecryptable.includes(beliefMonthKey(date))) continue;
+          const id = 'belief_tg_' + it.id;
+          if (!beliefs.some(b => b.id === id)) {
+            beliefs.push({ id, date, belief: '（從 TG 補的非A，原本的集合A 找不到了）', reframe: text, createdAt: it.at, updatedAt: now });
+          }
+          bMonths.add(beliefMonthKey(date));
+        }
+      } else {
+        continue;
+      }
+      ackIds.push(it.id);
+    }
+    if (!ackIds.length) return;
+
+    const gMap = loadGratitudeUpdatedMap();
+    gBuckets.forEach(b => { gMap[b] = now; });
+    saveGratitudeUpdatedMap(gMap);
+    const bMap = loadBeliefUpdatedMap();
+    bMonths.forEach(m => { bMap[m] = now; });
+    saveBeliefUpdatedMap(bMap);
+    await saveGratitudesToLocal();
+    await saveBeliefsToLocal();
+
+    // 雲端都推成功才刪收件匣。推到一半失敗的話，本機時間戳比雲端新，下次同步會補推；
+    // 收件匣那幾則還在，下次再處理一次也不會重複
+    for (const b of gBuckets) await NotionAPI.saveCard(await buildGratitudeCard(b, beliefKey, now));
+    for (const m of bMonths) await NotionAPI.saveCard(await buildBeliefMonthCard(m, now));
+    const ack = await proxyPost({ action: 'inboxAck', ids: ackIds });
+    throwIfUnauthorized(ack);
+
+    showToast(`已從 TG 收進 ${ackIds.length} 則`);
+    renderHabitTracker();
+    if ($('#gratitudeView')?.classList.contains('active')) renderGratitudeView();
+    if ($('#beliefView')?.classList.contains('active')) renderBeliefView();
+  } catch (e) {
+    console.warn('處理 TG 收件匣失敗：', e);
+  } finally {
+    inboxBusy = false;
+  }
+}
+
+// ── 畫面 ──
+
+function gratitudeHabitRowHtml(cols) {
+  const locked = beliefLocked;
+  const cellsHtml = cols.map((ts, idx) => {
+    const key = habitDateKey(ts);
+    const has = dateHasGratitude(key);
+    const prev = idx > 0 && dateHasGratitude(habitDateKey(cols[idx - 1]));
+    const next = idx < cols.length - 1 && dateHasGratitude(habitDateKey(cols[idx + 1]));
+    const cls = ['habit-check-cell', 'gratitude-check-cell'];
+    if (has) cls.push('checked');
+    if (has && prev) cls.push('connect-prev');
+    if (has && next) cls.push('connect-next');
+    if (locked) cls.push('is-locked');
+    return `<td><button type="button" class="${cls.join(' ')}" data-date="${key}" aria-label="感恩 ${key}${locked ? '（未解鎖）' : ''}"><span class="habit-check-dot"></span></button></td>`;
+  }).join('');
+  // 鎖著的時候 gratitudes 是空的，算出 0 會誤導成「都沒寫」
+  const streak = locked ? '–' : currentMonthMaxStreak(key => dateHasGratitude(key));
+  return `<tr class="habit-gratitude-row">
+    <td class="habit-name-col">
+      <div class="habit-name-cell">
+        <button type="button" class="habit-water-link habit-gratitude-link" aria-label="感恩：開啟感恩紀錄">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>
+          <span>感恩</span>
+          ${locked ? '<svg class="habit-lock-icon" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-label="未解鎖"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>' : ''}
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+        </button>
+      </div>
+    </td>
+    ${cellsHtml}
+    <td class="habit-streak-col"><span class="habit-streak-badge"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>${streak}</span></td>
+  </tr>`;
+}
+
+function openGratitudeView(dateKey) {
+  gratitudeViewDate = dateKey || habitDateKey(getToday());
+  gratitudeEditingId = null;
+  switchView('gratitude');
+  window.scrollTo(0, 0);
+}
+
+function shiftGratitudeDate(days) {
+  const next = addDays(waterDateTs(gratitudeViewDate || habitDateKey(getToday())), days);
+  if (next > getToday()) return;
+  gratitudeViewDate = habitDateKey(next);
+  gratitudeEditingId = null;
+  renderGratitudeView();
+}
+
+function gratitudeTextHtml(text) {
+  return escapeHtml(text).replace(/\n/g, '<br>');
+}
+
+function renderGratitudeView() {
+  const list = $('#gratitudeList');
+  if (!list) return;
+  checkBeliefUnlockExpiry(); // 背景時 setTimeout 未必跑得到，切進來補檢查一次逾時
+  const todayKey = habitDateKey(getToday());
+  if (!gratitudeViewDate || waterDateTs(gratitudeViewDate) > getToday()) gratitudeViewDate = todayKey;
+  const key = gratitudeViewDate;
+  const isToday = key === todayKey;
+  $('#gratitudeDateLabel').textContent = formatWaterDate(key) + (isToday ? '・今天' : '');
+  $('#gratitudeNextDay').disabled = isToday;
+
+  const locked = beliefLocked;
+  $('#gratitudeLockPanel').style.display = locked ? '' : 'none';
+  $('#gratitudeContent').style.display = locked ? 'none' : '';
+  $('#gratitudeTotal').style.visibility = locked ? 'hidden' : '';
+  if (locked) {
+    $('#gratitudeLockDesc').textContent = '感恩紀錄跟「集合A｜非A」用同一組加密密碼保護，雲端看到的是一串亂碼。解鎖後才看得到；TG 傳來的也會在解鎖時收進來。';
+    return;
+  }
+
+  const blocked = gratitudeWriteBlocked(key);
+  const warn = $('#gratitudeWarn');
+  warn.style.display = blocked ? '' : 'none';
+  warn.textContent = blocked ? `${blocked}。內容完整保存在雲端，沒有被刪除。` : '';
+  $('#gratitudeAddForm').style.display = blocked ? 'none' : '';
+
+  const items = getGratitudesByDate(key);
+  $('#gratitudeCount').textContent = items.length;
+  list.innerHTML = items.length ? items.map(g => {
+    if (g.id === gratitudeEditingId) {
+      return `<article class="gratitude-item is-editing" data-id="${g.id}">
+        <div class="gratitude-edit-row">
+          <input type="time" class="form-input gratitude-time-input" value="${formatClock(g.time || g.createdAt)}" aria-label="時間">
+        </div>
+        <textarea class="form-input gratitude-edit-text" rows="3" aria-label="感恩內容">${escapeHtml(g.text)}</textarea>
+        <div class="gratitude-edit-actions">
+          <button type="button" class="modal-btn cancel" data-act="cancel">取消</button>
+          <button type="button" class="habit-add-btn gratitude-btn" data-act="save">儲存</button>
+        </div>
+      </article>`;
+    }
+    return `<article class="gratitude-item" data-id="${g.id}">
+      <div class="gratitude-item-head">
+        <time class="gratitude-time">${formatClock(g.time || g.createdAt)}</time>
+        ${g.source === 'tg' ? '<span class="gratitude-source">TG</span>' : ''}
+        <div class="gratitude-item-actions">
+          <button type="button" class="gratitude-icon-btn" data-act="edit" aria-label="編輯"${blocked ? ' disabled' : ''}>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
+          </button>
+          <button type="button" class="gratitude-icon-btn" data-act="delete" aria-label="刪除"${blocked ? ' disabled' : ''}>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>
+          </button>
+        </div>
+      </div>
+      <p class="gratitude-text">${gratitudeTextHtml(g.text)}</p>
+    </article>`;
+  }).join('') : '<p class="gratitude-empty">這天還沒有感恩紀錄</p>';
+
+  const timeInput = $('#gratitudeTimeInput');
+  if (timeInput && !timeInput.dataset.touched) timeInput.value = formatClock(Date.now());
+}
+
+function initGratitudeView() {
+  $('#gratitudeBackBtn').addEventListener('click', () => switchView('habit'));
+  $('#gratitudePrevDay').addEventListener('click', () => shiftGratitudeDate(-1));
+  $('#gratitudeNextDay').addEventListener('click', () => shiftGratitudeDate(1));
+  $('#gratitudeUnlockBtn').addEventListener('click', () => {
+    returnViewAfterUnlock = 'gratitude';
+    switchView('belief');
+  });
+  $('#gratitudeTimeInput').addEventListener('input', e => { e.target.dataset.touched = '1'; });
+
+  const add = async () => {
+    const input = $('#gratitudeInput');
+    const text = input.value.trim();
+    if (!text) { input.focus(); return; }
+    touchBeliefUnlock();
+    const item = await addGratitude(gratitudeViewDate, text, $('#gratitudeTimeInput').value);
+    if (!item) { showToast(gratitudeWriteBlocked(gratitudeViewDate) || '新增失敗'); return; }
+    input.value = '';
+    delete $('#gratitudeTimeInput').dataset.touched;
+    renderGratitudeView();
+    renderHabitTracker();
+  };
+  $('#gratitudeAddBtn').addEventListener('click', add);
+  $('#gratitudeInput').addEventListener('keydown', e => {
+    // 手機輸入法選字也會按 Enter，只認 ⌘／Ctrl＋Enter
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); add(); }
+  });
+
+  $('#gratitudeList').addEventListener('click', async e => {
+    const btn = e.target.closest('[data-act]');
+    const card = e.target.closest('.gratitude-item');
+    if (!btn || !card) return;
+    touchBeliefUnlock();
+    const id = card.dataset.id;
+    const act = btn.dataset.act;
+    if (act === 'edit') {
+      gratitudeEditingId = id;
+      renderGratitudeView();
+      card.parentElement?.querySelector('.gratitude-edit-text')?.focus();
+    } else if (act === 'cancel') {
+      gratitudeEditingId = null;
+      renderGratitudeView();
+    } else if (act === 'save') {
+      const text = card.querySelector('.gratitude-edit-text').value;
+      const time = card.querySelector('.gratitude-time-input').value;
+      if (!text.trim()) { showToast('內容不能是空的'); return; }
+      if (!(await updateGratitude(id, text, time))) { showToast('儲存失敗'); return; }
+      gratitudeEditingId = null;
+      renderGratitudeView();
+    } else if (act === 'delete') {
+      const item = gratitudes.find(g => g.id === id);
+      if (!item) return;
+      const preview = item.text.length > 30 ? item.text.slice(0, 30) + '…' : item.text;
+      if (!confirm(`確定要刪除這則感恩嗎？此操作無法復原。\n\n「${preview}」`)) return;
+      if (!(await deleteGratitude(id))) { showToast('刪除失敗'); return; }
+      renderGratitudeView();
+      renderHabitTracker();
+    }
   });
 }
 
@@ -4602,6 +5329,10 @@ function initBelief() {
     warn.textContent = '';
     renderBeliefView();
     renderHabitTracker(); // 圓點要跟著出現
+    if (returnViewAfterUnlock === 'gratitude') {
+      returnViewAfterUnlock = null;
+      openGratitudeView(gratitudeViewDate);
+    }
   };
 
   $('#beliefUnlockBtn').addEventListener('click', doUnlock);

@@ -5016,3 +5016,140 @@ select.form-input {
   opacity: 0.25;
   cursor: default;
 }
+
+/* ── 感恩 ── */
+.gratitude-check-cell.is-locked .habit-check-dot {
+  opacity: 0.35;
+}
+
+.habit-lock-icon {
+  opacity: 0.7;
+}
+
+.gratitude-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.gratitude-item {
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid color-mix(in srgb, var(--accent-primary) 60%, transparent);
+}
+
+.gratitude-item-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.gratitude-time {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--accent-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.gratitude-source {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  color: var(--text-muted);
+  border: 1px solid var(--border-light);
+}
+
+.gratitude-item-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 2px;
+}
+
+.gratitude-icon-btn {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.gratitude-icon-btn:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: var(--bg-glass);
+}
+
+.gratitude-icon-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.gratitude-text {
+  margin: 0;
+  line-height: 1.65;
+  color: var(--text-primary);
+  word-break: break-word;
+}
+
+.gratitude-empty {
+  margin: 8px 0;
+  padding: 20px 0;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.gratitude-item.is-editing {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gratitude-edit-actions,
+.gratitude-add-row {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.gratitude-add {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.gratitude-add textarea,
+.gratitude-item textarea {
+  resize: vertical;
+  min-height: 3.2em;
+}
+
+.gratitude-time-input {
+  width: auto;
+  max-width: 8.5rem;
+}
+
+.gratitude-add-row .gratitude-time-input {
+  margin-right: auto;
+}
+
+.gratitude-btn {
+  min-height: 40px;
+  justify-content: center;
+}
+
+.gratitude-edit-actions .modal-btn {
+  min-height: 40px;
+}

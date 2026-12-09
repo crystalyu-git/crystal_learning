@@ -128,6 +128,10 @@ function doPost(e) {
                     return jsonResponse(Object.assign({ success: true }, startPhoneTimer()));
                 case 'phoneStop':
                     return jsonResponse(Object.assign({ success: true }, stopPhoneTimer()));
+                case 'inboxList':
+                    return jsonResponse({ success: true, items: inboxList() });
+                case 'inboxAck':
+                    return jsonResponse({ success: true, deleted: inboxAck(body.ids) });
                 default:
                     return jsonResponse({ success: false, error: 'Unknown action' });
             }
@@ -471,9 +475,23 @@ function handleTelegramMessage(e, message) {
         return telegramResponse({ success: true });
     }
 
+    // 回覆「已收到集合A」那則 → 補非A
+    if (isBreakChat && message.reply_to_message) {
+        const beliefInboxId = inboxBeliefIdForMessage(message.reply_to_message.message_id);
+        if (beliefInboxId) {
+            inboxReceive(message, 'reframe', { text: stripReframePrefix(rawText) }, beliefInboxId);
+            return telegramResponse({ success: true });
+        }
+    }
+
     const parsed = parseDailySentence(rawText);
 
     if (!parsed) {
+        // 不是每日一句：只有本人的聊天室才當成感恩／集合A
+        if (isBreakChat && rawText.indexOf('📖') === -1) {
+            handleJournalMessage(message, rawText);
+            return telegramResponse({ success: true });
+        }
         telegramReply(chatId, '⚠️ 格式不符，未寫入字庫。');
         return telegramResponse({ success: true, skipped: true });
     }
@@ -639,6 +657,10 @@ function handleCallbackQuery(e, callbackQuery) {
     // 新版休息提醒的「N 分後」按鈕；舊訊息上的 yes/no 照舊走下面
     if (String(callbackQuery.data || '').indexOf('bsnz:') === 0) {
         return handleBreakSnooze(callbackQuery);
+    }
+    // 沒打開頭的訊息，選要存成感恩還是集合A
+    if (String(callbackQuery.data || '').indexOf('inbq:') === 0) {
+        return handleInboxChoice(callbackQuery);
     }
 
     const token = props.getProperty('TELEGRAM_BOT_TOKEN');
@@ -1380,4 +1402,337 @@ function listBreaks(days) {
             });
             return obj;
         });
+}
+
+// =============================================================
+// 感恩／集合A 收件匣：TG 傳進來的內容先用公鑰加密存著，App 解鎖時取回
+// =============================================================
+// 感恩與集合A 都是在瀏覽器端用使用者密碼加密的，後端拿不到那把鑰匙。所以 App 解鎖時
+// 另外產生一組 RSA 金鑰：公鑰（只能加密）放在隱藏卡片 __crystal_inbox_key__ 給這裡用，
+// 私鑰用使用者密碼加密後才存進同一張卡片。TG 訊息一進來就用公鑰加密，試算表從頭到尾
+// 不會出現明文（試算表有版本記錄，存過明文就算刪掉也查得到）。
+//
+// TG 的寫法（只認 BREAK_CHAT_ID 這個本人的聊天室）：
+//   感恩：… ／ 感謝：… ／ 🙏 …   → 感恩，開頭不寫進內容
+//   謝謝… ／ 感恩… ／ 感謝…（沒有冒號）→ 感恩，整句照存
+//   A：… ／ 集合A：…（下一行可接「非A：…」）→ 集合A
+//   回覆 bot 的「已收到集合A」那則 → 補到那則的非A
+//   其他文字 → bot 問要存成哪一種
+// 收到後 bot 會刪掉原訊息，只留一則不含內容的回條。
+// =============================================================
+
+const INBOX_SHEET_NAME = '收件匣';
+const INBOX_HEADERS = ['id', 'kind', 'at', 'cipher', 'ref'];
+const INBOX_KEY_CARD_ID = '__crystal_inbox_key__';
+const INBOX_CHOICE_TTL_SEC = 6 * 60 * 60; // 沒打開頭的訊息，等選類型最多多久（CacheService 上限）
+const INBOX_BELIEF_MSG_KEEP = 100; // 記住最近幾則「已收到集合A」回條，用來對應回覆的非A
+
+function getInboxSheet() {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    let sheet = ss.getSheetByName(INBOX_SHEET_NAME);
+    if (!sheet) {
+        sheet = ss.insertSheet(INBOX_SHEET_NAME);
+        sheet.getRange(1, 1, 1, INBOX_HEADERS.length).setValues([INBOX_HEADERS]);
+        sheet.setFrozenRows(1);
+    }
+    return sheet;
+}
+
+// ── 解析 ──
+
+function parseJournalMessage(text) {
+    const t = String(text || '').trim();
+    let m;
+    if ((m = t.match(/^(?:感恩|感謝)\s*[:：]\s*([\s\S]+)$/))) return { kind: 'gratitude', payload: { text: m[1].trim() } };
+    if ((m = t.match(/^🙏\s*[:：]?\s*([\s\S]+)$/))) return { kind: 'gratitude', payload: { text: m[1].trim() } };
+    if (/^(?:謝謝|感謝|感恩)/.test(t)) return { kind: 'gratitude', payload: { text: t } };
+    m = t.match(/^(?:集合\s*[AＡ]|[AＡ])\s*[:：]\s*([\s\S]+)$/i) || t.match(/^集合\s*[AＡ]\s+([\s\S]+)$/i);
+    if (m) {
+        const parts = m[1].split(/\n\s*非\s*[AＡ]\s*[:：]?\s*/i);
+        const belief = parts[0].trim();
+        if (belief) return { kind: 'belief', payload: { text: belief, reframe: parts.slice(1).join('\n').trim() } };
+    }
+    if (/^非\s*[AＡ]\s*[:：]?/i.test(t)) return { kind: 'orphanReframe' };
+    return null;
+}
+
+function stripReframePrefix(text) {
+    return String(text || '').trim().replace(/^非\s*[AＡ]\s*[:：]?\s*/i, '').trim();
+}
+
+// ── TG 進來 ──
+
+function handleJournalMessage(message, rawText) {
+    const chatId = message.chat.id;
+    const parsed = parseJournalMessage(rawText);
+    if (parsed && parsed.kind === 'orphanReframe') {
+        breakSilentNotice('要補非A，請長按那則「🅰️ 已收到集合A」→ 回覆，再打非A 的內容');
+        return;
+    }
+    if (parsed) {
+        inboxReceive(message, parsed.kind, parsed.payload, '');
+        return;
+    }
+    // 沒有開頭：先加密放進快取，問要存成哪一種
+    const cipher = inboxEncrypt(JSON.stringify({ text: String(rawText).trim() }));
+    if (!cipher) { inboxMissingKeyNotice(); return; }
+    const sid = Utilities.getUuid().replace(/-/g, '').slice(0, 12);
+    CacheService.getScriptCache().put('inbq_' + sid, JSON.stringify({
+        cipher: cipher, at: Date.now(), userMsgId: message.message_id,
+    }), INBOX_CHOICE_TTL_SEC);
+    tgApi('sendMessage', {
+        chat_id: chatId,
+        text: '要存成哪一種？',
+        disable_notification: true,
+        reply_to_message_id: message.message_id,
+        reply_markup: {
+            inline_keyboard: [[
+                { text: '🙏 感恩', callback_data: `inbq:${sid}:g` },
+                { text: '🅰️ 集合A', callback_data: `inbq:${sid}:a` },
+                { text: '取消', callback_data: `inbq:${sid}:x` },
+            ]],
+        },
+    });
+}
+
+function inboxReceive(message, kind, payload, ref) {
+    if (!payload.text) {
+        breakSilentNotice('⚠️ 內容是空的，沒有存');
+        return;
+    }
+    const cipher = inboxEncrypt(JSON.stringify(payload));
+    if (!cipher) { inboxMissingKeyNotice(); return; } // 原訊息留著，設定好之後可以再傳一次
+    const item = inboxAppend(kind, cipher, Date.now(), ref);
+    tgDeleteQuietly(message.chat.id, message.message_id);
+    const sent = tgApi('sendMessage', {
+        chat_id: message.chat.id,
+        text: inboxReceiptText(kind, payload, item.at),
+        disable_notification: true,
+    });
+    if (kind === 'belief' && sent.ok) inboxRememberBeliefMessage(sent.result.message_id, item.id);
+}
+
+function handleInboxChoice(callbackQuery) {
+    const [, sid, choice] = String(callbackQuery.data).split(':');
+    tgApi('answerCallbackQuery', { callback_query_id: callbackQuery.id });
+    const chatId = callbackQuery.message.chat.id;
+    const botMsgId = callbackQuery.message.message_id;
+    const cache = CacheService.getScriptCache();
+    const raw = cache.get('inbq_' + sid);
+    if (!raw) {
+        tgApi('editMessageText', { chat_id: chatId, message_id: botMsgId, text: '⌛ 這則等太久已失效，請再傳一次' });
+        return telegramResponse({ success: true, expired: true });
+    }
+    cache.remove('inbq_' + sid);
+    const pending = JSON.parse(raw);
+    tgDeleteQuietly(chatId, pending.userMsgId);
+    if (choice === 'x') {
+        tgApi('editMessageText', { chat_id: chatId, message_id: botMsgId, text: '已取消，沒有存' });
+        return telegramResponse({ success: true });
+    }
+    const kind = choice === 'a' ? 'belief' : 'gratitude';
+    const item = inboxAppend(kind, pending.cipher, pending.at, '');
+    tgApi('editMessageText', { chat_id: chatId, message_id: botMsgId, text: inboxReceiptText(kind, {}, item.at) });
+    if (kind === 'belief') inboxRememberBeliefMessage(botMsgId, item.id);
+    return telegramResponse({ success: true });
+}
+
+function inboxReceiptText(kind, payload, at) {
+    const time = Utilities.formatDate(new Date(at), BREAK_TZ, 'M/d HH:mm');
+    if (kind === 'gratitude') return `🙏 已收到感恩（${time}）`;
+    if (kind === 'reframe') return `🔁 已收到非A（${time}）`;
+    return payload.reframe
+        ? `🅰️ 已收到集合A＋非A（${time}）`
+        : `🅰️ 已收到集合A（${time}）\n要補非A：長按這則 → 回覆`;
+}
+
+function inboxMissingKeyNotice() {
+    breakSilentNotice('⚠️ 收件匣還沒設定好，這則沒有存：請先更新 App，到「集合A｜非A」解鎖一次再傳');
+}
+
+function tgDeleteQuietly(chatId, messageId) {
+    try {
+        tgApi('deleteMessage', { chat_id: chatId, message_id: Number(messageId) });
+    } catch (e) {
+        Logger.log('刪除 TG 訊息失敗：' + e);
+    }
+}
+
+function inboxRememberBeliefMessage(botMsgId, inboxId) {
+    const props = PropertiesService.getScriptProperties();
+    let map;
+    try { map = JSON.parse(props.getProperty('INBOX_BELIEF_MSGS') || '{}'); } catch (e) { map = {}; }
+    map[String(botMsgId)] = inboxId;
+    const keys = Object.keys(map);
+    if (keys.length > INBOX_BELIEF_MSG_KEEP) {
+        keys.sort((a, b) => Number(a) - Number(b)).slice(0, keys.length - INBOX_BELIEF_MSG_KEEP)
+            .forEach(k => { delete map[k]; });
+    }
+    props.setProperty('INBOX_BELIEF_MSGS', JSON.stringify(map));
+}
+
+function inboxBeliefIdForMessage(botMsgId) {
+    try {
+        const map = JSON.parse(PropertiesService.getScriptProperties().getProperty('INBOX_BELIEF_MSGS') || '{}');
+        return map[String(botMsgId)] || null;
+    } catch (e) {
+        return null;
+    }
+}
+
+// ── 收件匣存取 ──
+
+function inboxAppend(kind, cipher, at, ref) {
+    const id = 'i' + Number(at).toString(36) + Utilities.getUuid().replace(/-/g, '').slice(0, 6);
+    getInboxSheet().appendRow([id, kind, at, cipher, ref || '']);
+    return { id: id, at: at };
+}
+
+function inboxList() {
+    const sheet = getInboxSheet();
+    const last = sheet.getLastRow();
+    if (last < 2) return [];
+    return sheet.getRange(2, 1, last - 1, INBOX_HEADERS.length).getValues()
+        .filter(r => r[0])
+        .map(r => ({ id: String(r[0]), kind: String(r[1]), at: Number(r[2]), cipher: String(r[3]), ref: String(r[4] || '') }));
+}
+
+// App 已經寫進加密紀錄並推上雲端之後才呼叫
+function inboxAck(ids) {
+    if (!Array.isArray(ids) || !ids.length) return 0;
+    const want = {};
+    ids.forEach(id => { want[String(id)] = true; });
+    const lock = LockService.getScriptLock();
+    lock.waitLock(10000);
+    try {
+        const sheet = getInboxSheet();
+        const last = sheet.getLastRow();
+        if (last < 2) return 0;
+        const col = sheet.getRange(2, 1, last - 1, 1).getValues();
+        let deleted = 0;
+        for (let i = col.length - 1; i >= 0; i--) {
+            if (want[String(col[i][0])]) { sheet.deleteRow(i + 2); deleted++; }
+        }
+        return deleted;
+    } finally {
+        lock.releaseLock();
+    }
+}
+
+// ── RSA-OAEP（SHA-256）加密 ──
+// Apps Script 沒有 Web Crypto，這裡用 BigInt 自己做，格式跟瀏覽器的
+// crypto.subtle.decrypt({ name: 'RSA-OAEP' }) 相容。一個區塊塞不下就切成多塊，
+// 輸出 "r1.<base64>.<base64>…"。BigInt 一律用 BigInt() 建立、不用 0n 字面值：
+// 萬一執行環境不支援，壞的只有這個功能，不會讓整個檔案解析失敗。
+
+function getInboxPublicKey() {
+    const sheet = getSheet();
+    const cell = sheet.createTextFinder(INBOX_KEY_CARD_ID).matchEntireCell(true).findNext();
+    if (!cell) return null;
+    const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+    const meaningCol = headers.indexOf('meaning');
+    if (meaningCol === -1) return null;
+    try {
+        const data = JSON.parse(sheet.getRange(cell.getRow(), meaningCol + 1).getValue() || '{}');
+        return data.pub && data.pub.n && data.pub.e ? data.pub : null;
+    } catch (e) {
+        return null;
+    }
+}
+
+function inboxUnsigned(bytes) {
+    return Array.prototype.map.call(bytes, b => b & 255);
+}
+
+function inboxSigned(bytes) {
+    return bytes.map(b => (b > 127 ? b - 256 : b));
+}
+
+function inboxSha256(bytes) {
+    return inboxUnsigned(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, inboxSigned(bytes)));
+}
+
+function inboxMgf1(seed, len) {
+    let out = [];
+    for (let c = 0; out.length < len; c++) {
+        out = out.concat(inboxSha256(seed.concat([(c >>> 24) & 255, (c >>> 16) & 255, (c >>> 8) & 255, c & 255])));
+    }
+    return out.slice(0, len);
+}
+
+function inboxToBigInt(bytes) {
+    let hex = '';
+    bytes.forEach(b => { hex += (b < 16 ? '0' : '') + b.toString(16); });
+    return BigInt('0x' + (hex || '0'));
+}
+
+function inboxModPow(base, exp, mod) {
+    const ZERO = BigInt(0), ONE = BigInt(1), TWO = BigInt(2);
+    let result = ONE;
+    base = base % mod;
+    while (exp > ZERO) {
+        if (exp % TWO === ONE) result = (result * base) % mod;
+        exp = exp / TWO;
+        base = (base * base) % mod;
+    }
+    return result;
+}
+
+function inboxB64urlToBytes(str) {
+    let s = String(str).replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4) s += '=';
+    return inboxUnsigned(Utilities.base64Decode(s));
+}
+
+// Utilities.getUuid() 底層是 Java 的 SecureRandom；不用 Math.random()（不是密碼學等級）
+function inboxRandomBytes(n) {
+    let out = [];
+    while (out.length < n) {
+        const blob = Utilities.newBlob('').setDataFromString(Utilities.getUuid() + Utilities.getUuid() + Date.now(), 'UTF-8');
+        out = out.concat(inboxSha256(inboxUnsigned(blob.getBytes())));
+    }
+    return out.slice(0, n);
+}
+
+function inboxOaepEncryptBlock(msg, n, e, k) {
+    const hLen = 32;
+    const lHash = inboxSha256([]);
+    const ps = new Array(k - msg.length - 2 * hLen - 2).fill(0);
+    const db = lHash.concat(ps, [1], msg);
+    const seed = inboxRandomBytes(hLen);
+    const dbMask = inboxMgf1(seed, k - hLen - 1);
+    const maskedDb = db.map((b, i) => b ^ dbMask[i]);
+    const seedMask = inboxMgf1(maskedDb, hLen);
+    const maskedSeed = seed.map((b, i) => b ^ seedMask[i]);
+    const em = [0].concat(maskedSeed, maskedDb);
+    let hex = inboxModPow(inboxToBigInt(em), e, n).toString(16);
+    while (hex.length < k * 2) hex = '0' + hex;
+    const out = [];
+    for (let i = 0; i < k; i++) out.push(parseInt(hex.substr(i * 2, 2), 16));
+    return out;
+}
+
+// 回傳 "r1.…"；還沒有公鑰（App 沒解鎖過新版）回傳 null
+function inboxEncrypt(text) {
+    const pub = getInboxPublicKey();
+    if (!pub) return null;
+    let nBytes = inboxB64urlToBytes(pub.n);
+    while (nBytes.length && nBytes[0] === 0) nBytes = nBytes.slice(1);
+    const k = nBytes.length;
+    const n = inboxToBigInt(nBytes);
+    const e = inboxToBigInt(inboxB64urlToBytes(pub.e));
+    const msg = inboxUnsigned(Utilities.newBlob('').setDataFromString(text, 'UTF-8').getBytes());
+    const maxLen = k - 2 * 32 - 2;
+    const chunks = [];
+    for (let i = 0; i < msg.length || i === 0; i += maxLen) {
+        chunks.push(Utilities.base64Encode(inboxSigned(inboxOaepEncryptBlock(msg.slice(i, i + maxLen), n, e, k))));
+    }
+    return 'r1.' + chunks.join('.');
+}
+
+// 手動測試用：確認這個執行環境的 BigInt 與 RSA 區塊加密可以跑（不需要公鑰，不寫入任何東西）
+function testInboxCrypto() {
+    const n = BigInt('0x' + 'f'.repeat(512)) - BigInt(58);
+    const out = inboxOaepEncryptBlock(inboxUnsigned(Utilities.newBlob('').setDataFromString('測試', 'UTF-8').getBytes()), n, BigInt(65537), 256);
+    Logger.log(out.length === 256 ? '✅ BigInt／RSA 區塊加密可以跑' : '❌ 長度不對：' + out.length);
 }
