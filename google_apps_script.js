@@ -459,8 +459,13 @@ function handleTelegramMessage(e, message) {
     }
 
     // 滑手機計時：只認 BREAK_CHAT_ID 那個聊天室，避免跟每日一句的格式撞到
+    const isBreakChat = String(chatId) === String(props.getProperty('BREAK_CHAT_ID'));
+    if (isBreakChat && matchOffWorkCommand(rawText)) {
+        stopBreaksToday();
+        return telegramResponse({ success: true });
+    }
     const phoneCmd = matchPhoneCommand(rawText);
-    if (phoneCmd && String(chatId) === String(props.getProperty('BREAK_CHAT_ID'))) {
+    if (phoneCmd && isBreakChat) {
         if (phoneCmd === 'start') startPhoneTimer(true);
         else stopPhoneTimer();
         return telegramResponse({ success: true });
@@ -754,6 +759,12 @@ const BREAK_SHEET_NAME = '休息紀錄';
 const BREAK_PAGE_URL = 'https://crystalyu-git.github.io/crystal_learning/break.html';
 // 平日這些小時內才提醒（12 點午休不提醒）
 const BREAK_WORK_HOURS = [9, 10, 11, 13, 14, 15, 16, 17];
+// 加班：平日 18 點以後照同樣的 :10／:30／:50 繼續提醒，直到
+//   在 TG 打「下班了」（當天剩下的提醒全部停掉，18 點前打也有效），或
+//   連續 BREAK_OVERTIME_IGNORE_LIMIT 次護眼提醒都沒打開（18 點以後才會因此停）
+// 停掉的日期記在 Script Property BREAK_OFF_DATE；連續沒理的次數記在 BREAK_EYE_IGNORED
+const BREAK_OVERTIME_FROM = 18;
+const BREAK_OVERTIME_IGNORE_LIMIT = 2;
 // 每小時的哪幾分發哪種提醒：每 20 分護眼一次，其中每小時一次換成起身（起身時眼睛也一起休息）
 const BREAK_SLOTS = { 10: 'eye', 30: 'eye', 50: 'move' };
 // 觸發器漏跑時最多補發幾分鐘內的提醒，避免 Google 延遲後一次補一堆
@@ -892,15 +903,25 @@ function breakTick() {
         const now = new Date();
         const [dow, hour, minute] = Utilities.formatDate(now, BREAK_TZ, 'u H m').split(' ').map(Number);
 
+        const props = PropertiesService.getScriptProperties();
+        const today = Utilities.formatDate(now, BREAK_TZ, 'yyyy-MM-dd');
+        const offToday = props.getProperty('BREAK_OFF_DATE') === today;
+        const overtime = hour >= BREAK_OVERTIME_FROM;
+
         // 1. 排程提醒（u：1 = 週一 … 7 = 週日）
-        if (dow <= 5 && BREAK_WORK_HOURS.indexOf(hour) !== -1) {
+        if (dow <= 5 && !offToday && (BREAK_WORK_HOURS.indexOf(hour) !== -1 || overtime)) {
             const slotMin = Object.keys(BREAK_SLOTS).map(Number)
                 .filter(m => m <= minute && minute - m <= BREAK_SLOT_GRACE_MIN)[0];
             if (slotMin !== undefined) {
-                const props = PropertiesService.getScriptProperties();
-                const slotKey = Utilities.formatDate(now, BREAK_TZ, 'yyyy-MM-dd') + ` ${hour}:${slotMin}`;
+                const slotKey = today + ` ${hour}:${slotMin}`;
                 if (props.getProperty('BREAK_LAST_SLOT') !== slotKey) {
                     props.setProperty('BREAK_LAST_SLOT', slotKey);
+                    const ignored = updateEyeIgnored(today);
+                    if (overtime && ignored >= BREAK_OVERTIME_IGNORE_LIMIT) {
+                        props.setProperty('BREAK_OFF_DATE', today);
+                        breakSilentNotice(`🌙 連續 ${ignored} 次護眼都沒回應，當作你下班了，今天不再提醒`);
+                        return;
+                    }
                     sendBreakReminder(BREAK_SLOTS[slotMin]);
                     return; // 新提醒會取代延後中的那筆，不必再重送
                 }
@@ -914,13 +935,61 @@ function breakTick() {
             return;
         }
 
-        // 2. 延後時間到了就重送同一筆
+        // 2. 延後時間到了就重送同一筆（打了「下班了」就不再重送上班的提醒；滑手機的照常）
         const active = getActiveBreak();
-        if (active && active.snoozeUntil && now.getTime() >= active.snoozeUntil) {
+        if (active && active.snoozeUntil && now.getTime() >= active.snoozeUntil &&
+            !(offToday && String(active.id).charAt(0) === 'b')) {
             resendSnoozedBreak(active);
         }
     } finally {
         lock.releaseLock();
+    }
+}
+
+// 發下一則排程提醒前，看上一則有沒有回應，回傳今天連續沒理的護眼次數。
+// 只算排程的（b 開頭）：護眼從沒打開 → +1；有打開、按過延後、或已做完 → 歸零；起身沒理不加也不歸零
+function updateEyeIgnored(today) {
+    const props = PropertiesService.getScriptProperties();
+    let state;
+    try { state = JSON.parse(props.getProperty('BREAK_EYE_IGNORED') || 'null'); } catch (e) { state = null; }
+    let n = state && state.date === today ? Number(state.n) || 0 : 0;
+
+    const active = getActiveBreak();
+    if (!active) {
+        n = 0; // 上一則做完了（做完會清掉 active）或今天還沒發過
+    } else if (String(active.id).charAt(0) === 'b') {
+        const sheet = getBreakSheet();
+        const row = findBreakRow(sheet, active.id);
+        const rec = row === -1 ? null : readBreakRow(sheet, row);
+        if (rec) {
+            const responded = rec.status !== 'pending' || (Number(rec.snoozeCount) || 0) > 0;
+            if (responded) n = 0;
+            else if (rec.type === 'eye') n++;
+        }
+    }
+    props.setProperty('BREAK_EYE_IGNORED', JSON.stringify({ date: today, n: n }));
+    return n;
+}
+
+// 在 TG 打「下班了」：今天剩下的上班提醒都不發
+function matchOffWorkCommand(text) {
+    const t = String(text || '').trim().replace(/[。！!～~囉啦了]+$/, '');
+    return /^(我)?下班$/.test(t);
+}
+
+function stopBreaksToday() {
+    const today = Utilities.formatDate(new Date(), BREAK_TZ, 'yyyy-MM-dd');
+    PropertiesService.getScriptProperties().setProperty('BREAK_OFF_DATE', today);
+    breakSilentNotice('👋 辛苦了！今天的護眼、起身提醒都停了');
+}
+
+function breakSilentNotice(text) {
+    const chatId = PropertiesService.getScriptProperties().getProperty('BREAK_CHAT_ID');
+    if (!chatId) return;
+    try {
+        tgApi('sendMessage', { chat_id: chatId, text: text, disable_notification: true });
+    } catch (e) {
+        Logger.log('TG 通知失敗：' + e);
     }
 }
 
@@ -1023,13 +1092,7 @@ function setPhoneTimer(timer) {
 
 // 確認訊息靜音發送：是自己剛觸發的，不需要手錶震
 function phoneTimerNotice(text) {
-    const chatId = PropertiesService.getScriptProperties().getProperty('BREAK_CHAT_ID');
-    if (!chatId) return;
-    try {
-        tgApi('sendMessage', { chat_id: chatId, text: text, disable_notification: true });
-    } catch (e) {
-        Logger.log('滑手機計時通知失敗：' + e);
-    }
+    breakSilentNotice(text);
 }
 
 function startPhoneTimer(fromTg) {
