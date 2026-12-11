@@ -1092,9 +1092,10 @@ const PHONE_TIMER_MIN = 20;
 const PHONE_IGNORE_LIMIT = 2;
 
 function matchPhoneCommand(text) {
-    const t = String(text || '').trim().replace(/[。！!～~]+$/, '');
+    const t = String(text || '').trim().replace(/[。！!～~啦囉]+$/, '');
     if (/^(我想|我要|開始)?滑手機$/.test(t) || t === '📱') return 'start';
-    if (/^(不滑了|滑完了|停止滑手機|取消滑手機)$/.test(t)) return 'stop';
+    // 前面可以加「我／我先」（例：我不滑了），漏掉的話會被當成感恩／集合A 問要存哪一種
+    if (/^(我先?)?(不滑了|不要滑了|滑完了|停止滑手機|取消滑手機)$/.test(t)) return 'stop';
     return null;
 }
 
@@ -1143,31 +1144,37 @@ function startPhoneTimer(fromTg) {
 }
 
 // 計時到了（breakTick 呼叫，已持有 lock）
+// phone.breakId 是「目前在等回應的那則」：滑手機自己發的，或是蓋掉它／讓它延後的上班排程提醒。
+// 上班時間排程每 20 分一則（:10 / :30 / :50），滑手機的提醒幾乎都會在下次計時到之前被蓋掉，
+// 所以沒理的判斷要看「現在等回應的那則」，不能只看滑手機自己那則，不然永遠數不到上限
 function phoneTimerDue(phone) {
     let ignored = Number(phone.ignored) || 0;
-    // 有別的提醒（上班的排程提醒）還沒結束：不要蓋掉它，滑手機這邊晚 20 分再說
-    const other = getActiveBreak();
-    if (other && other.id !== phone.breakId) {
-        setPhoneTimer(Object.assign({}, phone, { dueAt: Date.now() + PHONE_TIMER_MIN * 60 * 1000, breakId: null }));
-        return;
-    }
+    const active = getActiveBreak();
     if (phone.breakId) {
-        const sheet = getBreakSheet();
-        const row = findBreakRow(sheet, phone.breakId);
-        const rec = row === -1 ? null : readBreakRow(sheet, row);
-        const active = getActiveBreak();
-        // 還是同一則提醒、而且從沒打開過 → 沒理。被上班的排程提醒蓋掉的不算
-        const stillOurs = active && active.id === phone.breakId;
-        if (rec && stillOurs && rec.status === 'pending') ignored++;
-        else ignored = 0;
+        if (!active) {
+            ignored = 0; // 做完會清掉 active：有在回應
+        } else {
+            const sheet = getBreakSheet();
+            const row = findBreakRow(sheet, active.id);
+            const rec = row === -1 ? null : readBreakRow(sheet, row);
+            // 從沒打開、也沒按過延後才算沒理（被新提醒蓋掉的會變 missed）
+            const untouched = rec && (rec.status === 'pending' || rec.status === 'missed') &&
+                !(Number(rec.snoozeCount) || 0);
+            ignored = untouched ? ignored + 1 : 0;
+        }
     }
     if (ignored >= PHONE_IGNORE_LIMIT) {
         setPhoneTimer(null);
         phoneTimerNotice(`📱 連續 ${PHONE_IGNORE_LIMIT} 次提醒都沒理，滑手機計時先停了`);
         return;
     }
-    const breakId = sendBreakReminder('eye', 'p');
     const now = Date.now();
+    // 有別的提醒（上班的排程提醒）還沒結束：不要蓋掉它，滑手機這邊晚 20 分再說，下次改看那則有沒有理
+    if (active && active.id !== phone.breakId) {
+        setPhoneTimer(Object.assign({}, phone, { dueAt: now + PHONE_TIMER_MIN * 60 * 1000, breakId: active.id, ignored: ignored }));
+        return;
+    }
+    const breakId = sendBreakReminder('eye', 'p');
     setPhoneTimer({ startAt: phone.startAt, dueAt: now + PHONE_TIMER_MIN * 60 * 1000, breakId: breakId, ignored: ignored });
 }
 
