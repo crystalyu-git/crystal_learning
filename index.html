@@ -32,7 +32,7 @@
     <link
         href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Noto+Sans+TC:wght@300;400;500;700&display=swap"
         rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=2.25">
+    <link rel="stylesheet" href="styles.css?v=2.26">
     <!-- 主題早期初始化：防止 Safari 快取舊 app.js 導致閃白 -->
     <script>
     (function() {
@@ -431,7 +431,7 @@
                     </div>
 
                     <div class="form-group">
-                        <label class="form-label">
+                        <div class="form-label">
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                                 stroke-width="2">
                                 <path
@@ -439,7 +439,11 @@
                                 <line x1="7" y1="7" x2="7.01" y2="7" />
                             </svg>
                             分類標籤（選填）
-                        </label>
+                            <span class="habit-link-toggle" title="勾選後這張卡的標籤會成為習慣追蹤的一列，點名稱開啟音源；卡片今日打卡會一併打勾">
+                                <input type="checkbox" id="inputHabitLink">
+                                <label for="inputHabitLink">加入習慣追蹤</label>
+                            </span>
+                        </div>
                         <!-- Tag-input wrapper -->
                         <div class="tag-input-wrapper" id="addTagWrapper">
                             <div class="tag-chips-row" id="addTagChips"></div>
@@ -1303,7 +1307,12 @@
                     <textarea id="editExample" class="form-input form-textarea" rows="2"></textarea>
                 </div>
                 <div class="form-group">
-                    <label class="form-label">分類標籤</label>
+                    <div class="form-label">分類標籤
+                        <span class="habit-link-toggle" title="勾選後這張卡的標籤會成為習慣追蹤的一列，點名稱開啟音源；卡片今日打卡會一併打勾">
+                            <input type="checkbox" id="editHabitLink">
+                            <label for="editHabitLink">加入習慣追蹤</label>
+                        </span>
+                    </div>
                     <div class="tag-input-wrapper" id="editTagWrapper">
                         <div class="tag-chips-row" id="editTagChips"></div>
                         <input type="text" id="editTagInput" class="tag-text-input" placeholder="輸入後按 Enter 新增標籤"
@@ -1452,7 +1461,7 @@
          同源執行任意程式碼、直接讀走 localStorage 裡的資料。tesseract.js 全專案 0 次
          呼叫（OCR 走後端 Google Vision），一併移除 -->
     <script src="vendor/wanakana-5.3.1.min.js?v=2.25"></script>
-    <script src="app.js?v=2.25"></script>
+    <script src="app.js?v=2.26"></script>
 
     <!-- OCR Result Overlay -->
     <div id="ocrOverlay"

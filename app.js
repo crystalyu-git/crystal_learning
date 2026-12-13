@@ -3222,7 +3222,7 @@ function startHabitRename(id, spanEl) {
 // 名稱被截斷時點一下展開完整名稱、再點收合；習慣追蹤表與單卡打卡紀錄共用
 document.addEventListener('click', (e) => {
   const el = e.target.closest('.habit-name-text');
-  if (!el) return;
+  if (!el || el.classList.contains('habit-tag-link')) return; // 標籤列的名稱是連結，點了開音源
   // 不先量「有沒有被截斷」：只差不到 1px 時 scrollWidth 會四捨五入成跟 clientWidth 一樣，
   // 畫面上明明是「Engli…」卻判成沒截斷而點不開；而且展開一列會讓整欄變窄、別列才開始被截。
   // 沒被截斷的名稱切換 is-expanded 畫面不會有任何變化，直接切就好
@@ -3289,6 +3289,138 @@ function syncLangHabitFromCard(card, isNowChecked, key) {
   }
 }
 
+// ── 標籤連動習慣 ──
+// 卡片勾「加入習慣追蹤」→ 它的每個標籤各成一列習慣，同標籤多張卡共用一列。
+// 連結存在習慣物件上（tag、cardIds），跟著 __crystal_habits__ 同步；
+// 不另開卡片欄位，因為後端 Sheets 欄位寫死 A~L
+function tagHabitId(tag) {
+  return 'habit_tag_' + encodeURIComponent(tag);
+}
+
+function isCardHabitLinked(cardId) {
+  return habits.some(h => h.tag && Array.isArray(h.cardIds) && h.cardIds.includes(cardId));
+}
+
+// 標籤列沒有任何卡片了：自動建立的整列拿掉，但打卡紀錄留著（id 固定，之後再勾回來歷史還在）；
+// 原本就是使用者手動建的同名習慣，只解除連結、列保留
+function unlinkTagHabit(h) {
+  if (h.id === tagHabitId(h.tag)) {
+    habits = habits.filter(x => x !== h);
+  } else {
+    delete h.tag;
+    delete h.cardIds;
+  }
+}
+
+// 依卡片目前的標籤重掛連結（標籤改過也會跟著搬）。on=false 就把這張卡從所有標籤列拿掉
+function setCardHabitLink(card, on) {
+  const tags = on ? getCardTags(card) : [];
+  habits.slice().forEach(h => {
+    if (!h.tag || !Array.isArray(h.cardIds) || !h.cardIds.includes(card.id)) return;
+    if (tags.includes(h.tag)) return;
+    h.cardIds = h.cardIds.filter(id => id !== card.id);
+    if (!h.cardIds.length) unlinkTagHabit(h);
+  });
+  const key = todayKey();
+  tags.forEach(tag => {
+    let h = habits.find(x => x.tag === tag) || habits.find(x => !x.tag && x.name === tag);
+    if (!h) {
+      h = { id: tagHabitId(tag), name: tag, createdAt: Date.now() };
+      habits.push(h);
+    }
+    h.tag = tag;
+    if (!Array.isArray(h.cardIds)) h.cardIds = [];
+    if (!h.cardIds.includes(card.id)) h.cardIds.push(card.id);
+    // 今天已經打過卡的卡片，加進來時習慣今天也直接打勾
+    if (isCardChecked(card.id, key)) {
+      if (!habitChecks[h.id]) habitChecks[h.id] = {};
+      habitChecks[h.id][key] = true;
+    }
+  });
+  saveHabitsToLocal();
+  saveHabitChecksToLocal();
+  markHabitsUpdated();
+  if ($('#habitView')?.classList.contains('active')) renderHabitTracker();
+}
+
+// 卡片今日打卡 → 它所屬的標籤列今天打勾；取消時同一列沒有其他卡片今天打過才取消
+function syncTagHabitsFromCard(card, isNowChecked, key) {
+  let changed = false;
+  habits.forEach(h => {
+    if (!h.tag || !Array.isArray(h.cardIds) || !h.cardIds.includes(card.id)) return;
+    if (isNowChecked) {
+      if (!habitChecks[h.id]) habitChecks[h.id] = {};
+      habitChecks[h.id][key] = true;
+      changed = true;
+    } else if (habitChecks[h.id] && habitChecks[h.id][key] &&
+               !h.cardIds.some(id => id !== card.id && isCardChecked(id, key))) {
+      delete habitChecks[h.id][key];
+      changed = true;
+    }
+  });
+  if (changed) saveHabitChecksToLocal();
+}
+
+function openCardAudioInTab(card) {
+  const url = withNewTab(resolveCardAudioUrl(card), false);
+  window.open(withAudioStart(url, getAudioStartSeconds(url) || 0), '_blank');
+}
+
+function closeTagHabitMenu() {
+  document.querySelector('.tag-habit-menu')?.remove();
+}
+
+// 點標籤列名稱：只有一張卡有音源就直接開；多張就跳清單選
+function openTagHabitAudio(habitId, anchorEl) {
+  closeTagHabitMenu();
+  const h = habits.find(x => x.id === habitId);
+  if (!h || !h.tag) return;
+  const linked = (h.cardIds || [])
+    .map(id => cards.find(c => c.id === id))
+    .filter(c => c && resolveCardAudioUrl(c));
+  if (!linked.length) {
+    showToast(`「${h.tag}」的卡片都沒有音源`);
+    return;
+  }
+  if (linked.length === 1) {
+    openCardAudioInTab(linked[0]);
+    return;
+  }
+  const menu = document.createElement('div');
+  menu.className = 'tag-habit-menu';
+  menu.setAttribute('role', 'menu');
+  menu.innerHTML = linked.map(c =>
+    `<button type="button" role="menuitem" data-id="${escapeHtml(c.id)}">${escapeHtml(c.word)}<small>${getAudioSourceLabel(resolveCardAudioUrl(c))}</small></button>`
+  ).join('');
+  document.body.appendChild(menu);
+  const r = anchorEl.getBoundingClientRect();
+  const top = Math.min(r.bottom + 4, window.innerHeight - menu.offsetHeight - 8);
+  menu.style.top = `${Math.max(8, top)}px`;
+  menu.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - menu.offsetWidth - 8))}px`;
+  menu.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-id]');
+    if (!btn) return;
+    const card = cards.find(c => c.id === btn.dataset.id);
+    closeTagHabitMenu();
+    if (card) openCardAudioInTab(card);
+  });
+  // 下一輪才掛，避免這次的點擊馬上把選單關掉
+  setTimeout(() => {
+    const onOutside = (e) => {
+      if (e.target.closest('.tag-habit-menu')) return;
+      closeTagHabitMenu();
+      document.removeEventListener('click', onOutside, true);
+      window.removeEventListener('scroll', onScroll, true);
+    };
+    const onScroll = (e) => {
+      if (e.target instanceof Element && e.target.closest('.tag-habit-menu')) return;
+      onOutside({ target: document.body });
+    };
+    document.addEventListener('click', onOutside, true);
+    window.addEventListener('scroll', onScroll, true);
+  });
+}
+
 function toggleCardCheck(cardId) {
   const card = cards.find(c => c.id === cardId);
   if (!card) return;
@@ -3300,6 +3432,7 @@ function toggleCardCheck(cardId) {
   saveCardChecksToLocal();
 
   syncLangHabitFromCard(card, isNowChecked, key);
+  syncTagHabitsFromCard(card, isNowChecked, key);
 
   // 只更新該張卡的累計數字，避免整個知識庫重繪把捲軸位置與展開狀態洗掉
   document.querySelectorAll(`.checkin-total-badge[data-id="${cardId}"]`).forEach(el => {
@@ -3482,7 +3615,9 @@ function renderHabitTracker({ anchorToday = false } = {}) {
     return `<tr data-habit-id="${h.id}">
       <td class="habit-name-col">
         <div class="habit-name-cell">
-          <span class="habit-name-text${expandedHabitNames.has(h.id) ? ' is-expanded' : ''}" data-habit-id="${h.id}" title="${escapeHtml(h.name)}">${escapeHtml(h.name)}</span>
+          ${h.tag
+            ? `<span class="habit-name-text habit-tag-link" data-habit-id="${h.id}" role="link" tabindex="0" title="${escapeHtml(h.name)}" aria-label="${escapeHtml(h.name)}：開啟標籤「${escapeHtml(h.tag)}」的音源">${escapeHtml(h.name)}</span>`
+            : `<span class="habit-name-text${expandedHabitNames.has(h.id) ? ' is-expanded' : ''}" data-habit-id="${h.id}" title="${escapeHtml(h.name)}">${escapeHtml(h.name)}</span>`}
           <div class="habit-name-actions">
             ${habitSortMode ? `
             <button type="button" class="habit-move-btn" data-habit-id="${h.id}" data-dir="-1" aria-label="${escapeHtml(h.name)} 上移"${hi === 0 ? ' disabled' : ''}>
@@ -4177,6 +4312,11 @@ function initHabitTracker() {
       openGratitudeView(gratitudeCell.dataset.date);
       return;
     }
+    const tagLink = e.target.closest('.habit-tag-link');
+    if (tagLink) {
+      openTagHabitAudio(tagLink.dataset.habitId, tagLink);
+      return;
+    }
     const moveBtn = e.target.closest('.habit-move-btn');
     if (moveBtn) {
       moveHabit(moveBtn.dataset.habitId, Number(moveBtn.dataset.dir));
@@ -4201,7 +4341,15 @@ function initHabitTracker() {
   // 雙擊名稱也可編輯（雙擊會先觸發兩次 click，展開／收合剛好抵銷）
   body.addEventListener('dblclick', (e) => {
     const nameEl = e.target.closest('.habit-name-text');
-    if (nameEl) startHabitRename(nameEl.dataset.habitId, nameEl);
+    // 標籤列的名稱是連結，雙擊會開兩次音源，改名只走鉛筆按鈕
+    if (nameEl && !nameEl.classList.contains('habit-tag-link')) startHabitRename(nameEl.dataset.habitId, nameEl);
+  });
+  body.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const tagLink = e.target.closest('.habit-tag-link');
+    if (!tagLink) return;
+    e.preventDefault();
+    openTagHabitAudio(tagLink.dataset.habitId, tagLink);
   });
 
   // 點日期開集合A／非A 日記。拖曳誤觸不必另外擋：initHabitDragScroll 的 click 抑制
@@ -5532,6 +5680,7 @@ function initAddForm() {
     const audioUrl = $('#inputAudioUrl').value.trim();
     const lang = getLangValue('inputLang');
     const imageUrl = _addImageUrl || '';
+    const wantHabit = !!$('#inputHabitLink')?.checked;
 
     if (!word) return;
     if (!meaning && !imageUrl) {
@@ -5574,9 +5723,12 @@ function initAddForm() {
         return;
       }
 
+      if (wantHabit) setCardHabitLink(newCard, true);
       clearAddForm();
       updateCategoryDatalist();
-      showToast(`「${word}」已成功加入知識庫！`);
+      showToast(wantHabit && !getCardTags(newCard).length
+        ? `「${word}」已加入知識庫（沒有標籤，未加入習慣追蹤）`
+        : `「${word}」已成功加入知識庫！`);
     }, 100);
   });
 }
@@ -6404,7 +6556,8 @@ function snapshotEditForm() {
     val('#editWord'), val('#editPronunciation'), val('#editMeaning'), val('#editExample'),
     val('#editCategory'), val('#editTagInput'),
     val('#editAudioUrl'), val('#editAudioStart'), $('#editAudioNewTab')?.checked ? 1 : 0,
-    val('#editImageUrl'), val('#editLang'), val('#editLangCustom')
+    val('#editImageUrl'), val('#editLang'), val('#editLangCustom'),
+    $('#editHabitLink')?.checked ? 1 : 0
   ]);
 }
 
@@ -6430,6 +6583,8 @@ function openEditModal(id) {
   $('#editAudioUrl').value = card.audioUrl || '';
   $('#editAudioUrl')._syncAudioFields?.();
   setLangValue('editLang', getLangLabel(card.lang) || card.lang || '');
+  const habitLinkBox = $('#editHabitLink');
+  if (habitLinkBox) habitLinkBox.checked = isCardHabitLinked(card.id);
   // Populate imageUrl hidden field
   $('#editImageUrl').value = card.imageUrl || '';
   _editImageUrl = card.imageUrl || '';
@@ -6490,6 +6645,7 @@ function initModal() {
       const deletedCard = cards.find(c => c.id === deleteTargetId);
       cards = cards.filter(c => c.id !== deleteTargetId);
       saveCardsToLocal();
+      if (deletedCard && isCardHabitLinked(deletedCard.id)) setCardHabitLink(deletedCard, false);
       renderLibrary();
       showToast('卡片已刪除');
 
@@ -6619,8 +6775,11 @@ function initModal() {
     card.lang = getLangValue('editLang');
 
     saveCardsToLocal();
+    // 勾了「加入習慣追蹤」或原本就有連結（標籤可能改過，要跟著搬）才動習慣
+    const wantHabit = !!$('#editHabitLink')?.checked;
+    if (wantHabit || isCardHabitLinked(card.id)) setCardHabitLink(card, wantHabit);
     renderLibrary();
-    showToast('卡片已更新');
+    showToast(wantHabit && !getCardTags(card).length ? '卡片已更新（沒有標籤，未加入習慣追蹤）' : '卡片已更新');
     $('#editModal').classList.remove('active');
 
     // Decouple from submit event lifecycle
