@@ -608,6 +608,7 @@ async function initApp() {
   initHabitTracker();
   initStay();
   initBelief();
+  initVideo();
   initModal();
   initSettings();
   initLangRename();
@@ -831,6 +832,9 @@ async function syncFromNotion() {
       // ── 感恩（半月一張，未解鎖時只記下收件匣金鑰卡片）──
       await mergeGratitudesFromCloud(notionCards);
 
+      // ── 影片學習的影片清單（逐部影片比 updatedAt）──
+      mergeVideoListFromCloud(notionCards);
+
       // ── 以資料庫為主（Source of Truth）全數覆寫本地端 ──
       const realNotionCards = notionCards.filter(c => !isMetaCard(c));
       cards = [...realNotionCards];
@@ -857,6 +861,7 @@ async function syncFromNotion() {
       pushBeliefsToNotion();
       pushGratitudesToNotion();
       if (inboxKeyCard) saveCardToNotion(inboxKeyCard, { silent: true });
+      if (videoList.length) pushVideoListToNotion();
     }
     beliefCloudChecked = true; // 這輪已看過雲端有無金鑰卡片，解鎖畫面才敢放行建立
     updateSyncStatus('connected');
@@ -872,6 +877,8 @@ async function syncFromNotion() {
       renderBeliefView();
     }
     if ($('#gratitudeView')?.classList.contains('active')) renderGratitudeView();
+    if ($('#videoView')?.classList.contains('active')) renderVideoList();
+    if (isVideoPlayerActive()) renderVpMarks();
     processInbox(); // 已解鎖才會真的跑；不必等
     return true;
   } catch (e) {
@@ -1025,7 +1032,8 @@ function isMetaCard(c) {
     || id === BELIEF_KEY_CARD_ID
     || id.startsWith(BELIEF_CARD_PREFIX)
     || id === INBOX_KEY_CARD_ID
-    || id.startsWith(GRATITUDE_CARD_PREFIX);
+    || id.startsWith(GRATITUDE_CARD_PREFIX)
+    || id === VIDEOS_CARD_ID;
 }
 
 function loadStreak() {
@@ -2634,7 +2642,10 @@ function switchView(viewName) {
   if (!viewName) return;
   // Update nav
   // 喝水分頁是從習慣追蹤點進去的，導覽列維持亮在習慣追蹤
-  const navView = (viewName === 'water' || viewName === 'gratitude') ? 'habit' : viewName;
+  const navView = (viewName === 'water' || viewName === 'gratitude') ? 'habit'
+    : viewName === 'videoPlayer' ? 'video' : viewName;
+  // 離開影片播放頁：暫停、記下看到哪裡
+  const wasVideoPlayer = isVideoPlayerActive();
   $$('.nav-btn').forEach(btn => {
     if (btn.dataset.view) {
       btn.classList.toggle('active', btn.dataset.view === navView);
@@ -2661,6 +2672,9 @@ function switchView(viewName) {
   if (viewName === 'water') renderWaterView();
   if (viewName === 'gratitude') renderGratitudeView();
   if (viewName === 'stay') renderStayView();
+  if (wasVideoPlayer && viewName !== 'videoPlayer') onLeaveVideoPlayer(); // 先記下看到哪裡，清單才顯示得對
+  if (viewName === 'video') renderVideoList();
+  if (viewName === 'videoPlayer') onEnterVideoPlayer();
   if (viewName === 'belief') {
     // 每次進分頁都回到預設的「待補非A」，開頁就直接看到還沒轉的那幾則
     setBeliefFilter('pending');
@@ -8337,4 +8351,1028 @@ async function runHiraganaConversion(btn, wordEl, pronunciationEl) {
   } else {
     showToast('讀音服務暫時無法使用，請手動填寫');
   }
+}
+
+/* ─────────────────────────────────────────────
+   影片學習
+   ─────────────────────────────────────────────
+   貼 YouTube 網址，字幕跟著播放時間一句一句亮起。
+   - 影片清單（看到哪裡、書籤）放在隱藏卡片 __crystal_videos__，跨裝置同步，逐部影片比 updatedAt
+   - 字幕本身存在後端 Drive（Crystal_Learning/subs/<影片ID>_<語言>.json），本機另外快取。
+     不塞進隱藏卡片：App 每次同步都會把整張字庫表讀回來，一部影片的字幕就有幾十 KB
+   - 日文假名用 kuromoji 在瀏覽器裡斷詞產生，不存，每次開影片頁重算（字典約 17MB，瀏覽器會快取）
+   ───────────────────────────────────────────── */
+const VIDEOS_CARD_ID = '__crystal_videos__';
+const VIDEO_LIST_KEY = 'crystal_video_list';
+const VIDEO_SUBS_CACHE_PREFIX = 'crystal_video_subs_';
+const VIDEO_SUBS_CACHE_MAX = 12; // localStorage 只有 5MB 左右，字幕只快取最近開過的幾部
+const VIDEO_TOMBSTONE_DAYS = 60;
+const VIDEO_SPEEDS = [0.5, 0.75, 1];
+const VIDEO_LANG_NAMES = {
+  'ja-JP': '日文', 'en-US': '英文', 'ko-KR': '韓文', 'fr-FR': '法文',
+  'de-DE': '德文', 'es-ES': '西班牙文', 'th-TH': '泰文', 'vi-VN': '越南文',
+};
+const VIDEO_KANJI_RE = /[\u3400-\u9FFF\uF900-\uFAFF々〆ヵヶ]/;
+const VIDEO_KANJI_SPLIT_RE = /[\u3400-\u9FFF\uF900-\uFAFF々〆ヵヶ]+|[^\u3400-\u9FFF\uF900-\uFAFF々〆ヵヶ]+/g;
+
+// 一部影片：{ id, title, lang, pos, dur, subs, zh, marks: [{ s, cardId }], openedAt, updatedAt, deleted }
+let videoList = [];
+let videoPushTimer = null;
+let kuromojiPromise = null;
+
+// 播放頁的狀態。換影片時 loadGen 會加一，晚回來的非同步結果看到對不上就丟掉
+const vp = {
+  videoId: null, player: null, playerReady: false, lines: [], zh: null, ruby: null, readings: null,
+  cur: -1, loop: false, loopIdx: -1, speedIdx: 2, timer: null, lastUserScroll: 0, posSavedAt: 0,
+  loadGen: 0, fileTarget: null,
+};
+
+function videoLangName(lang) {
+  return VIDEO_LANG_NAMES[lang] || lang || '';
+}
+
+function isJapaneseVideo(lang) {
+  return String(lang || '').startsWith('ja');
+}
+
+// ── 影片清單：本機 + 隱藏卡片同步 ──
+function loadVideoList() {
+  try {
+    const v = JSON.parse(localStorage.getItem(VIDEO_LIST_KEY) || '[]');
+    videoList = Array.isArray(v) ? v : [];
+  } catch (e) {
+    videoList = [];
+  }
+}
+
+function saveVideoListLocal() {
+  // 刪掉的影片留一陣子墓碑，別台裝置才知道要一起刪；放太久就清掉，免得隱藏卡片越長越肥
+  const cutoff = Date.now() - VIDEO_TOMBSTONE_DAYS * 86400000;
+  videoList = videoList.filter(v => !(v.deleted && (v.updatedAt || 0) < cutoff));
+  localStorage.setItem(VIDEO_LIST_KEY, JSON.stringify(videoList));
+}
+
+function getVideo(id) {
+  return videoList.find(v => v.id === id) || null;
+}
+
+function touchVideo(v, { push = true } = {}) {
+  v.updatedAt = Date.now();
+  saveVideoListLocal();
+  if (push) pushVideoListToNotion();
+}
+
+function pushVideoListToNotion() {
+  if (!getNotionProxyUrl()) return;
+  clearTimeout(videoPushTimer);
+  videoPushTimer = setTimeout(() => {
+    saveCardToNotion({
+      id: VIDEOS_CARD_ID,
+      word: '__videos__',
+      meaning: JSON.stringify({ videos: videoList }),
+      example: String(Date.now()),
+      pronunciation: '', category: '', audioUrl: '', lang: '',
+      level: 0, nextReview: 0, createdAt: Date.now(), reviewCount: 0,
+    }, { silent: true }); // fire-and-forget
+  }, 1500);
+}
+
+// 逐部影片比 updatedAt，新的贏；本機有比雲端新的就補推
+function mergeVideoListFromCloud(notionCards) {
+  const card = notionCards.find(c => c.id === VIDEOS_CARD_ID);
+  if (!card) {
+    if (videoList.length) pushVideoListToNotion();
+    return;
+  }
+  let cloud;
+  try {
+    cloud = JSON.parse(card.meaning || '{}').videos;
+  } catch (e) {
+    console.warn('影片清單解析失敗:', e);
+    return;
+  }
+  if (!Array.isArray(cloud)) return;
+  const merged = new Map(videoList.map(v => [v.id, v]));
+  let changed = false;
+  for (const cv of cloud) {
+    if (!cv || !cv.id) continue;
+    const lv = merged.get(cv.id);
+    if (!lv || (cv.updatedAt || 0) > (lv.updatedAt || 0)) {
+      merged.set(cv.id, cv);
+      changed = true;
+    }
+  }
+  const localNewer = videoList.some(lv => {
+    const cv = cloud.find(x => x && x.id === lv.id);
+    return !cv || (lv.updatedAt || 0) > (cv.updatedAt || 0);
+  });
+  if (changed) {
+    videoList = [...merged.values()];
+    saveVideoListLocal();
+  }
+  if (localNewer) pushVideoListToNotion();
+}
+
+// ── 字幕快取（本機） ──
+function subsCacheKey(id, lang) {
+  return `${VIDEO_SUBS_CACHE_PREFIX}${id}_${lang}`;
+}
+
+function readSubsCache(id, lang) {
+  try {
+    const raw = localStorage.getItem(subsCacheKey(id, lang));
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function writeSubsCache(id, lang, data) {
+  const key = subsCacheKey(id, lang);
+  const evictOldest = () => {
+    const keys = Object.keys(localStorage).filter(k => k.startsWith(VIDEO_SUBS_CACHE_PREFIX) && k !== key);
+    if (!keys.length) return false;
+    // 依影片清單的 openedAt 找最久沒開的那部
+    const opened = k => {
+      const vid = k.slice(VIDEO_SUBS_CACHE_PREFIX.length, VIDEO_SUBS_CACHE_PREFIX.length + 11);
+      return getVideo(vid)?.openedAt || 0;
+    };
+    keys.sort((a, b) => opened(a) - opened(b));
+    localStorage.removeItem(keys[0]);
+    return true;
+  };
+  while (Object.keys(localStorage).filter(k => k.startsWith(VIDEO_SUBS_CACHE_PREFIX) && k !== key).length >= VIDEO_SUBS_CACHE_MAX) {
+    if (!evictOldest()) break;
+  }
+  const json = JSON.stringify(data);
+  for (let tries = 0; tries < 5; tries++) {
+    try {
+      localStorage.setItem(key, json);
+      return;
+    } catch (e) {
+      // 空間不夠：再丟一部舊的；丟光了還塞不下就算了，反正雲端有一份
+      if (!evictOldest()) return;
+    }
+  }
+}
+
+function removeSubsCache(id) {
+  Object.keys(localStorage)
+    .filter(k => k.startsWith(`${VIDEO_SUBS_CACHE_PREFIX}${id}_`))
+    .forEach(k => localStorage.removeItem(k));
+}
+
+// ── 網址解析 ──
+function parseVideoInput(url) {
+  const raw = String(url || '').trim();
+  if (!raw) return null;
+  return extractYouTubeId(raw)
+    || (raw.match(/youtube\.com\/(?:shorts|live)\/([A-Za-z0-9_-]{11})/) || [])[1]
+    || (/^[A-Za-z0-9_-]{11}$/.test(raw) ? raw : null);
+}
+
+// ── 清單頁 ──
+function initVideo() {
+  loadVideoList();
+  const savedLang = localStorage.getItem('crystal_video_lang');
+  if (savedLang && $(`#videoLangSelect option[value="${savedLang}"]`)) $('#videoLangSelect').value = savedLang;
+
+  $('#videoAddForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const url = $('#videoUrlInput').value.trim();
+    const id = parseVideoInput(url);
+    if (!id) {
+      showToast('看不懂這個網址，請貼 YouTube 影片網址');
+      return;
+    }
+    const lang = $('#videoLangSelect').value;
+    localStorage.setItem('crystal_video_lang', lang);
+    let v = getVideo(id);
+    if (!v || v.deleted) {
+      if (v) videoList = videoList.filter(x => x.id !== id);
+      v = { id, title: '', lang, pos: getAudioStartSeconds(url) || 0, dur: 0, subs: '', zh: '', marks: [], openedAt: Date.now(), updatedAt: Date.now() };
+      videoList.push(v);
+    } else if (v.lang !== lang) {
+      // 換語言等於換一套字幕，舊的書籤卡片留著不動
+      v.lang = lang;
+      v.subs = '';
+      v.zh = '';
+    }
+    touchVideo(v);
+    $('#videoUrlInput').value = '';
+    openVideo(id);
+  });
+
+  $('#videoGrid').addEventListener('click', (e) => {
+    const removeBtn = e.target.closest('.video-item-remove');
+    if (removeBtn) {
+      removeVideo(removeBtn.dataset.id);
+      return;
+    }
+    const openBtn = e.target.closest('.video-item-open');
+    if (openBtn) openVideo(openBtn.dataset.id);
+  });
+
+  initVideoPlayerView();
+}
+
+function renderVideoList() {
+  const grid = $('#videoGrid');
+  if (!grid) return;
+  const items = videoList.filter(v => !v.deleted).sort((a, b) => (b.openedAt || 0) - (a.openedAt || 0));
+  $('#videoEmpty').style.display = items.length ? 'none' : '';
+  grid.innerHTML = items.map(v => {
+    const pct = v.dur > 0 ? Math.min(100, Math.round((v.pos || 0) / v.dur * 100)) : 0;
+    const subsChip = v.subs === 'file'
+      ? '<span class="video-chip file">自己貼的字幕檔</span>'
+      : v.subs === 'youtube-asr' ? '<span class="video-chip">YouTube 自動字幕</span>'
+      : v.subs === 'youtube' ? '<span class="video-chip">YouTube 字幕</span>' : '';
+    const marks = (v.marks || []).length;
+    const progress = (v.pos || 0) > 5 ? `看到 ${formatSecondsAsTime(v.pos)}` : '還沒看';
+    return `<div class="video-item">
+      <button type="button" class="video-item-open" data-id="${escapeHtml(v.id)}">
+        <span class="video-thumb">
+          <img src="https://i.ytimg.com/vi/${escapeHtml(v.id)}/mqdefault.jpg" alt="" loading="lazy">
+          ${v.dur ? `<span class="video-thumb-dur">${formatSecondsAsTime(v.dur)}</span>` : ''}
+          ${pct ? `<span class="video-thumb-progress" style="width:${pct}%"></span>` : ''}
+        </span>
+        <span class="video-item-body">
+          <span class="video-item-title">${escapeHtml(v.title || 'YouTube 影片')}</span>
+          <span class="video-chips"><span class="video-chip lang">${escapeHtml(videoLangName(v.lang))}</span>${subsChip}</span>
+          <span class="video-item-meta">${progress} ・ 書籤 ${marks} 句</span>
+        </span>
+      </button>
+      <button type="button" class="video-item-remove" data-id="${escapeHtml(v.id)}" aria-label="從清單移除">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </button>
+    </div>`;
+  }).join('');
+}
+
+function removeVideo(id) {
+  const v = getVideo(id);
+  if (!v) return;
+  if (!confirm(`要把「${v.title || 'YouTube 影片'}」從清單移除嗎？\n（書籤存成的卡片會留在知識庫）`)) return;
+  const lang = v.lang;
+  v.deleted = true;
+  v.marks = [];
+  touchVideo(v);
+  removeSubsCache(id);
+  if (getNotionProxyUrl()) proxyPost({ action: 'deleteSubs', videoId: id, lang }).catch(() => {});
+  renderVideoList();
+}
+
+// ── 播放頁 ──
+function initVideoPlayerView() {
+  const view = $('#videoPlayerView');
+  view.classList.toggle('no-furi', localStorage.getItem('crystal_video_furi') === '0');
+  view.classList.toggle('no-zh', localStorage.getItem('crystal_video_zh') === '0');
+  syncVpToggleButtons();
+
+  $('#vpBackBtn').addEventListener('click', () => switchView('video'));
+  $('#vpFuriBtn').addEventListener('click', () => {
+    const off = !view.classList.contains('no-furi');
+    view.classList.toggle('no-furi', off);
+    localStorage.setItem('crystal_video_furi', off ? '0' : '1');
+    syncVpToggleButtons();
+  });
+  $('#vpZhBtn').addEventListener('click', () => {
+    const off = !view.classList.contains('no-zh');
+    view.classList.toggle('no-zh', off);
+    localStorage.setItem('crystal_video_zh', off ? '0' : '1');
+    syncVpToggleButtons();
+  });
+  $('#vpSubsBtn').addEventListener('click', () => openSubsModal('換成自己的字幕檔，會取代這部影片目前的字幕。', '換字幕檔'));
+
+  $('#vpPrev').addEventListener('click', () => seekToLine(Math.max(0, vp.cur - 1)));
+  $('#vpNext').addEventListener('click', () => seekToLine(Math.min(vp.lines.length - 1, vp.cur + 1)));
+  $('#vpSpeed').addEventListener('click', () => {
+    vp.speedIdx = (vp.speedIdx + 1) % VIDEO_SPEEDS.length;
+    applyVpSpeed();
+  });
+  $('#vpLoop').addEventListener('click', () => {
+    vp.loop = !vp.loop;
+    vp.loopIdx = vp.cur >= 0 ? vp.cur : 0;
+    $('#vpLoop').setAttribute('aria-pressed', String(vp.loop));
+  });
+  $('#vpPlay').addEventListener('click', () => {
+    if (!vp.player || !vp.playerReady) return;
+    if (vp.player.getPlayerState() === 1) vp.player.pauseVideo();
+    else vp.player.playVideo();
+  });
+  $('#vpMark').addEventListener('click', toggleVideoBookmark);
+
+  const lines = $('#vpLines');
+  lines.addEventListener('click', (e) => {
+    const btn = e.target.closest('.vp-line');
+    if (btn) seekToLine(Number(btn.dataset.i));
+  });
+  // 使用者自己捲字幕清單時，幾秒內不要自動捲回正在播的那句
+  ['wheel', 'touchmove'].forEach(ev => lines.addEventListener(ev, () => { vp.lastUserScroll = Date.now(); }, { passive: true }));
+
+  $('#vpMarks').addEventListener('click', (e) => {
+    const row = e.target.closest('.vp-mark-row');
+    if (!row) return;
+    const i = vp.lines.findIndex(L => L.s === Number(row.dataset.s));
+    if (i >= 0) seekToLine(i);
+    else if (vp.player && vp.playerReady) vp.player.seekTo(Number(row.dataset.s) / 1000, true);
+  });
+
+  // 換字幕檔
+  $('#vpSubsCancel').addEventListener('click', closeSubsModal);
+  $('#vpSubsModal').addEventListener('click', (e) => { if (e.target === $('#vpSubsModal')) closeSubsModal(); });
+  $$('.vp-file-btn').forEach(btn => btn.addEventListener('click', () => {
+    vp.fileTarget = btn.dataset.target;
+    $('#vpSubsFile').value = '';
+    $('#vpSubsFile').click();
+  }));
+  $('#vpSubsFile').addEventListener('change', async () => {
+    const file = $('#vpSubsFile').files[0];
+    if (!file || !vp.fileTarget) return;
+    $(`#${vp.fileTarget}`).value = await file.text();
+  });
+  $('#vpSubsForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    submitSubsModal();
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && isVideoPlayerActive()) saveVpPosition(true);
+  });
+  window.addEventListener('resize', () => { if (isVideoPlayerActive()) updateVpNavHeight(); });
+}
+
+function isVideoPlayerActive() {
+  return !!$('#videoPlayerView')?.classList.contains('active');
+}
+
+function syncVpToggleButtons() {
+  const view = $('#videoPlayerView');
+  $('#vpFuriBtn').setAttribute('aria-pressed', String(!view.classList.contains('no-furi')));
+  $('#vpZhBtn').setAttribute('aria-pressed', String(!view.classList.contains('no-zh')));
+}
+
+// 手機的導覽列會折成兩行、高度不固定，播放頁要扣掉實際高度才能剛好塞滿一個畫面
+function updateVpNavHeight() {
+  const nav = $('#navbar');
+  if (nav) $('#videoPlayerView').style.setProperty('--vp-nav-h', `${nav.offsetHeight}px`);
+}
+
+function setVpStatus(text) {
+  const el = $('#vpStatus');
+  if (el) el.textContent = text || '';
+}
+
+function openVideo(id) {
+  const v = getVideo(id);
+  if (!v) return;
+  v.openedAt = Date.now();
+  touchVideo(v);
+  vp.videoId = id;
+  vp.lines = [];
+  vp.zh = null;
+  vp.ruby = null;
+  vp.readings = null;
+  vp.cur = -1;
+  vp.loop = false;
+  vp.loopIdx = -1;
+  vp.loadGen++;
+  $('#vpLoop').setAttribute('aria-pressed', 'false');
+  switchView('videoPlayer');
+  $('#vpTitle').textContent = v.title || 'YouTube 影片';
+  $('#vpFuriBtn').style.display = isJapaneseVideo(v.lang) ? '' : 'none';
+  $('#vpSrcLabel').textContent = `${videoLangName(v.lang)}字幕`;
+  setVpStatus('');
+  renderVpLines();
+  renderVpCurrent();
+  renderVpMarks();
+  renderVpChips();
+  setupVideoPlayer(id, v.pos || 0);
+  loadVideoSubs(id, vp.loadGen);
+}
+
+// 播放頁一打開就跑，離開就停（switchView 裡處理）
+function onEnterVideoPlayer() {
+  updateVpNavHeight();
+  clearInterval(vp.timer);
+  vp.timer = setInterval(vpTick, 150);
+}
+
+function onLeaveVideoPlayer() {
+  clearInterval(vp.timer);
+  vp.timer = null;
+  if (vp.player && vp.playerReady) {
+    saveVpPosition(true);
+    try { vp.player.pauseVideo(); } catch (e) { /* 播放器還沒好 */ }
+  }
+}
+
+function whenYouTubeReady() {
+  return new Promise((resolve, reject) => {
+    const ok = () => window.YT && window.YT.loaded && typeof window.YT.Player === 'function';
+    if (ok()) return resolve();
+    loadYouTubeAPI();
+    const started = Date.now();
+    const t = setInterval(() => {
+      if (ok()) {
+        clearInterval(t);
+        resolve();
+      } else if (Date.now() - started > 15000) {
+        clearInterval(t);
+        reject(new Error('YouTube 播放器載入失敗，請確認網路後重新打開'));
+      }
+    }, 200);
+  });
+}
+
+async function setupVideoPlayer(id, startSec) {
+  try {
+    await whenYouTubeReady();
+  } catch (e) {
+    setVpStatus(e.message);
+    return;
+  }
+  if (vp.videoId !== id) return;
+  const start = Math.floor(startSec || 0);
+  if (vp.player && vp.playerReady) {
+    vp.player.cueVideoById({ videoId: id, startSeconds: start });
+    applyVpSpeed();
+    return;
+  }
+  if (vp.player) {
+    // 上一個還沒好就換影片：砍掉重建，比等它 ready 再換簡單
+    try { vp.player.destroy(); } catch (e) { /* ignore */ }
+    $('.vp-video').innerHTML = '<div id="vpPlayer"></div>';
+  }
+  vp.playerReady = false;
+  vp.player = new YT.Player('vpPlayer', {
+    videoId: id,
+    playerVars: { playsinline: 1, rel: 0, start, cc_load_policy: 0, iv_load_policy: 3 },
+    events: {
+      onReady: () => {
+        vp.playerReady = true;
+        // 建立期間又換了影片
+        if (vp.videoId !== id) vp.player.cueVideoById({ videoId: vp.videoId, startSeconds: Math.floor(getVideo(vp.videoId)?.pos || 0) });
+        applyVpSpeed();
+        captureVideoMeta();
+      },
+      onStateChange: (e) => {
+        $('#vpPlay').classList.toggle('playing', e.data === 1 || e.data === 3);
+        $('#vpPlay').setAttribute('aria-label', e.data === 1 ? '暫停' : '播放');
+        if (e.data === 2 || e.data === 0) saveVpPosition(true);
+        captureVideoMeta();
+      },
+    },
+  });
+}
+
+function applyVpSpeed() {
+  const rate = VIDEO_SPEEDS[vp.speedIdx];
+  $('#vpSpeed').textContent = `${rate === 1 ? '1.0' : rate}x`;
+  if (vp.player && vp.playerReady) {
+    try { vp.player.setPlaybackRate(rate); } catch (e) { /* ignore */ }
+  }
+}
+
+// 標題、長度要等播放器載到影片資料才拿得到
+function captureVideoMeta() {
+  const v = getVideo(vp.videoId);
+  if (!v || !vp.player || !vp.playerReady) return;
+  let changed = false;
+  try {
+    const data = vp.player.getVideoData?.();
+    if (data && data.video_id === v.id && data.title && data.title !== v.title) {
+      v.title = data.title;
+      $('#vpTitle').textContent = v.title;
+      changed = true;
+    }
+    const dur = Math.floor(vp.player.getDuration?.() || 0);
+    if (dur && dur !== v.dur) {
+      v.dur = dur;
+      changed = true;
+    }
+  } catch (e) { /* ignore */ }
+  if (changed) touchVideo(v);
+}
+
+function saveVpPosition(push) {
+  vp.posSavedAt = Date.now();
+  const v = getVideo(vp.videoId);
+  if (!v || !vp.player || !vp.playerReady || typeof vp.player.getCurrentTime !== 'function') return;
+  const pos = Math.floor(vp.player.getCurrentTime() || 0);
+  if (pos === (v.pos || 0)) return;
+  v.pos = pos;
+  touchVideo(v, { push });
+}
+
+function findLineIndex(ms) {
+  const L = vp.lines;
+  let lo = 0, hi = L.length - 1, ans = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (L[mid].s <= ms) { ans = mid; lo = mid + 1; } else hi = mid - 1;
+  }
+  return ans;
+}
+
+function vpTick() {
+  if (!vp.player || !vp.playerReady || !vp.lines.length || typeof vp.player.getCurrentTime !== 'function') return;
+  const ms = vp.player.getCurrentTime() * 1000;
+  if (vp.loop && vp.player.getPlayerState() === 1) {
+    const L = vp.lines[vp.loopIdx];
+    if (L && (ms >= L.e - 80 || ms < L.s - 1500)) {
+      vp.player.seekTo(L.s / 1000, true);
+      return;
+    }
+  }
+  const idx = findLineIndex(ms);
+  if (idx !== vp.cur) setVpCurrent(idx, true);
+  if (Date.now() - vp.posSavedAt > 5000) saveVpPosition(false);
+}
+
+function seekToLine(i) {
+  const L = vp.lines[i];
+  if (!L) return;
+  if (vp.loop) vp.loopIdx = i;
+  setVpCurrent(i, true);
+  if (vp.player && vp.playerReady) {
+    vp.player.seekTo(L.s / 1000, true);
+    vp.player.playVideo();
+  }
+}
+
+function setVpCurrent(idx, scroll) {
+  const box = $('#vpLines');
+  box.querySelector('.vp-line.active')?.classList.remove('active');
+  vp.cur = idx;
+  const el = idx >= 0 ? box.querySelector(`.vp-line[data-i="${idx}"]`) : null;
+  if (el) {
+    el.classList.add('active');
+    if (scroll && Date.now() - vp.lastUserScroll > 4000) {
+      box.scrollTo({ top: el.offsetTop - box.clientHeight / 2 + el.offsetHeight / 2, behavior: 'smooth' });
+    }
+  }
+  renderVpCurrent();
+}
+
+function vpLineHtml(i) {
+  return (vp.ruby && vp.ruby[i]) || escapeHtml(vp.lines[i]?.t || '');
+}
+
+function vpMarkedStarts() {
+  return new Set((getVideo(vp.videoId)?.marks || []).map(m => m.s));
+}
+
+function renderVpLines() {
+  const box = $('#vpLines');
+  const v = getVideo(vp.videoId);
+  if (!vp.lines.length || !v) {
+    box.innerHTML = '';
+    return;
+  }
+  const marked = vpMarkedStarts();
+  const lang = escapeHtml(String(v.lang || '').split('-')[0]);
+  box.innerHTML = vp.lines.map((L, i) => `<button type="button" class="vp-line${i === vp.cur ? ' active' : ''}" data-i="${i}">
+      <span class="vp-line-time">${formatSecondsAsTime(L.s / 1000)}</span>
+      <span class="vp-line-main">
+        <span class="vp-line-text" lang="${lang}">${vpLineHtml(i)}${marked.has(L.s) ? '<svg class="vp-mark-dot" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" role="img" aria-label="已加書籤"><path d="M6 3h12v18l-6-4-6 4z"/></svg>' : ''}</span>
+        ${vp.zh && vp.zh[i] ? `<span class="vp-line-zh">${escapeHtml(vp.zh[i])}</span>` : ''}
+      </span>
+    </button>`).join('');
+}
+
+function renderVpCurrent() {
+  const v = getVideo(vp.videoId);
+  const i = vp.cur >= 0 ? vp.cur : 0;
+  const L = vp.lines[i];
+  const textEl = $('#vpCurText');
+  textEl.lang = String(v?.lang || '').split('-')[0];
+  textEl.innerHTML = L ? vpLineHtml(i) : '';
+  $('#vpCurZh').textContent = (L && vp.zh && vp.zh[i]) || '';
+  $('#vpMark').setAttribute('aria-pressed', String(!!(L && vpMarkedStarts().has(L.s))));
+}
+
+function renderVpMarks() {
+  const v = getVideo(vp.videoId);
+  const marks = (v?.marks || []).slice().sort((a, b) => a.s - b.s);
+  if (!marks.length) {
+    $('#vpMarks').innerHTML = '<p class="vp-marks-empty">還沒有書籤，按右邊的書籤鍵加入。</p>';
+    return;
+  }
+  $('#vpMarks').innerHTML = marks.map(m => {
+    const line = vp.lines.find(L => L.s === m.s);
+    const text = line ? line.t : (cards.find(c => c.id === m.cardId)?.word || '');
+    return `<button type="button" class="vp-mark-row" data-s="${m.s}">
+      <span class="vp-mark-time">${formatSecondsAsTime(m.s / 1000)}</span>
+      <span class="vp-mark-text">${escapeHtml(text)}</span>
+      <span class="vp-mark-saved">已存成卡片</span>
+    </button>`;
+  }).join('');
+}
+
+function renderVpChips() {
+  const v = getVideo(vp.videoId);
+  if (!v) return;
+  const name = videoLangName(v.lang);
+  const subsLabel = { youtube: 'YouTube', 'youtube-asr': 'YouTube 自動字幕', file: '自己貼的' }[v.subs];
+  const zhLabel = { youtube: 'YouTube 字幕', google: 'Google 翻譯', file: '自己貼的' }[v.zh];
+  const chips = [];
+  if (subsLabel) chips.push(`${name}字幕：${subsLabel}`);
+  if (vp.lines.length && !String(v.lang).startsWith('zh')) chips.push(`中文：${zhLabel || '無'}`);
+  if (isJapaneseVideo(v.lang) && vp.lines.length) chips.push('注音：自動產生，可能有錯');
+  $('#vpChips').innerHTML = chips.map(c => `<span class="video-chip">${escapeHtml(c)}</span>`).join('');
+}
+
+// ── 字幕：讀取順序 本機快取 → 雲端 Drive → 叫後端去 YouTube 抓 → 請使用者貼 ──
+async function loadVideoSubs(id, gen) {
+  const v = getVideo(id);
+  if (!v) return;
+  const lang = v.lang;
+  let data = readSubsCache(id, lang);
+  if (!data && getNotionProxyUrl()) {
+    setVpStatus('讀取字幕中…');
+    try {
+      const r = await proxyPost({ action: 'getSubs', videoId: id, lang });
+      throwIfUnauthorized(r);
+      if (r.success && r.found) data = JSON.parse(r.data);
+    } catch (e) {
+      console.warn('讀取雲端字幕失敗:', e);
+    }
+    if (data) writeSubsCache(id, lang, data);
+  }
+  if (gen !== vp.loadGen) return;
+  if (data && Array.isArray(data.src) && data.src.length) {
+    applySubs(id, data);
+    await ensureZh(id, gen, data);
+    return;
+  }
+
+  if (!getNotionProxyUrl()) {
+    setVpStatus('');
+    openSubsModal('還沒設定後端網址，沒辦法自動抓字幕。把字幕檔加進來就能照常使用。');
+    return;
+  }
+  setVpStatus('正在從 YouTube 抓字幕…');
+  let r;
+  try {
+    r = await proxyPost({ action: 'ytSubs', videoId: id, lang });
+    throwIfUnauthorized(r);
+  } catch (e) {
+    r = { success: false, reason: 'error', error: e.message || String(e) };
+  }
+  if (gen !== vp.loadGen) return;
+  if (r.title && !v.title) {
+    v.title = r.title;
+    touchVideo(v);
+    $('#vpTitle').textContent = v.title;
+  }
+  if (!r.success) {
+    setVpStatus('沒有字幕。按右上「換字幕檔」加入。');
+    openSubsModal(subsFailMessage(r, v.lang));
+    return;
+  }
+  data = {
+    v: 1,
+    src: r.src,
+    srcKind: r.srcKind || 'youtube',
+    zh: r.zh ? alignZhLines(r.src, r.zh.lines) : null,
+    zhKind: r.zh ? 'youtube' : '',
+  };
+  v.subs = data.srcKind;
+  v.zh = data.zhKind;
+  touchVideo(v);
+  applySubs(id, data);
+  storeSubs(id, lang, data);
+  await ensureZh(id, gen, data);
+}
+
+function subsFailMessage(r, lang) {
+  const tail = '把字幕檔加進來就能照常使用：同步、注音、書籤都一樣。';
+  if (r.error === 'Unknown action') return `後端還沒更新到有影片字幕的版本，要重新部署 Apps Script 才能自動抓。${tail}`;
+  if (r.reason === 'noCaptions') return `YouTube 上這部影片沒有字幕。${tail}`;
+  if (r.reason === 'noLangCaptions') {
+    const has = (r.available || []).slice(0, 6).join('、');
+    return `這部影片沒有${videoLangName(lang)}字幕${has ? `（有：${has}）` : ''}。可以回清單換個語言重新載入，或${tail}`;
+  }
+  // 後端跑在 Google 機房，YouTube 常把那裡的 IP 當成機器人擋掉（回 LOGIN_REQUIRED）。原始原因留在 console 方便查
+  console.warn('自動抓字幕失敗:', r.reason, r.error);
+  return `YouTube 不讓伺服器自動抓這部影片的字幕。${tail}`;
+}
+
+function applySubs(id, data) {
+  if (vp.videoId !== id) return;
+  vp.lines = data.src;
+  vp.zh = data.zh || null;
+  vp.ruby = null;
+  vp.readings = null;
+  const ms = vp.player && vp.playerReady && vp.player.getCurrentTime ? vp.player.getCurrentTime() * 1000 : (getVideo(id)?.pos || 0) * 1000;
+  vp.cur = findLineIndex(ms);
+  vp.lastUserScroll = 0;
+  renderVpLines();
+  setVpCurrent(vp.cur, true);
+  renderVpMarks();
+  renderVpChips();
+  if (isJapaneseVideo(getVideo(id)?.lang)) buildFurigana(id);
+}
+
+function storeSubs(id, lang, data) {
+  writeSubsCache(id, lang, data);
+  if (!getNotionProxyUrl()) return;
+  proxyPost({ action: 'saveSubs', videoId: id, lang, data: JSON.stringify(data) })
+    .then(r => { if (!r || !r.success) console.warn('字幕存雲端失敗:', r && r.error); })
+    .catch(e => console.warn('字幕存雲端失敗:', e));
+}
+
+// 沒有中文字幕就用 Google 翻譯逐句翻，翻好存回去，下次不用再翻
+async function ensureZh(id, gen, data) {
+  const v = getVideo(id);
+  if (!v || data.zh || String(v.lang).startsWith('zh')) return;
+  const zh = await translateLines(data.src.map(L => L.t), v.lang, (done, total) => {
+    if (gen === vp.loadGen) setVpStatus(`翻譯中文中… ${done}/${total}`);
+  });
+  if (gen === vp.loadGen) setVpStatus(zh ? '' : '中文翻譯失敗，下次打開會再試');
+  if (!zh) return;
+  data.zh = zh;
+  data.zhKind = 'google';
+  v.zh = 'google';
+  touchVideo(v);
+  storeSubs(id, v.lang, data);
+  if (gen === vp.loadGen && vp.videoId === id) {
+    vp.zh = zh;
+    renderVpLines();
+    setVpCurrent(vp.cur, false);
+    renderVpChips();
+  }
+}
+
+async function gtxTranslate(text, sl) {
+  try {
+    const res = await fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(sl)}&tl=zh-TW&dt=t&q=${encodeURIComponent(text)}`);
+    if (!res.ok) return null;
+    const data = await res.json();
+    return (data[0] || []).map(seg => seg[0] || '').join('');
+  } catch (e) {
+    return null;
+  }
+}
+
+// 一批用換行接起來送，Google 會照行回來；行數對不上才把那批拆開一句一句送
+async function translateLines(texts, lang, onProgress) {
+  const sl = String(lang || 'auto').split('-')[0];
+  const out = new Array(texts.length).fill('');
+  const batches = [];
+  let cur = [], len = 0;
+  texts.forEach((t, i) => {
+    const add = t.length + 1;
+    if (cur.length && (len + add > 600 || cur.length >= 25)) {
+      batches.push(cur);
+      cur = [];
+      len = 0;
+    }
+    cur.push(i);
+    len += add;
+  });
+  if (cur.length) batches.push(cur);
+  let done = 0, failed = 0;
+  for (const b of batches) {
+    const res = await gtxTranslate(b.map(i => texts[i].replace(/\n/g, ' ')).join('\n'), sl);
+    const parts = res == null ? null : res.split('\n');
+    if (parts && parts.length === b.length) {
+      b.forEach((i, k) => { out[i] = parts[k].trim(); });
+    } else {
+      for (const i of b) {
+        const one = await gtxTranslate(texts[i], sl);
+        if (one == null) failed++;
+        else out[i] = one.trim();
+      }
+    }
+    done += b.length;
+    onProgress?.(done, texts.length);
+  }
+  return failed > texts.length / 2 ? null : out;
+}
+
+// 中文字幕的時間跟原文不一定切在同一個地方：每句原文挑重疊最多的那句中文
+function alignZhLines(src, zhLines) {
+  return src.map(L => {
+    let best = '', bestOverlap = 0;
+    for (const Z of zhLines) {
+      if (Z.s >= L.e) break;
+      const overlap = Math.min(L.e, Z.e) - Math.max(L.s, Z.s);
+      if (overlap > bestOverlap) {
+        bestOverlap = overlap;
+        best = Z.t;
+      }
+    }
+    return best;
+  });
+}
+
+// ── 字幕檔（SRT／VTT）──
+function subtitleTimeToMs(str) {
+  const [hms, frac = '0'] = str.replace(',', '.').split('.');
+  const parts = hms.split(':').map(Number);
+  const sec = parts.reduce((acc, n) => acc * 60 + n, 0);
+  return sec * 1000 + Math.round(Number(`0.${frac}`) * 1000);
+}
+
+function parseSubtitleText(text, lang) {
+  const joiner = /^(ja|zh)/.test(String(lang || '')) ? '' : ' ';
+  const TIME = /((?:\d+:)?\d{1,2}:\d{2}[.,]\d{1,3})\s*-->\s*((?:\d+:)?\d{1,2}:\d{2}[.,]\d{1,3})/;
+  const decode = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
+  const out = [];
+  let cur = null;
+  for (const raw of String(text || '').replace(/^\uFEFF/, '').replace(/\r/g, '').split('\n')) {
+    const line = raw.trim();
+    const m = line.match(TIME);
+    if (m) {
+      if (cur && cur.t) out.push(cur);
+      cur = { s: subtitleTimeToMs(m[1]), e: subtitleTimeToMs(m[2]), t: '' };
+      continue;
+    }
+    if (!line) {
+      if (cur && cur.t) out.push(cur);
+      cur = null;
+      continue;
+    }
+    if (!cur) continue; // 編號、WEBVTT 開頭、NOTE
+    const clean = decode(line.replace(/<[^>]+>/g, '').replace(/\{\\[^}]*\}/g, '')).trim();
+    if (clean) cur.t = cur.t ? cur.t + joiner + clean : clean;
+  }
+  if (cur && cur.t) out.push(cur);
+  return out.sort((a, b) => a.s - b.s);
+}
+
+function openSubsModal(message, title = '這部影片抓不到字幕') {
+  $('#vpSubsTitle').textContent = title;
+  $('#vpSubsDesc').textContent = message;
+  $('#vpSubsModal').hidden = false;
+}
+
+function closeSubsModal() {
+  $('#vpSubsModal').hidden = true;
+}
+
+function submitSubsModal() {
+  const v = getVideo(vp.videoId);
+  if (!v) return;
+  const src = parseSubtitleText($('#vpSrcText').value, v.lang);
+  if (!src.length) {
+    showToast('看不出字幕的時間，請確認是 SRT 或 VTT 格式');
+    return;
+  }
+  const zhRaw = $('#vpZhText').value.trim();
+  const zhLines = zhRaw ? parseSubtitleText(zhRaw, 'zh') : [];
+  if (zhRaw && !zhLines.length) {
+    showToast('中文字幕看不出時間，請確認是 SRT 或 VTT 格式');
+    return;
+  }
+  const data = {
+    v: 1,
+    src,
+    srcKind: 'file',
+    zh: zhLines.length ? alignZhLines(src, zhLines) : null,
+    zhKind: zhLines.length ? 'file' : '',
+  };
+  v.subs = 'file';
+  v.zh = data.zhKind;
+  touchVideo(v);
+  closeSubsModal();
+  $('#vpSrcText').value = '';
+  $('#vpZhText').value = '';
+  setVpStatus('');
+  applySubs(v.id, data);
+  storeSubs(v.id, v.lang, data);
+  ensureZh(v.id, vp.loadGen, data);
+}
+
+// ── 假名注音（kuromoji）──
+function loadKuromoji() {
+  if (kuromojiPromise) return kuromojiPromise;
+  kuromojiPromise = new Promise((resolve, reject) => {
+    const build = () => window.kuromoji.builder({ dicPath: 'vendor/kuromoji/dict/' })
+      .build((err, tokenizer) => (err ? reject(err) : resolve(tokenizer)));
+    if (window.kuromoji) return build();
+    const s = document.createElement('script');
+    s.src = 'vendor/kuromoji/kuromoji-0.1.2.js';
+    s.onload = build;
+    s.onerror = () => reject(new Error('斷詞程式載入失敗'));
+    document.head.appendChild(s);
+  });
+  kuromojiPromise.catch(() => { kuromojiPromise = null; }); // 失敗了下次開影片再試
+  return kuromojiPromise;
+}
+
+function kataToHira(s) {
+  return String(s || '').replace(/[\u30A1-\u30F6]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0x60));
+}
+
+// 一個詞拆成漢字段、假名段：假名段當成固定字，漢字段去對讀音，
+// 「入れ／いれ」才會只在「入」上面標「い」，而不是整個詞頂著「いれ」
+function rubyForToken(surface, reading) {
+  if (!VIDEO_KANJI_RE.test(surface) || !reading || reading === '*') return escapeHtml(surface);
+  const hira = kataToHira(reading);
+  const parts = surface.match(VIDEO_KANJI_SPLIT_RE) || [surface];
+  const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const pattern = '^' + parts.map(p => (VIDEO_KANJI_RE.test(p) ? '(.+?)' : `(${escRe(kataToHira(p))})`)).join('') + '$';
+  const m = hira.match(new RegExp(pattern));
+  if (!m) return `<ruby>${escapeHtml(surface)}<rt>${escapeHtml(hira)}</rt></ruby>`;
+  return parts.map((p, k) => (VIDEO_KANJI_RE.test(p)
+    ? `<ruby>${escapeHtml(p)}<rt>${escapeHtml(m[k + 1])}</rt></ruby>`
+    : escapeHtml(p))).join('');
+}
+
+async function buildFurigana(id) {
+  setVpStatus(kuromojiPromise ? '產生注音中…' : '載入注音字典中…（第一次約 17MB，會比較久）');
+  let tokenizer;
+  try {
+    tokenizer = await loadKuromoji();
+  } catch (e) {
+    if (vp.videoId === id) setVpStatus(`注音載入失敗：${e.message || e}`);
+    return;
+  }
+  if (vp.videoId !== id) return;
+  const ruby = [], readings = [];
+  for (const L of vp.lines) {
+    // 整行只是括號裡的音效說明，例如 (笑)、（拍手）：字典會把單獨的「笑」念成「えみ」，乾脆不標
+    if (/^[（(\[［][^)）\]］]*[)）\]］]$/.test(L.t.trim())) {
+      ruby.push(escapeHtml(L.t));
+      readings.push('');
+      continue;
+    }
+    const tokens = tokenizer.tokenize(L.t);
+    ruby.push(tokens.map(t => rubyForToken(t.surface_form, t.reading)).join(''));
+    // 卡片的發音欄：有漢字的詞換成平假名讀音，片假名外來語照原樣留著（レポート 不變成 れぽーと）
+    readings.push(tokens.map(t => (VIDEO_KANJI_RE.test(t.surface_form) && t.reading && t.reading !== '*'
+      ? kataToHira(t.reading) : t.surface_form)).join(''));
+  }
+  vp.ruby = ruby;
+  vp.readings = readings;
+  renderVpLines();
+  setVpCurrent(vp.cur, false);
+  if ($('#vpStatus').textContent.startsWith('載入注音') || $('#vpStatus').textContent.startsWith('產生注音')) setVpStatus('');
+}
+
+// ── 書籤＝存成卡片 ──
+async function toggleVideoBookmark() {
+  const v = getVideo(vp.videoId);
+  const i = vp.cur >= 0 ? vp.cur : 0;
+  const L = vp.lines[i];
+  if (!v || !L) return;
+  v.marks = v.marks || [];
+  const existing = v.marks.find(m => m.s === L.s);
+  if (existing) {
+    v.marks = v.marks.filter(m => m !== existing);
+    touchVideo(v);
+    const card = cards.find(c => c.id === existing.cardId);
+    if (card) {
+      cards = cards.filter(c => c.id !== card.id);
+      saveCardsToLocal();
+      if (isCardHabitLinked(card.id)) setCardHabitLink(card, false);
+      deleteCardFromNotion(card.id);
+    }
+    showToast('已移除書籤，卡片也一併刪除');
+    renderVpLines();
+    renderVpCurrent();
+    renderVpMarks();
+    return;
+  }
+  const sec = Math.floor(L.s / 1000);
+  const card = {
+    id: generateId(),
+    word: L.t,
+    pronunciation: isJapaneseVideo(v.lang) && vp.readings ? (vp.readings[i] || '') : '',
+    meaning: (vp.zh && vp.zh[i]) || '',
+    example: `${v.title || 'YouTube 影片'}・${formatSecondsAsTime(sec)}`,
+    category: '影片',
+    audioUrl: withAudioStart(`https://www.youtube.com/watch?v=${v.id}`, sec),
+    imageUrl: '',
+    lang: v.lang,
+    level: 0,
+    nextReview: getToday(),
+    createdAt: Date.now(),
+    reviewCount: 0,
+  };
+  cards.push(card);
+  saveCardsToLocal();
+  v.marks.push({ s: L.s, cardId: card.id });
+  touchVideo(v, { push: false });
+  renderVpLines();
+  renderVpCurrent();
+  renderVpMarks();
+  const ok = await saveCardToNotion(card, { silent: true });
+  if (!ok) {
+    // 雲端是正本，本機留著也會在下次同步被蓋掉，書籤就會指到不存在的卡片，所以整個撤回
+    cards = cards.filter(c => c.id !== card.id);
+    saveCardsToLocal();
+    v.marks = v.marks.filter(m => m.cardId !== card.id);
+    touchVideo(v, { push: false });
+    renderVpLines();
+    renderVpCurrent();
+    renderVpMarks();
+    showToast('存卡片失敗，請確認連線後再按一次');
+    return;
+  }
+  pushVideoListToNotion();
+  showToast(`已存成卡片：音源從影片 ${formatSecondsAsTime(sec)} 開始播`);
 }

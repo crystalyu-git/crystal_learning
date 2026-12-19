@@ -132,6 +132,14 @@ function doPost(e) {
                     return jsonResponse({ success: true, items: inboxList() });
                 case 'inboxAck':
                     return jsonResponse({ success: true, deleted: inboxAck(body.ids) });
+                case 'ytSubs':
+                    return jsonResponse(fetchYouTubeSubs(body.videoId, body.lang));
+                case 'getSubs':
+                    return jsonResponse(getVideoSubs(body.videoId, body.lang));
+                case 'saveSubs':
+                    return jsonResponse(saveVideoSubs(body.videoId, body.lang, body.data));
+                case 'deleteSubs':
+                    return jsonResponse(deleteVideoSubs(body.videoId, body.lang));
                 default:
                     return jsonResponse({ success: false, error: 'Unknown action' });
             }
@@ -1742,4 +1750,230 @@ function testInboxCrypto() {
     const n = BigInt('0x' + 'f'.repeat(512)) - BigInt(58);
     const out = inboxOaepEncryptBlock(inboxUnsigned(Utilities.newBlob('').setDataFromString('測試', 'UTF-8').getBytes()), n, BigInt(65537), 256);
     Logger.log(out.length === 256 ? '✅ BigInt／RSA 區塊加密可以跑' : '❌ 長度不對：' + out.length);
+}
+
+// =============================================================
+// 影片學習：抓 YouTube 字幕、字幕存 Drive
+// =============================================================
+// 網頁直接跟 YouTube 拿字幕會被 CORS 擋，所以由後端代抓。
+// 一般網頁版播放器給的字幕網址帶 exp=xpe，要另外附「PO token」才拿得到內容，
+// 沒附就回空白；改用 InnerTube 的 Android／iOS 用戶端問播放資訊，給的字幕網址不需要 token。
+// YouTube 隨時可能再改，或把 Google 機房的 IP 當成機器人擋掉，所以失敗時要回清楚的原因，
+// 前端會改請使用者貼字幕檔。
+
+const YT_CLIENTS = [
+    {
+        clientName: 'ANDROID', clientVersion: '20.10.38', androidSdkVersion: 34,
+        userAgent: 'com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip'
+    },
+    {
+        clientName: 'IOS', clientVersion: '20.10.4', deviceModel: 'iPhone16,2',
+        userAgent: 'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)'
+    }
+];
+
+// 中文字幕的優先順序：繁中優先，沒有才拿簡中
+const YT_ZH_CODES = ['zh-TW', 'zh-Hant', 'zh-HK', 'zh', 'zh-CN', 'zh-Hans', 'zh-SG'];
+
+function isValidVideoId(videoId) {
+    return /^[A-Za-z0-9_-]{11}$/.test(String(videoId || ''));
+}
+
+function ytPlayerInfo(videoId) {
+    let lastReason = '';
+    for (let i = 0; i < YT_CLIENTS.length; i++) {
+        const c = YT_CLIENTS[i];
+        const client = { clientName: c.clientName, clientVersion: c.clientVersion, hl: 'en' };
+        if (c.androidSdkVersion) client.androidSdkVersion = c.androidSdkVersion;
+        if (c.deviceModel) client.deviceModel = c.deviceModel;
+        try {
+            const res = UrlFetchApp.fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
+                method: 'post',
+                contentType: 'application/json',
+                headers: { 'User-Agent': c.userAgent },
+                payload: JSON.stringify({ context: { client: client }, videoId: videoId }),
+                muteHttpExceptions: true
+            });
+            if (res.getResponseCode() !== 200) {
+                lastReason = c.clientName + ' HTTP ' + res.getResponseCode();
+                continue;
+            }
+            const info = JSON.parse(res.getContentText());
+            const status = info.playabilityStatus || {};
+            const tracks = (((info.captions || {}).playerCaptionsTracklistRenderer || {}).captionTracks) || [];
+            if (tracks.length) return { ok: true, info: info, tracks: tracks };
+            lastReason = status.status === 'OK'
+                ? 'noCaptions'
+                : (c.clientName + ' ' + (status.status || '') + ' ' + (status.reason || '')).trim();
+            // 影片本身沒有字幕，換用戶端也一樣，不必再試
+            if (status.status === 'OK') return { ok: false, reason: 'noCaptions', info: info };
+        } catch (err) {
+            lastReason = c.clientName + ' ' + err.toString();
+        }
+    }
+    return { ok: false, reason: lastReason || 'unknown' };
+}
+
+function ytTrackName(track) {
+    const n = track.name || {};
+    if (n.simpleText) return n.simpleText;
+    if (n.runs) return n.runs.map(function (r) { return r.text; }).join('');
+    return track.languageCode;
+}
+
+function decodeXmlEntities(s) {
+    return String(s)
+        .replace(/&#(\d+);/g, function (_, n) { return String.fromCharCode(Number(n)); })
+        .replace(/&#x([0-9a-f]+);/gi, function (_, n) { return String.fromCharCode(parseInt(n, 16)); })
+        .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&apos;/g, "'")
+        .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+}
+
+// 回傳 [{ s, e, t }]（毫秒、毫秒、文字）。
+// 一句字幕常被拆成兩行：日文、中文直接接起來，其他語言中間補空白
+function ytDownloadTrack(baseUrl, langCode) {
+    const joiner = /^(ja|zh)/i.test(String(langCode || '')) ? '' : ' ';
+    const url = String(baseUrl).replace(/&fmt=[^&]*/, '');
+    const res = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+    if (res.getResponseCode() !== 200) return [];
+    const xml = res.getContentText();
+    const items = [];
+    // format 3：<p t="毫秒" d="毫秒">…</p>，自動字幕裡面還會再包一層 <s>
+    const pRe = /<p\b[^>]*\bt="(\d+)"[^>]*>([\s\S]*?)<\/p>/g;
+    let m;
+    while ((m = pRe.exec(xml))) {
+        const dm = m[0].match(/\bd="(\d+)"/);
+        const text = decodeXmlEntities(m[2].replace(/<[^>]+>/g, '')).replace(/\s*\n\s*/g, joiner).trim();
+        if (!text) continue;
+        const s = Number(m[1]);
+        items.push({ s: s, e: s + (dm ? Number(dm[1]) : 2000), t: text });
+    }
+    // 舊格式：<text start="秒" dur="秒">…</text>
+    if (!items.length) {
+        const tRe = /<text\b[^>]*\bstart="([\d.]+)"(?:[^>]*\bdur="([\d.]+)")?[^>]*>([\s\S]*?)<\/text>/g;
+        while ((m = tRe.exec(xml))) {
+            const text = decodeXmlEntities(decodeXmlEntities(m[3].replace(/<[^>]+>/g, ''))).replace(/\s*\n\s*/g, joiner).trim();
+            if (!text) continue;
+            const s = Math.round(Number(m[1]) * 1000);
+            items.push({ s: s, e: s + Math.round(Number(m[2] || 2) * 1000), t: text });
+        }
+    }
+    items.sort(function (a, b) { return a.s - b.s; });
+    // 自動字幕每一行的 d 會蓋到下一行，不截掉的話兩行會同時算「正在播」
+    for (let i = 0; i < items.length - 1; i++) {
+        if (items[i].e > items[i + 1].s) items[i].e = items[i + 1].s;
+    }
+    return items;
+}
+
+function fetchYouTubeSubs(videoId, lang) {
+    try {
+        if (!isValidVideoId(videoId)) return { success: false, reason: 'badVideoId', error: '影片網址不正確' };
+        const base = String(lang || 'en').split('-')[0].toLowerCase();
+        const got = ytPlayerInfo(videoId);
+        const title = got.info && got.info.videoDetails ? got.info.videoDetails.title : '';
+        if (!got.ok) {
+            return {
+                success: false, title: title,
+                reason: got.reason === 'noCaptions' ? 'noCaptions' : 'blocked',
+                error: got.reason === 'noCaptions' ? '這部影片沒有字幕' : 'YouTube 擋掉了自動抓取：' + got.reason
+            };
+        }
+        const tracks = got.tracks;
+        const sameLang = tracks.filter(function (t) { return String(t.languageCode).split('-')[0].toLowerCase() === base; });
+        const manual = sameLang.filter(function (t) { return t.kind !== 'asr'; });
+        const srcTrack = manual[0] || sameLang[0];
+        if (!srcTrack) {
+            return {
+                success: false, title: title, reason: 'noLangCaptions',
+                error: '這部影片沒有這個語言的字幕',
+                available: tracks.map(ytTrackName)
+            };
+        }
+        const src = ytDownloadTrack(srcTrack.baseUrl, srcTrack.languageCode);
+        if (!src.length) {
+            return { success: false, title: title, reason: 'blocked', error: 'YouTube 回了空白字幕（可能被擋）' };
+        }
+
+        let zh = null;
+        if (base !== 'zh') {
+            const zhTracks = tracks.filter(function (t) { return t.kind !== 'asr'; });
+            for (let i = 0; i < YT_ZH_CODES.length && !zh; i++) {
+                const hit = zhTracks.filter(function (t) { return t.languageCode === YT_ZH_CODES[i]; })[0];
+                if (hit) {
+                    const lines = ytDownloadTrack(hit.baseUrl, hit.languageCode);
+                    if (lines.length) zh = { lang: hit.languageCode, lines: lines };
+                }
+            }
+        }
+
+        return {
+            success: true,
+            title: title,
+            src: src,
+            srcKind: srcTrack.kind === 'asr' ? 'youtube-asr' : 'youtube',
+            srcName: ytTrackName(srcTrack),
+            zh: zh
+        };
+    } catch (error) {
+        return { success: false, reason: 'error', error: 'ytSubs error: ' + error.toString() };
+    }
+}
+
+// 字幕存在 Crystal_Learning/subs/<影片ID>_<語言>.json（不公開分享）。
+// 不放進「字庫」表：App 每次同步都會整張表讀回去，一部影片的字幕幾十 KB，放進去每次同步都變慢，
+// 而且長影片會超過試算表單一儲存格 5 萬字的上限
+function getSubsFolder() {
+    const roots = DriveApp.getFoldersByName('Crystal_Learning');
+    const root = roots.hasNext() ? roots.next() : DriveApp.createFolder('Crystal_Learning');
+    const subs = root.getFoldersByName('subs');
+    return subs.hasNext() ? subs.next() : root.createFolder('subs');
+}
+
+function subsFileName(videoId, lang) {
+    if (!isValidVideoId(videoId)) throw new Error('影片 ID 不正確');
+    const safeLang = String(lang || 'other').replace(/[^A-Za-z0-9-]/g, '');
+    return videoId + '_' + safeLang + '.json';
+}
+
+function getVideoSubs(videoId, lang) {
+    try {
+        const files = getSubsFolder().getFilesByName(subsFileName(videoId, lang));
+        if (!files.hasNext()) return { success: true, found: false };
+        return { success: true, found: true, data: files.next().getBlob().getDataAsString('UTF-8') };
+    } catch (error) {
+        return { success: false, error: 'getSubs error: ' + error.toString() };
+    }
+}
+
+function saveVideoSubs(videoId, lang, data) {
+    try {
+        if (typeof data !== 'string' || !data) return { success: false, error: '沒有字幕內容' };
+        const folder = getSubsFolder();
+        const name = subsFileName(videoId, lang);
+        const files = folder.getFilesByName(name);
+        if (files.hasNext()) files.next().setContent(data);
+        else folder.createFile(name, data, 'application/json');
+        return { success: true };
+    } catch (error) {
+        return { success: false, error: 'saveSubs error: ' + error.toString() };
+    }
+}
+
+function deleteVideoSubs(videoId, lang) {
+    try {
+        const files = getSubsFolder().getFilesByName(subsFileName(videoId, lang));
+        while (files.hasNext()) files.next().setTrashed(true);
+        return { success: true };
+    } catch (error) {
+        return { success: false, error: 'deleteSubs error: ' + error.toString() };
+    }
+}
+
+// 手動測試用：在 Apps Script 編輯器執行，確認 Google 機房抓不抓得到 YouTube 字幕（不寫入任何東西）
+function testYouTubeSubs() {
+    const r = fetchYouTubeSubs('arj7oStGLkU', 'ja-JP');
+    Logger.log(r.success
+        ? '✅ 抓到 ' + r.src.length + ' 句（' + r.srcName + '），中文：' + (r.zh ? r.zh.lang + ' ' + r.zh.lines.length + ' 句' : '無') + '，第一句：' + r.src[1].t
+        : '❌ ' + r.reason + '：' + r.error);
 }
