@@ -2427,6 +2427,13 @@ function speakText(text, lang = 'en-US', btnElement = null) {
   utterance.pitch = 1;
   utterance.volume = 1;
 
+  // iOS 的 getVoices() 會列出還沒下載的 Premium／Enhanced 與 Siri 語音，指定到它們就完全沒聲音、
+  // 也不報錯。iOS 一律不指定語音、只給 lang，交給「設定 › 輔助使用 › 語音內容」裡的預設語音
+  if (IS_IOS) {
+    playUtterance(utterance, text, btnElement, wasSpeaking);
+    return;
+  }
+
   // Try to find the best matching premium voice
   let voices = window.speechSynthesis.getVoices();
 
@@ -2467,23 +2474,50 @@ function speakText(text, lang = 'en-US', btnElement = null) {
     console.warn("No TTS voice found for language:", lang);
   }
 
+  playUtterance(utterance, text, btnElement, wasSpeaking);
+}
+
+const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); // iPadOS 會偽裝成 Mac
+
+function playUtterance(utterance, text, btnElement, wasSpeaking) {
+  let stopped = false;
+  const stopAnimation = () => {
+    if (stopped) return;
+    stopped = true;
+    if (btnElement) btnElement.classList.remove('speaking');
+  };
+
+  // 指定的語音播放失敗（裝置上其實沒有、或引擎不支援）就拿掉語音、只靠 lang 用系統預設再唸一次
+  const retryWithDefaultVoice = (failed, e) => {
+    if (!failed.voice || lastTtsUtterance !== failed) return false; // 已經是系統預設，或已經換播別的了
+    console.warn(`[TTS] 語音「${failed.voice.name}」播放失敗（${e.error}），改用系統預設語音`);
+    const retry = new SpeechSynthesisUtterance(text);
+    retry.lang = failed.lang;
+    retry.rate = failed.rate;
+    retry.pitch = failed.pitch;
+    retry.volume = failed.volume;
+    lastTtsUtterance = retry;
+    window.__ttsUtterances.push(retry);
+    bind(retry);
+    window.speechSynthesis.speak(retry);
+    return true;
+  };
+
+  const bind = (u) => {
+    u.onend = stopAnimation;
+    u.onerror = (e) => {
+      // Chrome sometimes fires 'canceled' falsely during start or immediately after cancel
+      if (e.error === 'canceled' || e.error === 'interrupted') { stopAnimation(); return; }
+      console.error("[TTS] Playback Error:", e);
+      if (!retryWithDefaultVoice(u, e)) stopAnimation();
+    };
+  };
+  bind(utterance);
+
   // Animate button
   if (btnElement) {
     btnElement.classList.add('speaking');
-    let stopped = false;
-    const stopAnimation = () => {
-      if (stopped) return;
-      stopped = true;
-      btnElement.classList.remove('speaking');
-    };
-    utterance.onend = stopAnimation;
-    utterance.onerror = (e) => {
-      // Chrome sometimes fires 'canceled' falsely during start or immediately after cancel
-      if (e.error !== 'canceled') {
-        console.error("[TTS] Playback Error:", e);
-      }
-      stopAnimation();
-    };
 
     // iOS 若在非使用者手勢中呼叫 speak() 會被靜默擋掉，onend / onerror 都不會來，
     // 沒有這個看門狗按鈕會一直閃下去
