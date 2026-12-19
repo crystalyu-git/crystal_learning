@@ -5605,12 +5605,29 @@ select.form-input {
   line-height: 2.1;
   font-weight: 500;
   min-height: 2.1em;
+  max-height: 28vh; /* 長句不要把下面的字幕清單擠掉，超過就在框內捲 */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* 沒有假名注音的語言不需要那麼高的行距 */
+.vp-cur-text:not(:lang(ja)) {
+  line-height: 1.6;
+  min-height: 1.6em;
+}
+
+/* 長句縮小字級 */
+.vp-cur-text.is-long {
+  font-size: 1.05rem;
 }
 
 .vp-cur-zh {
   margin: 0;
   font-size: 0.9rem;
   color: var(--text-secondary);
+  max-height: 14vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .vp-controls {
@@ -5937,6 +5954,11 @@ select.form-input {
 
   .vp-cur-text {
     font-size: 1.15rem;
+    max-height: 22vh;
+  }
+
+  .vp-cur-text.is-long {
+    font-size: 1rem;
   }
 
   .vp-toggles .vp-pill {

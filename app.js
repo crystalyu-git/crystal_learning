@@ -8977,7 +8977,12 @@ function renderVpCurrent() {
   const textEl = $('#vpCurText');
   textEl.lang = String(v?.lang || '').split('-')[0];
   textEl.innerHTML = L ? vpLineHtml(i) : '';
-  $('#vpCurZh').textContent = (L && vp.zh && vp.zh[i]) || '';
+  // 長句縮小字級，換句時捲回開頭
+  textEl.classList.toggle('is-long', !!L && String(L.t || '').length > 90);
+  textEl.scrollTop = 0;
+  const zhEl = $('#vpCurZh');
+  zhEl.textContent = (L && vp.zh && vp.zh[i]) || '';
+  zhEl.scrollTop = 0;
   $('#vpMark').setAttribute('aria-pressed', String(!!(L && vpMarkedStarts().has(L.s))));
 }
 
