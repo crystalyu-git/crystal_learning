@@ -8383,7 +8383,7 @@ let kuromojiPromise = null;
 // 播放頁的狀態。換影片時 loadGen 會加一，晚回來的非同步結果看到對不上就丟掉
 const vp = {
   videoId: null, player: null, playerReady: false, lines: [], zh: null, ruby: null, readings: null,
-  cur: -1, loop: false, loopIdx: -1, speedIdx: 2, timer: null, lastUserScroll: 0, posSavedAt: 0,
+  cur: -1, loop: false, loopIdx: -1, speedIdx: 2, timer: null, lastUserScroll: 0, autoScrollUntil: 0, posSavedAt: 0,
   loadGen: 0, fileTarget: null,
 };
 
@@ -8669,6 +8669,13 @@ function initVideoPlayerView() {
   });
   // 使用者自己捲字幕清單時，幾秒內不要自動捲回正在播的那句
   ['wheel', 'touchmove'].forEach(ev => lines.addEventListener(ev, () => { vp.lastUserScroll = Date.now(); }, { passive: true }));
+  // 拖捲軸、鍵盤捲動也算使用者自己捲（程式自動捲的那段時間不算）
+  lines.addEventListener('scroll', () => {
+    if (Date.now() > vp.autoScrollUntil) vp.lastUserScroll = Date.now();
+  }, { passive: true });
+  // 清單捲走時，點「回到正在播」或上方大字幕，把清單捲回正在播的那句
+  $('#vpBackToCur').addEventListener('click', () => scrollVpToCurrent(true));
+  $('#vpCurText').addEventListener('click', () => scrollVpToCurrent(true));
 
   $('#vpMarks').addEventListener('click', (e) => {
     const row = e.target.closest('.vp-mark-row');
@@ -8887,7 +8894,31 @@ function vpTick() {
   }
   const idx = findLineIndex(ms);
   if (idx !== vp.cur) setVpCurrent(idx, true);
+  // 同一句講很久時不會換句，原本就不會自己捲回來：播放中停手 4 秒後主動捲回
+  const visible = isVpCurrentVisible();
+  if (!visible && vp.player.getPlayerState() === 1 && Date.now() - vp.lastUserScroll > 4000) scrollVpToCurrent(false);
+  $('#vpBackToCur').hidden = visible;
   if (Date.now() - vp.posSavedAt > 5000) saveVpPosition(false);
+}
+
+// 正在播的那句是否在字幕清單看得到的範圍內（沒有正在播的句子時當作看得到）
+function isVpCurrentVisible() {
+  const box = $('#vpLines');
+  const el = box.querySelector('.vp-line.active');
+  if (!el || !box.clientHeight) return true;
+  const top = el.offsetTop - box.scrollTop;
+  return top + el.offsetHeight > 0 && top < box.clientHeight;
+}
+
+// 把字幕清單捲到正在播的那句（置中）；force 代表使用者主動要求，清掉「剛捲過」的等待
+function scrollVpToCurrent(force) {
+  const box = $('#vpLines');
+  const el = box.querySelector('.vp-line.active');
+  if (!el) return;
+  if (force) vp.lastUserScroll = 0;
+  vp.autoScrollUntil = Date.now() + 1000;
+  box.scrollTo({ top: el.offsetTop - box.clientHeight / 2 + el.offsetHeight / 2, behavior: 'smooth' });
+  $('#vpBackToCur').hidden = true;
 }
 
 function seekToLine(i) {
@@ -8908,9 +8939,7 @@ function setVpCurrent(idx, scroll) {
   const el = idx >= 0 ? box.querySelector(`.vp-line[data-i="${idx}"]`) : null;
   if (el) {
     el.classList.add('active');
-    if (scroll && Date.now() - vp.lastUserScroll > 4000) {
-      box.scrollTo({ top: el.offsetTop - box.clientHeight / 2 + el.offsetHeight / 2, behavior: 'smooth' });
-    }
+    if (scroll && Date.now() - vp.lastUserScroll > 4000) scrollVpToCurrent(false);
   }
   renderVpCurrent();
 }
