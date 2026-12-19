@@ -8910,14 +8910,18 @@ function isVpCurrentVisible() {
   return top + el.offsetHeight > 0 && top < box.clientHeight;
 }
 
-// 把字幕清單捲到正在播的那句（置中）；force 代表使用者主動要求，清掉「剛捲過」的等待
+// 把字幕清單捲到正在播的那句：上一句完整露在最上面，下面接著下一句；force 代表使用者主動要求，清掉「剛捲過」的等待
 function scrollVpToCurrent(force) {
   const box = $('#vpLines');
   const el = box.querySelector('.vp-line.active');
   if (!el) return;
   if (force) vp.lastUserScroll = 0;
   vp.autoScrollUntil = Date.now() + 1000;
-  box.scrollTo({ top: el.offsetTop - box.clientHeight / 2 + el.offsetHeight / 2, behavior: 'smooth' });
+  const prev = el.previousElementSibling;
+  // 上一句加這一句放得下就從上一句開頭排，放不下（句子太長）就讓這一句頂到最上面
+  const fitsPrev = prev && (el.offsetTop + el.offsetHeight - prev.offsetTop) <= box.clientHeight;
+  const top = (fitsPrev ? prev.offsetTop : el.offsetTop) - 4;
+  box.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
   $('#vpBackToCur').hidden = true;
 }
 

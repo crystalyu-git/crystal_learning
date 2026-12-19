@@ -5786,6 +5786,19 @@ select.form-input {
   line-height: 2;
 }
 
+/* 沒有假名注音的語言行距縮小，清單一次能看到更多句 */
+.vp-line-text:not(:lang(ja)) {
+  line-height: 1.5;
+}
+
+.vp-line:has(.vp-line-text:not(:lang(ja))) {
+  padding: 0.45rem 0.75rem;
+}
+
+.vp-line:has(.vp-line-text:not(:lang(ja))) .vp-line-time {
+  padding-top: 0.2rem;
+}
+
 .vp-line-zh {
   font-size: 0.82rem;
   color: var(--text-secondary);
