@@ -32,7 +32,7 @@
     <link
         href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Noto+Sans+TC:wght@300;400;500;700&display=swap"
         rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=2.31">
+    <link rel="stylesheet" href="styles.css?v=2.32">
     <!-- 主題早期初始化：防止 Safari 快取舊 app.js 導致閃白 -->
     <script>
     (function() {
@@ -535,7 +535,12 @@
                     <select id="reviewModeSelect" class="filter-select review-mode">
                         <option value="word-first">預設 (看外文回想中文)</option>
                         <option value="meaning-first">測驗 (看中文回想外文)</option>
+                        <option value="listen-first">純聽 (只聽聲音回想意思)</option>
                     </select>
+                    <button type="button" class="commute-open-btn" id="commuteOpenBtn" title="卡片自動連播：外文→停頓→中文">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14v-2a9 9 0 0 1 18 0v2" /><rect x="3" y="14" width="4" height="7" rx="1.5" /><rect x="17" y="14" width="4" height="7" rx="1.5" /></svg>
+                        通勤連播
+                    </button>
                     <div class="review-progress-container">
                         <span class="review-progress-text" id="reviewProgressText">0 / 0</span>
                         <div class="review-progress-bar">
@@ -606,12 +611,26 @@
                                 </div>
                                 <div class="card-pronunciation" id="backSecondaryText" style="margin-bottom: 0.5rem;">
                                 </div>
+                                <div class="card-listen-meaning" id="backListenMeaning" style="display:none"></div>
                                 <div class="card-example" id="backTertiaryText"></div>
                                 <div class="card-record" id="cardRecordBack" style="display:none"></div>
                                 <img id="cardImage" class="card-image" src="" alt="" style="display:none">
                                 <div class="card-hint">點擊翻回 →</div>
                             </div>
                         </div>
+                    </div>
+
+                    <!-- 跟讀：錄自己的聲音、和原音對比、語音辨識比對 -->
+                    <div class="shadow-bar" id="shadowBar">
+                        <div class="shadow-btns">
+                            <button type="button" class="shadow-btn shadow-rec" id="shadowRecBtn">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 11a7 7 0 0 0 14 0" /><path d="M12 18v4" /></svg>
+                                <span id="shadowRecLabel">跟讀錄音</span>
+                            </button>
+                            <button type="button" class="shadow-btn" id="shadowMineBtn" disabled>▶ 我的</button>
+                            <button type="button" class="shadow-btn" id="shadowCompareBtn" disabled>⇄ 原音→我的</button>
+                        </div>
+                        <div class="shadow-result" id="shadowResult" hidden></div>
                     </div>
 
                     <!-- Rating Buttons -->
@@ -863,6 +882,11 @@
                             <button type="button" class="vp-ctrl" id="vpMark" aria-label="書籤：存成卡片" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z" /></svg></button>
                             <button type="button" class="vp-ctrl" id="vpNext" aria-label="下一句"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg></button>
                         </div>
+                    </div>
+                    <div class="vp-modes">
+                        <button type="button" class="vp-pill" id="vpShadowBtn" aria-pressed="false" title="每句播完自動停下來，讓你跟著說一遍再接下一句">跟讀模式</button>
+                        <button type="button" class="vp-pill" id="vpHideBtn" aria-pressed="false" title="還沒播到的字幕先模糊，點上方大字幕可以偷看">遮字幕</button>
+                        <span class="vp-shadow-hint" id="vpShadowHint"></span>
                     </div>
                     <p class="vp-status" id="vpStatus" role="status"></p>
                     <div class="vp-lines-wrap">
@@ -1578,8 +1602,52 @@
     <!-- wanakana 改為本地檔案：原本從 unpkg 載，第三方 CDN 或該套件被接管就能在本站
          同源執行任意程式碼、直接讀走 localStorage 裡的資料。tesseract.js 全專案 0 次
          呼叫（OCR 走後端 Google Vision），一併移除 -->
-    <script src="vendor/wanakana-5.3.1.min.js?v=2.31"></script>
-    <script src="app.js?v=2.31"></script>
+    <!-- 通勤連播 -->
+    <div class="commute-overlay" id="commuteOverlay" hidden>
+        <div class="commute-card" role="dialog" aria-labelledby="commuteTitle">
+            <div class="commute-head">
+                <h2 id="commuteTitle">通勤連播</h2>
+                <button type="button" class="commute-close" id="commuteCloseBtn" aria-label="關閉">✕</button>
+            </div>
+            <div class="commute-settings">
+                <label>順序
+                    <select id="commuteOrder" class="filter-select">
+                        <option value="listen">練聽：外文 → 中文 → 外文</option>
+                        <option value="speak">練說：中文 →（換你說）→ 外文</option>
+                    </select>
+                </label>
+                <label>停頓
+                    <select id="commuteGap" class="filter-select">
+                        <option value="2">2 秒</option>
+                        <option value="3">3 秒</option>
+                        <option value="5">5 秒</option>
+                    </select>
+                </label>
+                <label>範圍
+                    <select id="commuteScope" class="filter-select">
+                        <option value="due">今天要複習的</option>
+                        <option value="all">全部（依勾選的標籤）</option>
+                    </select>
+                </label>
+                <label class="commute-check"><input type="checkbox" id="commuteShowText" checked> 顯示文字</label>
+            </div>
+            <div class="commute-now">
+                <p class="commute-progress" id="commuteProgress"></p>
+                <p class="commute-step" id="commuteStep"></p>
+                <p class="commute-word" id="commuteWord"></p>
+                <p class="commute-meaning" id="commuteMeaning"></p>
+            </div>
+            <div class="commute-controls">
+                <button type="button" class="vp-ctrl" id="commutePrevBtn" aria-label="上一張"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg></button>
+                <button type="button" class="vp-ctrl vp-play" id="commutePlayBtn" aria-label="播放"><svg class="vp-icon-play" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg><svg class="vp-icon-pause" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg></button>
+                <button type="button" class="vp-ctrl" id="commuteNextBtn" aria-label="下一張"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg></button>
+            </div>
+            <p class="commute-tip">播放中螢幕會保持亮著。鎖定手機或切到別的 App，系統可能會停掉發音，回來按播放就會從這張接著播。連播不會改變卡片的 Level 和複習日。</p>
+        </div>
+    </div>
+
+    <script src="vendor/wanakana-5.3.1.min.js?v=2.32"></script>
+    <script src="app.js?v=2.32"></script>
 
     <!-- OCR Result Overlay -->
     <div id="ocrOverlay"

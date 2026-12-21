@@ -5978,3 +5978,336 @@ select.form-input {
     padding: 0 0.6rem;
   }
 }
+
+/* ══════════ 日文聽說練習：純聽複習、跟讀錄音、通勤連播、影片跟讀 ══════════ */
+
+.review-header-controls {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.commute-open-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 34px;
+  padding: 0 0.8rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-light);
+  background: var(--bg-glass);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.commute-open-btn:hover {
+  border-color: var(--border-accent);
+}
+
+/* 純聽模式正面：不給字，只給提示 */
+.card-listen-prompt {
+  font-size: 1.1rem;
+  color: var(--text-secondary);
+  text-align: center;
+  margin-bottom: 0.5rem;
+}
+
+.card-listen-meaning {
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  text-align: center;
+  margin-bottom: 0.75rem;
+}
+
+/* 跟讀列 */
+.shadow-bar {
+  width: 100%;
+  max-width: 560px;
+  flex-shrink: 0;
+  margin: 0.25rem 0 0.75rem;
+}
+
+.shadow-btns {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.shadow-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 36px;
+  padding: 0 0.9rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-light);
+  background: var(--bg-glass);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.shadow-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.shadow-btn.speaking {
+  border-color: var(--accent-primary);
+  color: var(--text-accent);
+}
+
+.shadow-rec.recording {
+  border-color: var(--accent-danger);
+  background: color-mix(in srgb, var(--accent-danger) 22%, transparent);
+  color: var(--accent-danger);
+  animation: shadow-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes shadow-pulse {
+  50% { opacity: 0.6; }
+}
+
+.shadow-result {
+  margin-top: 0.6rem;
+  padding: 0.7rem 0.9rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-glass);
+  font-size: 0.88rem;
+  line-height: 1.6;
+}
+
+.shadow-result[hidden] {
+  display: none;
+}
+
+.shadow-result p {
+  margin: 0.15rem 0;
+}
+
+.shadow-live,
+.shadow-said {
+  color: var(--text-primary);
+}
+
+.shadow-note {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.shadow-score {
+  font-weight: 700;
+}
+
+.shadow-score.good { color: var(--accent-success); }
+.shadow-score.ok { color: var(--accent-warning); }
+.shadow-score.bad { color: var(--accent-danger); }
+
+.shadow-diff {
+  color: var(--text-secondary);
+  word-break: break-word;
+}
+
+.shadow-diff mark {
+  background: color-mix(in srgb, var(--accent-danger) 25%, transparent);
+  color: var(--accent-danger);
+  border-radius: 3px;
+  padding: 0 1px;
+}
+
+/* 通勤連播浮層 */
+.commute-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.commute-overlay[hidden] {
+  display: none;
+}
+
+.commute-card {
+  width: min(520px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.25rem 1.5rem;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-xl);
+}
+
+.commute-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.commute-head h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.commute-close {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--border-light);
+  background: var(--bg-glass);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.commute-settings {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem 0.75rem;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.commute-settings label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.commute-settings label:first-child {
+  grid-column: 1 / -1;
+}
+
+.commute-settings select {
+  width: 100%;
+  font-size: 0.85rem;
+}
+
+.commute-settings .commute-check {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.4rem;
+  align-self: end;
+  min-height: 36px;
+}
+
+.commute-now {
+  min-height: 9rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 1rem;
+  border-radius: var(--radius-lg);
+  background: var(--bg-glass);
+  border: 1px solid var(--border-subtle);
+  text-align: center;
+}
+
+.commute-now p {
+  margin: 0;
+}
+
+.commute-progress {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.commute-step {
+  font-size: 0.82rem;
+  color: var(--text-accent);
+  min-height: 1.2em;
+}
+
+.commute-word {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  word-break: break-word;
+}
+
+.commute-meaning {
+  font-size: 1rem;
+  color: var(--text-secondary);
+  word-break: break-word;
+}
+
+.commute-controls {
+  display: flex;
+  justify-content: center;
+  gap: 1.25rem;
+}
+
+.commute-controls .vp-play:disabled {
+  opacity: 0.4;
+}
+
+.commute-tip {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+/* 影片：跟讀模式、遮字幕 */
+.vp-modes {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.vp-modes .vp-pill {
+  min-height: 32px;
+  font-size: 0.78rem;
+}
+
+.vp-shadow-hint {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.vp-shadow-hint.waiting {
+  color: var(--accent-warning);
+  font-weight: 600;
+}
+
+#videoPlayerView.hide-subs .vp-cur-text,
+#videoPlayerView.hide-subs .vp-cur-zh {
+  filter: blur(8px);
+  cursor: pointer;
+  transition: filter var(--transition-fast);
+}
+
+#videoPlayerView.hide-subs.peek .vp-cur-text,
+#videoPlayerView.hide-subs.peek .vp-cur-zh {
+  filter: none;
+}
+
+/* 已經播過的句子不遮，方便回頭對答案；正在播和還沒播到的遮起來 */
+#videoPlayerView.hide-subs .vp-line.active .vp-line-main,
+#videoPlayerView.hide-subs .vp-line.active ~ .vp-line .vp-line-main {
+  filter: blur(6px);
+}
+
+@media (max-width: 600px) {
+  .review-header-controls {
+    gap: 0.75rem;
+  }
+
+  .commute-card {
+    padding: 1rem;
+  }
+}

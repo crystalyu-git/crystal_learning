@@ -2658,6 +2658,8 @@ function switchView(viewName) {
   if (targetView) {
     targetView.classList.add('active');
   }
+  // 離開複習頁：錄到一半的跟讀丟掉、釋放麥克風
+  if (viewName !== 'review' && typeof stopShadowRecording === 'function') stopShadowRecording(true);
 
   // Trigger view-specific updates
   if (viewName === 'dashboard') updateDashboard();
@@ -5828,6 +5830,8 @@ function initReview() {
     const card = $('#flashcard');
     card.classList.toggle('flipped');
 
+    renderShadowResult();
+
     // Show rating when flipped
     if (card.classList.contains('flipped')) {
       setTimeout(() => {
@@ -5844,7 +5848,7 @@ function initReview() {
     if (currentReviewIndex < reviewQueue.length) {
       const card = reviewQueue[currentReviewIndex];
       const mode = $('#reviewModeSelect').value;
-      if (mode === 'word-first') {
+      if (mode === 'word-first' || mode === 'listen-first') {
         playOrSpeak(card, card.word, card.lang || 'en-US', e.currentTarget);
       } else {
         speakText(card.meaning, 'zh-TW', e.currentTarget);
@@ -5860,6 +5864,7 @@ function initReview() {
       if (mode === 'word-first') {
         speakText(card.meaning, 'zh-TW', e.currentTarget);
       } else {
+        // 純聽、測驗的背面都是外文
         playOrSpeak(card, card.word, card.lang || 'en-US', e.currentTarget);
       }
     }
@@ -5876,8 +5881,13 @@ function initReview() {
     });
   });
 
+  // 記住上次用的複習模式（純聽要每天用，每次重選很煩）
+  const savedMode = localStorage.getItem(REVIEW_MODE_KEY);
+  if (savedMode && $(`#reviewModeSelect option[value="${savedMode}"]`)) $('#reviewModeSelect').value = savedMode;
+
   // Handle Review Mode switch mid-review
   $('#reviewModeSelect').addEventListener('change', () => {
+    localStorage.setItem(REVIEW_MODE_KEY, $('#reviewModeSelect').value);
     if ($('#reviewView').classList.contains('active') && reviewQueue.length > 0 && currentReviewIndex < reviewQueue.length) {
       showCurrentCard();
     }
@@ -5891,7 +5901,12 @@ function initReview() {
       handleRating(rating);
     });
   });
+
+  initShadowBar();
+  initCommute();
 }
+
+const REVIEW_MODE_KEY = 'crystal_review_mode';
 
 // 練習模式：從儀表板「全部再練一次」進來，複習今日打卡的卡。
 // 只翻卡、不改 level／下次複習日／複習紀錄——同一天重複評分會讓 level 虛漲，排程就不準了
@@ -5958,8 +5973,30 @@ function showCurrentCard() {
   $('#cardCategory').textContent = card.category || '';
 
   const mode = $('#reviewModeSelect').value;
+  $('#backListenMeaning').style.display = 'none';
+  resetShadowBar();
 
-  if (mode === 'word-first') {
+  if (mode === 'listen-first') {
+    // 正面不給字，只放聲音；翻面才看到外文、讀音、中文
+    $('#frontPrimaryText').className = 'card-listen-prompt';
+    $('#frontPrimaryText').textContent = '仔細聽，想想是什麼意思';
+    $('#frontSecondaryText').style.display = 'none';
+
+    $('#backPrimaryText').className = 'card-word';
+    $('#backPrimaryText').textContent = card.word;
+    setPronunciationText($('#backSecondaryText'), card);
+    $('#backSecondaryText').style.display = card.pronunciation ? 'block' : 'none';
+    $('#backListenMeaning').textContent = card.meaning || '';
+    $('#backListenMeaning').style.display = card.meaning ? 'block' : 'none';
+    $('#backTertiaryText').textContent = card.example || '';
+    $('#backTertiaryText').style.display = card.example ? 'block' : 'none';
+    $('#backTertiaryText').scrollTop = 0;
+
+    // 換卡多半發生在按評分鈕的當下（使用者手勢內），iOS 才放得出聲音；
+    // 不在複習頁（例如同步完背景重整）就不要自己出聲
+    if ($('#reviewView').classList.contains('active')) playCardForeign(card, $('#frontSpeakBtn'));
+
+  } else if (mode === 'word-first') {
     // Front shows the Word
     $('#frontPrimaryText').className = 'card-word';
     $('#frontPrimaryText').textContent = card.word;
@@ -7209,7 +7246,9 @@ document.addEventListener('keydown', (e) => {
         const mode = $('#reviewModeSelect').value;
 
         let shouldSpeakWord = false;
-        if (mode === 'word-first') {
+        if (mode === 'listen-first') {
+          shouldSpeakWord = true; // 純聽：正反面都是唸外文
+        } else if (mode === 'word-first') {
           shouldSpeakWord = !isFlipped; // Front = Word, Back = Meaning
         } else {
           shouldSpeakWord = isFlipped; // Front = Meaning, Back = Word
@@ -7383,6 +7422,643 @@ function playOrSpeak(card, defaultText, lang, btnElement, overrideUrl) {
   } else {
     if (langCode) speakText(defaultText, langCode, btnElement);
   }
+}
+
+// ── 自動播放（純聽、通勤連播、跟讀對比）共用 ──
+// 不是使用者按的播放：Drive 全部失敗時改用系統發音，不開新分頁（見 giveUpDriveAudio）
+let autoPlaybackActive = false;
+
+// 只有 app 內播得出來的音源才拿來自動播；YouTube／不認得的連結會開新分頁，自動播時改用系統發音
+function canPlayCardAudioInApp(url) {
+  return !!url && !isNewTabAudio(url) && !extractYouTubeId(url)
+    && (isGoogleDriveUrl(url) || isDirectAudioFile(url));
+}
+
+// 唸卡片的外文：有 app 內能播的音檔就播音檔，否則用系統發音
+function playCardForeign(card, btnElement) {
+  const url = resolveCardAudioUrl(card);
+  if (canPlayCardAudioInApp(url)) {
+    playOrSpeak(card, card.word, card.lang || 'en-US', btnElement);
+  } else {
+    const lang = getLangCode(card.lang || 'en-US');
+    if (lang) speakText(card.word, lang, btnElement);
+  }
+}
+
+function isMediaBusy() {
+  const audioBusy = !!sharedAudio && !sharedAudio.paused && !sharedAudio.ended;
+  const ttsBusy = !!window.speechSynthesis && (window.speechSynthesis.speaking || window.speechSynthesis.pending);
+  return audioBusy || ttsBusy;
+}
+
+// 等這一段播完。playOrSpeak 不回報播完，只能用輪詢看播放器有沒有在動：
+// 開始過、之後兩邊都停了就算播完。Drive 走後端最久要 30 秒才開始播，開始前的等待要給夠；
+// alive() 回 false（使用者暫停／跳下一張）就馬上結束；maxMs 是長音檔從中間開始播時的上限
+function waitPlaybackDone(alive, { startTimeoutMs = 35000, maxMs = 60000 } = {}) {
+  return new Promise(resolve => {
+    const t0 = Date.now();
+    let startedAt = 0;
+    let idleSince = 0;
+    const timer = setInterval(() => {
+      const now = Date.now();
+      const finish = () => { clearInterval(timer); resolve(); };
+      if (!alive()) return finish();
+      if (isMediaBusy()) {
+        if (!startedAt) startedAt = now;
+        idleSince = 0;
+        if (now - startedAt > maxMs) {
+          stopAudioPlayback();
+          stopSpeechPlayback();
+          return finish();
+        }
+        return;
+      }
+      if (startedAt) {
+        // TTS 換句、Drive 失敗退回系統發音中間會有短暫空檔，停滿 400ms 才算播完
+        if (!idleSince) idleSince = now;
+        if (now - idleSince >= 400) return finish();
+      } else if (now - t0 > startTimeoutMs) {
+        return finish();
+      }
+    }, 150);
+  });
+}
+
+function sleepWhile(ms, alive) {
+  return new Promise(resolve => {
+    const t0 = Date.now();
+    const timer = setInterval(() => {
+      if (!alive() || Date.now() - t0 >= ms) { clearInterval(timer); resolve(); }
+    }, 100);
+  });
+}
+
+// 音檔帶起始秒數（從長音檔中間開始）就沒有句尾可等，依字數估一個上限
+function cardAudioMaxMs(card) {
+  const url = resolveCardAudioUrl(card);
+  if (canPlayCardAudioInApp(url) && getAudioStartSeconds(url)) {
+    return 2500 + String(card.word || '').length * 250;
+  }
+  return 60000;
+}
+
+async function playCardForeignAndWait(card, alive) {
+  const inApp = canPlayCardAudioInApp(resolveCardAudioUrl(card));
+  // 自訂類別沒有對應的系統語音，什麼都不會播，不要白等
+  if (!inApp && !getLangCode(card.lang || 'en-US')) return;
+  playCardForeign(card, null);
+  // 系統發音幾乎是馬上開始；音檔可能要等 Drive 走後端下載
+  await waitPlaybackDone(alive, { startTimeoutMs: inApp ? 35000 : 4000, maxMs: cardAudioMaxMs(card) });
+}
+
+async function speakAndWait(text, lang, alive) {
+  if (!text) return;
+  speakText(text, lang, null);
+  await waitPlaybackDone(alive, { startTimeoutMs: 4000 });
+}
+
+// ── 跟讀：錄自己的聲音、和原音對比、語音辨識比對 ──
+const SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+const SHADOW_MAX_MS = 20000;
+
+const shadow = {
+  cardId: null, recorder: null, stream: null, chunks: [], blobUrl: null, stopTimer: null,
+  recog: null, finalText: '', interimText: '', recogError: '', evaluating: false,
+  result: null, // { said, score, diffHtml, note }
+  discard: false, playToken: 0,
+};
+
+function currentReviewCard() {
+  return currentReviewIndex < reviewQueue.length ? reviewQueue[currentReviewIndex] : null;
+}
+
+function initShadowBar() {
+  $('#shadowRecBtn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (shadow.recorder && shadow.recorder.state === 'recording') stopShadowRecording(false);
+    else startShadowRecording();
+  });
+  $('#shadowMineBtn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    playShadowMine(e.currentTarget);
+  });
+  $('#shadowCompareBtn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    playShadowCompare();
+  });
+}
+
+// 換卡、離開複習頁時呼叫：錄到一半的丟掉，上一張的錄音和比對結果清掉
+function resetShadowBar() {
+  stopShadowRecording(true);
+  shadow.playToken++;
+  if (shadow.blobUrl) URL.revokeObjectURL(shadow.blobUrl);
+  shadow.blobUrl = null;
+  shadow.result = null;
+  shadow.finalText = '';
+  shadow.interimText = '';
+  shadow.recogError = '';
+  shadow.cardId = currentReviewCard()?.id || null;
+  $('#shadowMineBtn').disabled = true;
+  $('#shadowCompareBtn').disabled = true;
+  renderShadowResult();
+}
+
+async function startShadowRecording() {
+  const card = currentReviewCard();
+  if (!card) return;
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+    showToast('這個瀏覽器不支援錄音');
+    return;
+  }
+  // 開始錄之前先把正在播的停掉，不然原音會被錄進去
+  playbackGen++;
+  stopAudioPlayback();
+  stopSpeechPlayback();
+  shadow.playToken++;
+
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (err) {
+    showToast('拿不到麥克風權限，請到瀏覽器設定允許這個網站使用麥克風', 4000);
+    return;
+  }
+  // 等權限的時候已經換卡了
+  if (currentReviewCard()?.id !== card.id) {
+    stream.getTracks().forEach(t => t.stop());
+    return;
+  }
+
+  if (shadow.blobUrl) URL.revokeObjectURL(shadow.blobUrl);
+  shadow.blobUrl = null;
+  shadow.cardId = card.id;
+  shadow.chunks = [];
+  shadow.discard = false;
+  shadow.stream = stream;
+  shadow.finalText = '';
+  shadow.interimText = '';
+  shadow.recogError = '';
+  shadow.result = null;
+
+  const recorder = new MediaRecorder(stream);
+  shadow.recorder = recorder;
+  recorder.addEventListener('dataavailable', e => { if (e.data.size > 0) shadow.chunks.push(e.data); });
+  recorder.addEventListener('stop', () => {
+    stream.getTracks().forEach(t => t.stop());
+    if (shadow.recorder === recorder) shadow.recorder = null;
+    if (shadow.discard || shadow.cardId !== card.id) return;
+    const blob = new Blob(shadow.chunks, { type: recorder.mimeType || 'audio/webm' });
+    shadow.blobUrl = URL.createObjectURL(blob);
+    $('#shadowMineBtn').disabled = false;
+    $('#shadowCompareBtn').disabled = false;
+    renderShadowResult();
+  });
+  recorder.start();
+
+  startShadowRecognition(card);
+
+  $('#shadowRecBtn').classList.add('recording');
+  $('#shadowRecLabel').textContent = '停止';
+  clearTimeout(shadow.stopTimer);
+  shadow.stopTimer = setTimeout(() => stopShadowRecording(false), SHADOW_MAX_MS);
+  renderShadowResult();
+}
+
+function startShadowRecognition(card) {
+  if (!SpeechRecognitionCtor) return;
+  const lang = getLangCode(card.lang || 'en-US');
+  if (!lang) return;
+  let recog;
+  try {
+    recog = new SpeechRecognitionCtor();
+  } catch (e) {
+    return;
+  }
+  recog.lang = lang;
+  recog.continuous = true;
+  recog.interimResults = true;
+  recog.maxAlternatives = 1;
+  recog.onresult = (e) => {
+    if (shadow.recog !== recog) return;
+    let fin = '', interim = '';
+    for (let i = 0; i < e.results.length; i++) {
+      const r = e.results[i];
+      if (r.isFinal) fin += r[0].transcript;
+      else interim += r[0].transcript;
+    }
+    shadow.finalText = fin;
+    shadow.interimText = interim;
+    renderShadowResult();
+  };
+  recog.onerror = (e) => {
+    if (shadow.recog !== recog) return;
+    if (e.error === 'no-speech' || e.error === 'aborted') return;
+    shadow.recogError = e.error === 'not-allowed' || e.error === 'service-not-allowed'
+      ? '語音辨識沒有權限（iPhone 要在「設定 › 一般 › 鍵盤」打開聽寫）'
+      : e.error === 'network' ? '語音辨識要連網' : `語音辨識失敗（${e.error}）`;
+    renderShadowResult();
+  };
+  recog.onend = () => {
+    if (shadow.recog !== recog) return;
+    shadow.recog = null;
+    if (shadow.discard || shadow.cardId !== card.id) return;
+    evaluateShadow(card);
+  };
+  shadow.recog = recog;
+  try {
+    recog.start();
+  } catch (e) {
+    shadow.recog = null;
+  }
+}
+
+function stopShadowRecording(discard) {
+  clearTimeout(shadow.stopTimer);
+  if (discard) shadow.discard = true;
+  const rec = shadow.recorder;
+  if (rec && rec.state !== 'inactive') {
+    try { rec.stop(); } catch (e) { /* ignore */ }
+  } else if (discard && shadow.stream) {
+    shadow.stream.getTracks().forEach(t => t.stop());
+  }
+  const recog = shadow.recog;
+  if (recog) {
+    if (discard) shadow.recog = null;
+    try { discard ? recog.abort() : recog.stop(); } catch (e) { /* ignore */ }
+  }
+  $('#shadowRecBtn').classList.remove('recording');
+  $('#shadowRecLabel').textContent = '跟讀錄音';
+}
+
+// 比對用的字串：去掉空白和標點、片假名轉平假名、英文轉小寫
+function normalizeForCompare(s) {
+  return kataToHira(String(s || ''))
+    .toLowerCase()
+    .replace(/[\s\u3000、。，．,.!?！？「」『』（）()\[\]【】…‥・〜~:：;；"'“”‘’\-–—♪]/g, '');
+}
+
+function isJapaneseLang(lang) {
+  return String(getLangCode(lang) || lang || '').toLowerCase().startsWith('ja');
+}
+
+function isSpaceSeparatedLang(lang) {
+  return !/^(ja|zh|th)/i.test(String(getLangCode(lang) || lang || ''));
+}
+
+// 日文用讀音比：辨識結果的漢字常常跟卡片寫法不同（「分かる／わかる」），轉成平假名再比才準
+async function toKanaReading(text) {
+  if (!VIDEO_KANJI_RE.test(text)) return kataToHira(text);
+  const tokenizer = await loadKuromoji();
+  return tokenizer.tokenize(text).map(t => (t.reading && t.reading !== '*' ? t.reading : t.surface_form)).join('');
+}
+
+// LCS：標出目標裡哪些單位有被唸到
+function lcsMatchFlags(target, said) {
+  const n = target.length, m = said.length;
+  const dp = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      dp[i][j] = target[i] === said[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+  const hit = new Array(n).fill(false);
+  let i = 0, j = 0;
+  while (i < n && j < m) {
+    if (target[i] === said[j]) { hit[i] = true; i++; j++; }
+    else if (dp[i + 1][j] >= dp[i][j + 1]) i++;
+    else j++;
+  }
+  return { hit, common: dp[0][0] };
+}
+
+async function evaluateShadow(card) {
+  const said = (shadow.finalText || shadow.interimText || '').trim();
+  if (!said) {
+    renderShadowResult();
+    return;
+  }
+  shadow.evaluating = true;
+  renderShadowResult();
+  let target = String(card.word || '');
+  let saidCmp = said;
+  let note = '';
+  try {
+    if (isJapaneseLang(card.lang)) {
+      if (!kuromojiPromise) {
+        shadow.loadingDict = true;
+        renderShadowResult();
+      }
+      // 發音欄是純假名就直接拿來當目標讀音，不用再斷詞
+      const pron = String(card.pronunciation || '').trim();
+      const pronIsKana = pron && !getPronunciationUrl(card) && /^[\u3040-\u30FFー\s、。！？!?…]+$/.test(pron);
+      target = pronIsKana ? kataToHira(pron) : await toKanaReading(target);
+      saidCmp = await toKanaReading(said);
+    }
+  } catch (e) {
+    note = '讀音字典載入失敗，改用原字比對（漢字寫法不同會被算錯）';
+    target = String(card.word || '');
+    saidCmp = said;
+  }
+  shadow.loadingDict = false;
+  if (shadow.cardId !== card.id) return;
+
+  const spaced = isSpaceSeparatedLang(card.lang);
+  const tUnits = spaced
+    ? target.split(/\s+/).map(normalizeForCompare).filter(Boolean)
+    : [...normalizeForCompare(target)];
+  const sUnits = spaced
+    ? saidCmp.split(/\s+/).map(normalizeForCompare).filter(Boolean)
+    : [...normalizeForCompare(saidCmp)];
+  const { hit, common } = lcsMatchFlags(tUnits, sUnits);
+  // 分數同時看漏唸和多唸：common 對兩邊長度取平均
+  const score = tUnits.length && sUnits.length
+    ? Math.round((common * 2 / (tUnits.length + sUnits.length)) * 100) : 0;
+  const diffHtml = tUnits.map((u, i) => (hit[i] ? escapeHtml(u) : `<mark>${escapeHtml(u)}</mark>`)).join(spaced ? ' ' : '');
+  shadow.result = { said, score, diffHtml, note };
+  shadow.evaluating = false;
+  renderShadowResult();
+}
+
+// 對照會露出答案：正面還是題目（測驗、純聽）時只給分數，翻面後才給對照
+function shadowAnswerVisible() {
+  const mode = $('#reviewModeSelect').value;
+  return mode === 'word-first' || $('#flashcard').classList.contains('flipped');
+}
+
+function renderShadowResult() {
+  const box = $('#shadowResult');
+  if (!box) return;
+  const rows = [];
+  const recording = shadow.recorder && shadow.recorder.state === 'recording';
+  if (recording) {
+    const live = (shadow.finalText + shadow.interimText).trim();
+    rows.push(`<p class="shadow-live">${live ? escapeHtml(live) : '錄音中… 說完按「停止」'}</p>`);
+  } else if (shadow.evaluating) {
+    rows.push(`<p class="shadow-note">${shadow.loadingDict ? '載入讀音字典中…（第一次約 17MB）' : '比對中…'}</p>`);
+  } else if (shadow.result) {
+    const r = shadow.result;
+    const level = r.score >= 85 ? 'good' : r.score >= 60 ? 'ok' : 'bad';
+    rows.push(`<p class="shadow-said">你說的：${escapeHtml(r.said)}</p>`);
+    rows.push(`<p class="shadow-score ${level}">相似度 ${r.score}%</p>`);
+    if (shadowAnswerVisible()) rows.push(`<p class="shadow-diff">對照（紅色是沒唸到或唸錯的）：${r.diffHtml}</p>`);
+    else rows.push('<p class="shadow-note">翻面後會顯示逐字對照</p>');
+    if (r.note) rows.push(`<p class="shadow-note">${escapeHtml(r.note)}</p>`);
+  } else if (shadow.blobUrl) {
+    rows.push(`<p class="shadow-note">${SpeechRecognitionCtor ? '沒有辨識到聲音，可以按「▶ 我的」聽聽看有沒有錄到' : '這個瀏覽器不支援語音辨識，只能錄音和原音對比'}</p>`);
+  }
+  if (shadow.recogError) rows.push(`<p class="shadow-note">${escapeHtml(shadow.recogError)}</p>`);
+  box.innerHTML = rows.join('');
+  box.hidden = rows.length === 0;
+}
+
+function playShadowMine(btn) {
+  if (!shadow.blobUrl) return;
+  shadow.playToken++;
+  playbackGen++;
+  stopSpeechPlayback();
+  stopAudioPlayback();
+  playOnSharedAudio(shadow.blobUrl, btn, 3000).catch(() => showToast('錄音播放失敗'));
+}
+
+// 原音 → 停一下 → 我的
+async function playShadowCompare() {
+  const card = currentReviewCard();
+  if (!card || !shadow.blobUrl) return;
+  const token = ++shadow.playToken;
+  const alive = () => token === shadow.playToken && currentReviewCard()?.id === card.id;
+  const btn = $('#shadowCompareBtn');
+  btn.classList.add('speaking');
+  autoPlaybackActive = true;
+  try {
+    await playCardForeignAndWait(card, alive);
+    await sleepWhile(400, alive);
+    if (!alive() || !shadow.blobUrl) return;
+    playbackGen++;
+    stopSpeechPlayback();
+    await playOnSharedAudio(shadow.blobUrl, null, 3000);
+    await waitPlaybackDone(alive, { startTimeoutMs: 3000 });
+  } catch (e) {
+    showToast('錄音播放失敗');
+  } finally {
+    if (token === shadow.playToken) autoPlaybackActive = commute.playing;
+    btn.classList.remove('speaking');
+  }
+}
+
+// ── 通勤連播：卡片自動輪播，練聽（外文→中文→外文）或練說（中文→停頓讓你說→外文） ──
+const COMMUTE_PREFS_KEY = 'crystal_commute_prefs';
+const commute = { list: [], idx: 0, token: 0, playing: false, wakeLock: null };
+
+function initCommute() {
+  try {
+    const p = JSON.parse(localStorage.getItem(COMMUTE_PREFS_KEY) || '{}');
+    if (p.order) $('#commuteOrder').value = p.order;
+    if (p.gap) $('#commuteGap').value = p.gap;
+    if (p.scope) $('#commuteScope').value = p.scope;
+    if (typeof p.showText === 'boolean') $('#commuteShowText').checked = p.showText;
+  } catch (e) { /* ignore */ }
+
+  const savePrefs = () => localStorage.setItem(COMMUTE_PREFS_KEY, JSON.stringify({
+    order: $('#commuteOrder').value, gap: $('#commuteGap').value,
+    scope: $('#commuteScope').value, showText: $('#commuteShowText').checked,
+  }));
+
+  $('#commuteOpenBtn').addEventListener('click', openCommute);
+  $('#commuteCloseBtn').addEventListener('click', closeCommute);
+  $('#commuteOverlay').addEventListener('click', (e) => { if (e.target === $('#commuteOverlay')) closeCommute(); });
+  $('#commuteOrder').addEventListener('change', () => { savePrefs(); if (commute.playing) restartCommute(); });
+  $('#commuteGap').addEventListener('change', savePrefs);
+  $('#commuteShowText').addEventListener('change', () => { savePrefs(); renderCommuteText(); });
+  $('#commuteScope').addEventListener('change', () => {
+    savePrefs();
+    pauseCommute();
+    loadCommuteList();
+    renderCommute();
+  });
+  $('#commutePlayBtn').addEventListener('click', () => (commute.playing ? pauseCommute() : startCommute()));
+  $('#commutePrevBtn').addEventListener('click', () => jumpCommute(-1));
+  $('#commuteNextBtn').addEventListener('click', () => jumpCommute(1));
+
+  document.addEventListener('visibilitychange', () => {
+    // 螢幕常亮鎖在切走時會被系統收回，回來要重拿
+    if (document.visibilityState === 'visible' && commute.playing) requestCommuteWakeLock();
+  });
+
+  if ('mediaSession' in navigator) {
+    try {
+      navigator.mediaSession.setActionHandler('play', () => startCommute());
+      navigator.mediaSession.setActionHandler('pause', () => pauseCommute());
+      navigator.mediaSession.setActionHandler('nexttrack', () => jumpCommute(1));
+      navigator.mediaSession.setActionHandler('previoustrack', () => jumpCommute(-1));
+    } catch (e) { /* 不支援的動作就算了 */ }
+  }
+}
+
+function loadCommuteList() {
+  const today = getToday();
+  const scope = getReviewScopeCards();
+  const list = $('#commuteScope').value === 'due' ? scope.filter(c => c.nextReview <= today) : scope.slice();
+  shuffleArray(list);
+  commute.list = list.filter(c => c.word);
+  commute.idx = 0;
+}
+
+function openCommute() {
+  // 複習頁正在播的先停掉
+  playbackGen++;
+  stopAudioPlayback();
+  stopSpeechPlayback();
+  stopShadowRecording(true);
+  loadCommuteList();
+  $('#commuteOverlay').hidden = false;
+  renderCommute();
+}
+
+function closeCommute() {
+  pauseCommute();
+  $('#commuteOverlay').hidden = true;
+}
+
+function commuteStepText(text) {
+  $('#commuteStep').textContent = text || '';
+}
+
+function renderCommute() {
+  const n = commute.list.length;
+  $('#commuteProgress').textContent = n
+    ? `${Math.min(commute.idx + 1, n)} / ${n}`
+    : ($('#commuteScope').value === 'due' ? '今天沒有要複習的卡，可以把範圍改成「全部」' : '這個範圍裡沒有卡片');
+  $('#commutePlayBtn').classList.toggle('playing', commute.playing);
+  $('#commutePlayBtn').setAttribute('aria-label', commute.playing ? '暫停' : '播放');
+  $('#commutePlayBtn').disabled = n === 0;
+  if (!commute.playing) commuteStepText(n && commute.idx >= n ? '播完了，按播放從頭再聽一輪' : '');
+  renderCommuteText();
+}
+
+// 文字跟著播放進度露出：練說時外文要等播到才出現，才有時間自己先想
+function renderCommuteText(revealed) {
+  if (revealed) commute.revealed = revealed;
+  const card = commute.list[commute.idx];
+  const show = $('#commuteShowText').checked;
+  const r = commute.revealed || {};
+  $('#commuteWord').textContent = card && show && r.word ? card.word : '';
+  $('#commuteMeaning').textContent = card && show && r.meaning ? card.meaning : '';
+}
+
+function requestCommuteWakeLock() {
+  if (!navigator.wakeLock?.request) return;
+  navigator.wakeLock.request('screen').then(lock => { commute.wakeLock = lock; }).catch(() => { /* 省電模式等情況會被拒 */ });
+}
+
+function releaseCommuteWakeLock() {
+  if (commute.wakeLock) commute.wakeLock.release().catch(() => { });
+  commute.wakeLock = null;
+}
+
+function startCommute() {
+  if (!commute.list.length) return;
+  if (commute.idx >= commute.list.length) {
+    shuffleArray(commute.list);
+    commute.idx = 0;
+  }
+  runCommute();
+}
+
+function pauseCommute() {
+  commute.token++;
+  if (commute.playing) {
+    playbackGen++; // 還在下載的 Drive 音檔回來後不要再播
+    stopAudioPlayback();
+    stopSpeechPlayback();
+  }
+  commute.playing = false;
+  autoPlaybackActive = false;
+  releaseCommuteWakeLock();
+  if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
+  renderCommute();
+}
+
+function restartCommute() {
+  pauseCommute();
+  startCommute();
+}
+
+function jumpCommute(delta) {
+  const n = commute.list.length;
+  if (!n) return;
+  const wasPlaying = commute.playing;
+  pauseCommute();
+  commute.idx = Math.max(0, Math.min(n - 1, commute.idx + delta));
+  commute.revealed = {};
+  renderCommute();
+  if (wasPlaying) startCommute();
+}
+
+async function runCommute() {
+  const token = ++commute.token;
+  const alive = () => token === commute.token;
+  commute.playing = true;
+  autoPlaybackActive = true;
+  requestCommuteWakeLock();
+  if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
+
+  while (alive() && commute.idx < commute.list.length) {
+    const card = commute.list[commute.idx];
+    const gapMs = Number($('#commuteGap').value || 3) * 1000;
+    const lang = getLangCode(card.lang || 'en-US') || 'en-US';
+    const langName = VIDEO_LANG_NAMES[lang] || '外文';
+    renderCommuteText({});
+    renderCommute();
+    if ('mediaSession' in navigator && window.MediaMetadata) {
+      try {
+        navigator.mediaSession.metadata = new MediaMetadata({ title: card.word, artist: card.meaning || '', album: 'Crystal Learning 通勤連播' });
+      } catch (e) { /* ignore */ }
+    }
+
+    if ($('#commuteOrder').value === 'speak') {
+      commuteStepText('中文');
+      renderCommuteText({ meaning: true });
+      await speakAndWait(card.meaning, 'zh-TW', alive);
+      if (!alive()) return;
+      // 讓你說的時間：停頓秒數再加上句子長度
+      commuteStepText(`換你用${langName}說說看…`);
+      await sleepWhile(gapMs + String(card.word).length * 150, alive);
+      if (!alive()) return;
+      commuteStepText(langName);
+      renderCommuteText({ meaning: true, word: true });
+      await playCardForeignAndWait(card, alive);
+      if (!alive()) return;
+      commuteStepText('');
+      await sleepWhile(gapMs, alive);
+    } else {
+      commuteStepText(langName);
+      renderCommuteText({ word: true });
+      await playCardForeignAndWait(card, alive);
+      if (!alive()) return;
+      commuteStepText('…');
+      await sleepWhile(gapMs, alive);
+      if (!alive()) return;
+      commuteStepText('中文');
+      renderCommuteText({ word: true, meaning: true });
+      await speakAndWait(card.meaning, 'zh-TW', alive);
+      if (!alive()) return;
+      await sleepWhile(800, alive);
+      if (!alive()) return;
+      commuteStepText(`${langName}（再一次）`);
+      await playCardForeignAndWait(card, alive);
+      if (!alive()) return;
+      commuteStepText('');
+      await sleepWhile(gapMs, alive);
+    }
+    if (!alive()) return;
+    commute.idx++;
+  }
+  if (!alive()) return;
+  commute.playing = false;
+  autoPlaybackActive = false;
+  releaseCommuteWakeLock();
+  renderCommute();
 }
 
 // ── Audio Upload & Recording ──
@@ -7814,8 +8490,9 @@ async function playGoogleDriveAudio(url, btnElement, onErrorCallback) {
 function giveUpDriveAudio(url, fileId, startSeconds, errors, btnElement, onErrorCallback, toastMs) {
   if (btnElement) btnElement.classList.remove('speaking');
 
-  // standalone（加入主畫面）開新分頁多半沒反應，直接退回系統發音比較有用
-  if (isStandaloneApp()) {
+  // standalone（加入主畫面）開新分頁多半沒反應，直接退回系統發音比較有用；
+  // 連播／純聽自動播放時也一樣，不是使用者按的，突然跳出新分頁只會打斷
+  if (isStandaloneApp() || autoPlaybackActive) {
     showToast(`音檔播放失敗（${errors[0] || '未知原因'}），改用系統發音`);
     if (onErrorCallback) onErrorCallback();
     return;
@@ -8385,6 +9062,8 @@ const vp = {
   videoId: null, player: null, playerReady: false, lines: [], zh: null, ruby: null, readings: null,
   cur: -1, loop: false, loopIdx: -1, speedIdx: 2, timer: null, lastUserScroll: 0, autoScrollUntil: 0, posSavedAt: 0,
   loadGen: 0, fileTarget: null,
+  // 跟讀模式：每句播完停下來讓使用者說一遍。shadowPausedFor＝已經為哪一句停過，避免同一句停兩次
+  shadow: false, shadowPausedFor: -1, shadowTimer: null, shadowWaitUntil: 0, shadowResumeAt: 0,
 };
 
 function videoLangName(lang) {
@@ -8627,7 +9306,24 @@ function initVideoPlayerView() {
   const view = $('#videoPlayerView');
   view.classList.toggle('no-furi', localStorage.getItem('crystal_video_furi') === '0');
   view.classList.toggle('no-zh', localStorage.getItem('crystal_video_zh') === '0');
+  view.classList.toggle('hide-subs', localStorage.getItem('crystal_video_hide') === '1');
+  vp.shadow = localStorage.getItem('crystal_video_shadow') === '1';
   syncVpToggleButtons();
+
+  $('#vpShadowBtn').addEventListener('click', () => {
+    vp.shadow = !vp.shadow;
+    localStorage.setItem('crystal_video_shadow', vp.shadow ? '1' : '0');
+    vp.shadowPausedFor = -1;
+    cancelVpShadowWait();
+    syncVpToggleButtons();
+  });
+  $('#vpHideBtn').addEventListener('click', () => {
+    const on = !view.classList.contains('hide-subs');
+    view.classList.toggle('hide-subs', on);
+    view.classList.remove('peek');
+    localStorage.setItem('crystal_video_hide', on ? '1' : '0');
+    syncVpToggleButtons();
+  });
 
   $('#vpBackBtn').addEventListener('click', () => switchView('video'));
   $('#vpFuriBtn').addEventListener('click', () => {
@@ -8675,7 +9371,14 @@ function initVideoPlayerView() {
   }, { passive: true });
   // 清單捲走時，點「回到正在播」或上方大字幕，把清單捲回正在播的那句
   $('#vpBackToCur').addEventListener('click', () => scrollVpToCurrent(true));
-  $('#vpCurText').addEventListener('click', () => scrollVpToCurrent(true));
+  $('#vpCurText').addEventListener('click', () => {
+    // 遮字幕時點大字幕＝偷看這一句（中文翻譯一起露出來），換句後自動再遮起來
+    if (view.classList.contains('hide-subs')) view.classList.toggle('peek');
+    scrollVpToCurrent(true);
+  });
+  $('#vpCurZh').addEventListener('click', () => {
+    if (view.classList.contains('hide-subs')) view.classList.toggle('peek');
+  });
 
   $('#vpMarks').addEventListener('click', (e) => {
     const row = e.target.closest('.vp-mark-row');
@@ -8717,6 +9420,59 @@ function syncVpToggleButtons() {
   const view = $('#videoPlayerView');
   $('#vpFuriBtn').setAttribute('aria-pressed', String(!view.classList.contains('no-furi')));
   $('#vpZhBtn').setAttribute('aria-pressed', String(!view.classList.contains('no-zh')));
+  $('#vpHideBtn').setAttribute('aria-pressed', String(view.classList.contains('hide-subs')));
+  $('#vpShadowBtn').setAttribute('aria-pressed', String(vp.shadow));
+  updateVpShadowHint();
+}
+
+// ── 跟讀模式 ──
+// 一句的實際結尾：字幕時間有時會跟下一句重疊，重疊時以下一句開始為準，不然永遠等不到這句結束
+function vpLineEnd(i) {
+  const L = vp.lines[i];
+  const next = vp.lines[i + 1];
+  return next ? Math.min(L.e, next.s) : L.e;
+}
+
+function startVpShadowPause(i) {
+  const L = vp.lines[i];
+  vp.shadowPausedFor = i;
+  try { vp.player.pauseVideo(); } catch (e) { return; }
+  // 停的時間：句子長度的 1.2 倍再加一點反應時間（放慢速度時自己說的速度不會跟著變慢，用原長度算）
+  const waitMs = Math.max(1500, Math.min(15000, (vpLineEnd(i) - L.s) * 1.2 + 800));
+  vp.shadowWaitUntil = Date.now() + waitMs;
+  clearTimeout(vp.shadowTimer);
+  vp.shadowTimer = setTimeout(() => resumeAfterVpShadow(), waitMs);
+  updateVpShadowHint();
+}
+
+function resumeAfterVpShadow() {
+  vp.shadowTimer = null;
+  updateVpShadowHint();
+  if (!vp.shadow || !isVideoPlayerActive() || !vp.player || !vp.playerReady) return;
+  vp.shadowResumeAt = Date.now();
+  // 單句循環也開著：回到這句開頭再聽一次，這一輪結束還要再停
+  if (vp.loop) {
+    const L = vp.lines[vp.loopIdx];
+    vp.shadowPausedFor = -1;
+    if (L) vp.player.seekTo(L.s / 1000, true);
+  }
+  vp.player.playVideo();
+}
+
+function cancelVpShadowWait() {
+  clearTimeout(vp.shadowTimer);
+  vp.shadowTimer = null;
+  updateVpShadowHint();
+}
+
+function updateVpShadowHint() {
+  const el = $('#vpShadowHint');
+  if (!el) return;
+  let text = '';
+  if (vp.shadowTimer) text = `換你說… ${Math.max(1, Math.ceil((vp.shadowWaitUntil - Date.now()) / 1000))}`;
+  else if (vp.shadow) text = '每句播完會停下來讓你跟著說';
+  if (el.textContent !== text) el.textContent = text;
+  el.classList.toggle('waiting', !!vp.shadowTimer);
 }
 
 // 手機的導覽列會折成兩行、高度不固定，播放頁要扣掉實際高度才能剛好塞滿一個畫面
@@ -8743,6 +9499,8 @@ function openVideo(id) {
   vp.cur = -1;
   vp.loop = false;
   vp.loopIdx = -1;
+  vp.shadowPausedFor = -1;
+  cancelVpShadowWait();
   vp.loadGen++;
   $('#vpLoop').setAttribute('aria-pressed', 'false');
   switchView('videoPlayer');
@@ -8768,6 +9526,7 @@ function onEnterVideoPlayer() {
 function onLeaveVideoPlayer() {
   clearInterval(vp.timer);
   vp.timer = null;
+  cancelVpShadowWait();
   if (vp.player && vp.playerReady) {
     saveVpPosition(true);
     try { vp.player.pauseVideo(); } catch (e) { /* 播放器還沒好 */ }
@@ -8824,6 +9583,8 @@ async function setupVideoPlayer(id, startSec) {
         captureVideoMeta();
       },
       onStateChange: (e) => {
+        // 跟讀等待中使用者自己按了播放（或拖了進度）：不等了，直接接著播
+        if (e.data === 1 && vp.shadowTimer) cancelVpShadowWait();
         $('#vpPlay').classList.toggle('playing', e.data === 1 || e.data === 3);
         $('#vpPlay').setAttribute('aria-label', e.data === 1 ? '暫停' : '播放');
         if (e.data === 2 || e.data === 0) saveVpPosition(true);
@@ -8885,6 +9646,19 @@ function findLineIndex(ms) {
 function vpTick() {
   if (!vp.player || !vp.playerReady || !vp.lines.length || typeof vp.player.getCurrentTime !== 'function') return;
   const ms = vp.player.getCurrentTime() * 1000;
+  if (vp.shadowTimer) updateVpShadowHint();
+  // 剛恢復播放的一小段時間不檢查：seekTo 之後 getCurrentTime 可能還是舊的時間
+  if (vp.shadow && vp.player.getPlayerState() === 1 && Date.now() - vp.shadowResumeAt > 600) {
+    const i = vp.loop ? vp.loopIdx : findLineIndex(ms);
+    if (i >= 0 && vp.lines[i] && i !== vp.shadowPausedFor) {
+      const end = vpLineEnd(i);
+      // 使用者自己拖到兩句中間的空白時不要突然停（只在剛播到句尾的 1.5 秒內停）
+      if (ms >= end - 120 && ms < end + 1500) {
+        startVpShadowPause(i);
+        return;
+      }
+    }
+  }
   if (vp.loop && vp.player.getPlayerState() === 1) {
     const L = vp.lines[vp.loopIdx];
     if (L && (ms >= L.e - 80 || ms < L.s - 1500)) {
@@ -8929,6 +9703,8 @@ function seekToLine(i) {
   const L = vp.lines[i];
   if (!L) return;
   if (vp.loop) vp.loopIdx = i;
+  vp.shadowPausedFor = -1;
+  cancelVpShadowWait();
   setVpCurrent(i, true);
   if (vp.player && vp.playerReady) {
     vp.player.seekTo(L.s / 1000, true);
@@ -8939,6 +9715,7 @@ function seekToLine(i) {
 function setVpCurrent(idx, scroll) {
   const box = $('#vpLines');
   box.querySelector('.vp-line.active')?.classList.remove('active');
+  if (idx !== vp.cur) $('#videoPlayerView').classList.remove('peek');
   vp.cur = idx;
   const el = idx >= 0 ? box.querySelector(`.vp-line[data-i="${idx}"]`) : null;
   if (el) {
