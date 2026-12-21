@@ -2497,9 +2497,9 @@ function playUtterance(utterance, text, btnElement, wasSpeaking) {
   };
 
   // 指定的語音播放失敗（裝置上其實沒有、或引擎不支援）就拿掉語音、只靠 lang 用系統預設再唸一次
-  const retryWithDefaultVoice = (failed, e) => {
+  const retryWithDefaultVoice = (failed, reason) => {
     if (!failed.voice || lastTtsUtterance !== failed) return false; // 已經是系統預設，或已經換播別的了
-    console.warn(`[TTS] 語音「${failed.voice.name}」播放失敗（${e.error}），改用系統預設語音`);
+    console.warn(`[TTS] 語音「${failed.voice.name}」播放失敗（${reason}），改用系統預設語音`);
     const retry = new SpeechSynthesisUtterance(text);
     retry.lang = failed.lang;
     retry.rate = failed.rate;
@@ -2509,19 +2509,37 @@ function playUtterance(utterance, text, btnElement, wasSpeaking) {
     window.__ttsUtterances.push(retry);
     bind(retry);
     window.speechSynthesis.speak(retry);
+    watchStart(retry);
     return true;
   };
 
   const bind = (u) => {
+    u.onstart = () => { u.__started = true; };
     u.onend = stopAnimation;
     u.onerror = (e) => {
       // Chrome sometimes fires 'canceled' falsely during start or immediately after cancel
       if (e.error === 'canceled' || e.error === 'interrupted') { stopAnimation(); return; }
       console.error("[TTS] Playback Error:", e);
-      if (!retryWithDefaultVoice(u, e)) stopAnimation();
+      if (!retryWithDefaultVoice(u, e.error)) stopAnimation();
     };
   };
   bind(utterance);
+
+  // 送出去之後一直沒開始唸：Chrome 的語音引擎整個卡住時就是這樣，speaking 一直是 true、
+  // onstart／onend／onerror 都不來，不只這個網站，所有網頁都唸不出來，只有完全關掉瀏覽器重開才會好。
+  // 指定的語音（例如線上的 Google 語音連不上）先換系統預設再試一次，還是不動就告訴使用者
+  const watchStart = (u) => {
+    setTimeout(() => {
+      if (u.__started || lastTtsUtterance !== u) return; // 已經開始唸，或已經換播別的了
+      window.speechSynthesis.cancel();
+      if (retryWithDefaultVoice(u, '逾時沒有開始')) return;
+      if (lastTtsUtterance === u) lastTtsUtterance = null;
+      stopAnimation();
+      showToast(IS_IOS
+        ? '系統發音沒有反應：請再點一次發音鈕，還是不行就把 App 從背景完全關掉再打開'
+        : '系統發音沒有反應，可能是瀏覽器的語音引擎卡住了：請完全關閉瀏覽器（Mac 按 ⌘Q）再打開', 6000);
+    }, TTS_START_TIMEOUT_MS);
+  };
 
   // Animate button
   if (btnElement) {
@@ -2545,8 +2563,12 @@ function playUtterance(utterance, text, btnElement, wasSpeaking) {
     if (window.speechSynthesis.paused) window.speechSynthesis.resume();
     window.speechSynthesis.speak(utterance);
     console.log(`[TTS] Speaking: "${text}"`);
+    watchStart(utterance);
   }, delay);
 }
+
+// 線上語音第一次要連網，給寬一點；正常情況幾百毫秒內就會開始
+const TTS_START_TIMEOUT_MS = 3000;
 
 // Preload voices (some browsers load them async)
 if (window.speechSynthesis) {
@@ -7508,13 +7530,14 @@ async function playCardForeignAndWait(card, alive) {
   if (!inApp && !getLangCode(card.lang || 'en-US')) return;
   playCardForeign(card, null);
   // 系統發音幾乎是馬上開始；音檔可能要等 Drive 走後端下載
-  await waitPlaybackDone(alive, { startTimeoutMs: inApp ? 35000 : 4000, maxMs: cardAudioMaxMs(card) });
+  await waitPlaybackDone(alive, { startTimeoutMs: inApp ? 35000 : TTS_START_TIMEOUT_MS * 2 + 1000, maxMs: cardAudioMaxMs(card) });
 }
 
 async function speakAndWait(text, lang, alive) {
   if (!text) return;
   speakText(text, lang, null);
-  await waitPlaybackDone(alive, { startTimeoutMs: 4000 });
+  // 系統發音沒開始時會先換預設語音再試一次（見 playUtterance），等待要涵蓋兩輪
+  await waitPlaybackDone(alive, { startTimeoutMs: TTS_START_TIMEOUT_MS * 2 + 1000 });
 }
 
 // ── 跟讀：錄自己的聲音、和原音對比、語音辨識比對 ──
