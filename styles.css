@@ -5954,8 +5954,10 @@ select.form-input {
   .vp-video { order: 1; }
   .vp-current { order: 2; }
   .vp-modes,
+  .vp-shadow-slot,
   .vp-status { order: 3; }
-  .vp-lines-wrap { order: 4; }
+  /* 打開查字面板或跟讀比對時會變高，清單至少留幾句，放不下就讓整頁往下捲 */
+  .vp-lines-wrap { order: 4; flex-shrink: 0; min-height: 12rem; }
   .vp-chips,
   .vp-marks { display: none; }
 
@@ -6294,6 +6296,50 @@ select.form-input {
 .vp-shadow-hint.waiting {
   color: var(--accent-warning);
   font-weight: 600;
+}
+
+/* 影片：點字查意思、跟讀錄音 */
+.vp-word-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  padding: 0.7rem 0.85rem;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--accent-primary) 20%, transparent);
+}
+
+.vp-word-panel[hidden] {
+  display: none;
+}
+
+.vp-word-meaning {
+  padding: 0.4rem 0.6rem;
+  font-size: 0.95rem;
+}
+
+.vp-cur-text .story-word.is-open {
+  background: color-mix(in srgb, var(--accent-primary) 40%, transparent);
+  border-radius: 3px;
+}
+
+.vp-shadow-slot:empty {
+  display: none;
+}
+
+.vp-shadow-slot .shadow-bar {
+  max-width: none;
+  margin: 0;
+}
+
+.vp-shadow-slot .shadow-btns {
+  justify-content: flex-start;
+}
+
+.vp-shadow-slot .shadow-result {
+  max-height: 9rem; /* 逐字對照可能很長，不要把字幕清單擠掉 */
+  overflow-y: auto;
 }
 
 #videoPlayerView.hide-subs .vp-cur-text,

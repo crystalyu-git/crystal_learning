@@ -32,7 +32,7 @@
     <link
         href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Noto+Sans+TC:wght@300;400;500;700&display=swap"
         rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=2.36">
+    <link rel="stylesheet" href="styles.css?v=2.37">
     <!-- 主題早期初始化：防止 Safari 快取舊 app.js 導致閃白 -->
     <script>
     (function() {
@@ -883,6 +883,7 @@
                     <div class="vp-current">
                         <p class="vp-cur-text" id="vpCurText"></p>
                         <p class="vp-cur-zh" id="vpCurZh"></p>
+                        <div class="vp-word-panel" id="vpWordPanel" hidden></div>
                         <div class="vp-controls">
                             <button type="button" class="vp-ctrl" id="vpPrev" aria-label="上一句"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg></button>
                             <button type="button" class="vp-ctrl vp-speed" id="vpSpeed" aria-label="播放速度">1.0x</button>
@@ -893,11 +894,12 @@
                         </div>
                     </div>
                     <div class="vp-modes">
-                        <button type="button" class="vp-pill" id="vpShadowBtn" aria-pressed="false" title="每句播完自動停下來，讓你跟著說一遍再接下一句">跟讀模式</button>
+                        <button type="button" class="vp-pill" id="vpShadowBtn" aria-pressed="false" title="每句播完自動停下來，讓你跟著說一遍再接下一句；也可以錄音跟原音比對">跟讀模式</button>
                         <button type="button" class="vp-pill" id="vpHideBtn" aria-pressed="false" title="還沒播到的字幕先模糊，點上方大字幕可以偷看">遮字幕</button>
                         <button type="button" class="vp-pill vp-marks-btn" id="vpMarksBtn" aria-pressed="false">書籤 0</button>
                         <span class="vp-shadow-hint" id="vpShadowHint"></span>
                     </div>
+                    <div class="vp-shadow-slot" id="vpShadowSlot"></div>
                     <p class="vp-status" id="vpStatus" role="status"></p>
                     <div class="vp-lines-wrap">
                         <div class="vp-lines" id="vpLines"></div>
@@ -1721,8 +1723,8 @@
         </div>
     </div>
 
-    <script src="vendor/wanakana-5.3.1.min.js?v=2.36"></script>
-    <script src="app.js?v=2.36"></script>
+    <script src="vendor/wanakana-5.3.1.min.js?v=2.37"></script>
+    <script src="app.js?v=2.37"></script>
 
     <!-- OCR Result Overlay -->
     <div id="ocrOverlay"

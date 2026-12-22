@@ -2680,6 +2680,7 @@ function switchView(viewName) {
   const wasVideoPlayer = isVideoPlayerActive();
   // 離開故事閱讀頁：停止朗讀，跟讀錄音列搬回複習頁（要在進複習頁重設它之前搬）
   if (isStoryReaderActive() && viewName !== 'storyReader') onLeaveStoryReader();
+  if (viewName !== 'videoPlayer') detachVpShadowBar();
   $$('.nav-btn').forEach(btn => {
     if (btn.dataset.view) {
       btn.classList.toggle('active', btn.dataset.view === navView);
@@ -7709,9 +7710,9 @@ function currentReviewCard() {
   return currentReviewIndex < reviewQueue.length ? reviewQueue[currentReviewIndex] : null;
 }
 
-// 跟讀的對象：故事跟讀模式是正在讀的那一句，其餘是複習中的卡片
+// 跟讀的對象：故事、影片的跟讀模式是正在讀（播）的那一句，其餘是複習中的卡片
 function currentShadowCard() {
-  return storyShadowCard() || currentReviewCard();
+  return storyShadowCard() || vpShadowCard() || currentReviewCard();
 }
 
 function initShadowBar() {
@@ -7758,6 +7759,7 @@ async function startShadowRecording() {
   stopAudioPlayback();
   stopSpeechPlayback();
   shadow.playToken++;
+  holdVpForShadow();
 
   let stream;
   try {
@@ -7964,7 +7966,7 @@ async function evaluateShadow(card) {
 
 // 對照會露出答案：正面還是題目（測驗、純聽）時只給分數，翻面後才給對照
 function shadowAnswerVisible() {
-  if (storyShadowCard()) return true; // 故事的句子本來就看得到
+  if (storyShadowCard() || vpShadowCard()) return true; // 故事、影片的句子本來就看得到
   const mode = $('#reviewModeSelect').value;
   return mode === 'word-first' || $('#flashcard').classList.contains('flipped');
 }
@@ -7999,6 +8001,7 @@ function playShadowMine(btn) {
   if (!shadow.blobUrl) return;
   shadow.playToken++;
   playbackGen++;
+  holdVpForShadow();
   stopSpeechPlayback();
   stopAudioPlayback();
   playOnSharedAudio(shadow.blobUrl, btn, 3000).catch(() => showToast('錄音播放失敗'));
@@ -8014,7 +8017,8 @@ async function playShadowCompare() {
   btn.classList.add('speaking');
   autoPlaybackActive = true;
   try {
-    await playCardForeignAndWait(card, alive);
+    if (card.videoLine !== undefined) await playVpOriginal(card.videoLine, alive); // 影片的原音就是影片本身
+    else await playCardForeignAndWait(card, alive);
     await sleepWhile(400, alive);
     if (!alive() || !shadow.blobUrl) return;
     playbackGen++;
@@ -9250,6 +9254,8 @@ const vp = {
   settled: false, openedMs: 0,
   // 每換一次字幕檔加一，還在翻譯的舊字幕回來時對不上就丟掉
   subsRev: 0,
+  // 每句拆好的字（點字查意思用）、現在打開的是哪個字、正在播原音給跟讀比對
+  words: null, openWord: -1, comparing: false,
   // 跟讀模式：每句播完停下來讓使用者說一遍。shadowPausedFor＝已經為哪一句停過，避免同一句停兩次
   shadow: false, shadowPausedFor: -1, shadowTimer: null, shadowWaitUntil: 0, shadowResumeAt: 0,
 };
@@ -9546,6 +9552,7 @@ function initVideoPlayerView() {
     vp.shadowPausedFor = -1;
     cancelVpShadowWait();
     syncVpToggleButtons();
+    syncVpShadowBar();
   });
   $('#vpHideBtn').addEventListener('click', () => {
     const on = !view.classList.contains('hide-subs');
@@ -9602,11 +9609,24 @@ function initVideoPlayerView() {
   }, { passive: true });
   // 清單捲走時，點「回到正在播」或上方大字幕，把清單捲回正在播的那句
   $('#vpBackToCur').addEventListener('click', () => scrollVpToCurrent(true));
-  $('#vpCurText').addEventListener('click', () => {
+  $('#vpCurText').addEventListener('click', (e) => {
+    const word = e.target.closest('.story-word');
+    const masked = view.classList.contains('hide-subs') && !view.classList.contains('peek');
+    if (word && !masked) {
+      openVpWord(Number(word.dataset.k));
+      return;
+    }
     // 遮字幕時點大字幕＝偷看這一句（中文翻譯一起露出來），換句後自動再遮起來
     if (view.classList.contains('hide-subs')) view.classList.toggle('peek');
     scrollVpToCurrent(true);
   });
+  $('#vpCurText').addEventListener('keydown', (e) => {
+    const word = e.target.closest('.story-word');
+    if (!word || (e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault();
+    openVpWord(Number(word.dataset.k));
+  });
+  $('#vpWordPanel').addEventListener('click', onVpWordPanelClick);
   $('#vpCurZh').addEventListener('click', () => {
     if (view.classList.contains('hide-subs')) view.classList.toggle('peek');
   });
@@ -9709,9 +9729,88 @@ function updateVpShadowHint() {
   if (!el) return;
   let text = '';
   if (vp.shadowTimer) text = `換你說… ${Math.max(1, Math.ceil((vp.shadowWaitUntil - Date.now()) / 1000))}`;
-  else if (vp.shadow) text = '每句播完會停下來讓你跟著說';
+  else if (vp.shadow) text = shadow.blobUrl ? '按播放接下一句' : '每句播完會停下來讓你跟著說';
   if (el.textContent !== text) el.textContent = text;
   el.classList.toggle('waiting', !!vp.shadowTimer);
+}
+
+// 跟讀錄音列跟複習頁、故事共用同一塊元件，跟讀模式打開時搬過來
+function syncVpShadowBar() {
+  if (!vp.shadow || !isVideoPlayerActive()) {
+    detachVpShadowBar();
+    return;
+  }
+  const bar = $('#shadowBar');
+  if (bar.parentElement?.id === 'vpShadowSlot') return;
+  $('#vpShadowSlot').appendChild(bar);
+  resetShadowBar();
+}
+
+function detachVpShadowBar() {
+  const bar = $('#shadowBar');
+  if (bar.parentElement?.id !== 'vpShadowSlot') return;
+  stopShadowRecording(true);
+  shadow.playToken++;
+  $('#ratingContainer').before(bar);
+}
+
+function vpShadowCard() {
+  if (!vp.shadow || !isVideoPlayerActive()) return null;
+  const i = vp.cur >= 0 ? vp.cur : 0;
+  const L = vp.lines[i];
+  const v = getVideo(vp.videoId);
+  if (!L || !v) return null;
+  return {
+    id: `video:${v.id}:${L.s}`, videoLine: i, word: L.t, meaning: (vp.zh && vp.zh[i]) || '', lang: v.lang,
+    pronunciation: (vp.readings && vp.readings[i]) || '', category: '', audioUrl: '',
+  };
+}
+
+// 開始錄音、聽自己的錄音時：影片停住，也不要倒數完自己接下一句
+function holdVpForShadow() {
+  if (!isVideoPlayerActive()) return;
+  cancelVpShadowWait();
+  if (!vp.player || !vp.playerReady) return;
+  try { vp.player.pauseVideo(); } catch (e) { /* 播放器還沒好 */ }
+}
+
+// 播這一句的影片原音，播完停住
+async function playVpOriginal(i, alive) {
+  const L = vp.lines[i];
+  if (!L || !vp.player || !vp.playerReady) return;
+  cancelVpShadowWait();
+  vp.comparing = true;
+  try {
+    vp.player.seekTo(L.s / 1000, true);
+    vp.player.playVideo();
+    const end = vpLineEnd(i);
+    const limit = Date.now() + (end - L.s) / VIDEO_SPEEDS[vp.speedIdx] + 8000; // 多留緩衝的時間
+    let started = false;
+    await sleepWhile(300, alive); // seekTo 之後時間可能還是舊的
+    while (alive() && Date.now() < limit) {
+      const ms = vp.player.getCurrentTime() * 1000;
+      if (ms >= end - 100) break;
+      const state = vp.player.getPlayerState();
+      if (state === 1) started = true;
+      // 播到一半使用者自己按暫停：整個比對就停在這裡，不要接著播錄音
+      else if (started && state === 2) { shadow.playToken++; break; }
+      await sleepWhile(60, alive);
+    }
+  } finally {
+    vp.shadowPausedFor = i; // 已經聽完這句，按播放就接下一句
+    // 換到別句或別部影片時播放是使用者自己按的，不要去停它
+    if (alive()) {
+      try { vp.player.pauseVideo(); } catch (e) { /* ignore */ }
+    }
+    vp.comparing = false;
+  }
+}
+
+// 停在句尾時，播放器回報的時間常常多跑一點點、落到下一句去；這時還是算這一句
+function isVpHeldAtLineEnd(ms) {
+  if (!vp.shadow || vp.shadowPausedFor !== vp.cur || !vp.lines[vp.cur]) return false;
+  if (vp.player.getPlayerState() === 1) return false;
+  return Math.abs(ms - vpLineEnd(vp.cur)) < 1200;
 }
 
 // 手機的導覽列會折成兩行、高度不固定，播放頁要扣掉實際高度才能剛好塞滿一個畫面
@@ -9741,6 +9840,8 @@ function openVideo(id) {
   vp.zh = null;
   vp.ruby = null;
   vp.readings = null;
+  vp.words = null;
+  vp.openWord = -1;
   vp.cur = -1;
   vp.loop = false;
   vp.loopIdx = -1;
@@ -9764,6 +9865,7 @@ function openVideo(id) {
 // 播放頁一打開就跑，離開就停（switchView 裡處理）
 function onEnterVideoPlayer() {
   updateVpNavHeight();
+  syncVpShadowBar();
   clearInterval(vp.timer);
   vp.timer = setInterval(vpTick, 150);
 }
@@ -9832,6 +9934,8 @@ async function setupVideoPlayer(id, startSec) {
         if (isVpPlayerOnVideo()) vp.settled = true;
         // 跟讀等待中使用者自己按了播放（或拖了進度）：不等了，直接接著播
         if (e.data === 1 && vp.shadowTimer) cancelVpShadowWait();
+        // 錄到一半按了播放：影片聲音會錄進去，這次錄音不要了
+        if (e.data === 1 && !vp.comparing && shadow.recorder && isVideoPlayerActive()) resetShadowBar();
         $('#vpPlay').classList.toggle('playing', e.data === 1 || e.data === 3);
         $('#vpPlay').setAttribute('aria-label', e.data === 1 ? '暫停' : '播放');
         if (e.data === 2 || e.data === 0) saveVpPosition(true);
@@ -9907,7 +10011,8 @@ function vpTick() {
     vp.settled = true;
   }
   const ms = vp.player.getCurrentTime() * 1000;
-  if (vp.shadowTimer) updateVpShadowHint();
+  if (vp.shadow) updateVpShadowHint();
+  if (vp.comparing) return; // 正在播原音給跟讀比對，由 playVpOriginal 控制
   // 剛恢復播放的一小段時間不檢查：seekTo 之後 getCurrentTime 可能還是舊的時間
   if (vp.shadow && vp.player.getPlayerState() === 1 && Date.now() - vp.shadowResumeAt > 600) {
     const i = vp.loop ? vp.loopIdx : findLineIndex(ms);
@@ -9928,7 +10033,7 @@ function vpTick() {
     }
   }
   const idx = findLineIndex(ms);
-  if (idx !== vp.cur) setVpCurrent(idx, true);
+  if (idx !== vp.cur && !isVpHeldAtLineEnd(ms)) setVpCurrent(idx, true);
   // 同一句講很久時不會換句，原本就不會自己捲回來：播放中停手 4 秒後主動捲回
   const visible = isVpCurrentVisible();
   if (!visible && vp.player.getPlayerState() === 1 && Date.now() - vp.lastUserScroll > 4000) scrollVpToCurrent(false);
@@ -9976,8 +10081,13 @@ function seekToLine(i) {
 function setVpCurrent(idx, scroll) {
   const box = $('#vpLines');
   box.querySelector('.vp-line.active')?.classList.remove('active');
-  if (idx !== vp.cur) $('#videoPlayerView').classList.remove('peek');
+  const changed = idx !== vp.cur;
+  if (changed) {
+    $('#videoPlayerView').classList.remove('peek');
+    vp.openWord = -1;
+  }
   vp.cur = idx;
+  if (changed && vp.shadow && isVideoPlayerActive()) resetShadowBar(); // 上一句的錄音清掉
   const el = idx >= 0 ? box.querySelector(`.vp-line[data-i="${idx}"]`) : null;
   if (el) {
     el.classList.add('active');
@@ -10018,13 +10128,14 @@ function renderVpCurrent() {
   const L = vp.lines[i];
   const textEl = $('#vpCurText');
   textEl.lang = String(v?.lang || '').split('-')[0];
-  textEl.innerHTML = L ? vpLineHtml(i) : '';
+  textEl.innerHTML = L ? vpWordsHtml(i) : '';
   // 長句縮小字級，換句時捲回開頭
   textEl.classList.toggle('is-long', !!L && String(L.t || '').length > 90);
   textEl.scrollTop = 0;
   const zhEl = $('#vpCurZh');
   zhEl.textContent = (L && vp.zh && vp.zh[i]) || '';
   zhEl.scrollTop = 0;
+  renderVpWordPanel();
   $('#vpMark').setAttribute('aria-pressed', String(!!(L && vpMarkedStarts().has(L.s))));
 }
 
@@ -10106,6 +10217,8 @@ function applySubs(id, data) {
   vp.zh = data.zh || null;
   vp.ruby = null;
   vp.readings = null;
+  vp.words = null;
+  vp.openWord = -1;
   const ms = vp.player && vp.playerReady && vp.settled ? vp.player.getCurrentTime() * 1000 : (getVideo(id)?.pos || 0) * 1000;
   vp.cur = findLineIndex(ms);
   vp.lastUserScroll = 0;
@@ -10471,25 +10584,205 @@ async function buildFurigana(id) {
     return;
   }
   if (vp.videoId !== id) return;
-  const ruby = [], readings = [];
+  const ruby = [], readings = [], words = [];
   for (const L of vp.lines) {
     // 整行只是括號裡的音效說明，例如 (笑)、（拍手）：字典會把單獨的「笑」念成「えみ」，乾脆不標
     if (/^[（(\[［][^)）\]］]*[)）\]］]$/.test(L.t.trim())) {
       ruby.push(escapeHtml(L.t));
       readings.push('');
+      words.push([{ html: escapeHtml(L.t) }]);
       continue;
     }
     const tokens = tokenizer.tokenize(L.t);
     ruby.push(tokens.map(t => rubyForToken(t.surface_form, t.reading)).join(''));
+    words.push(japaneseWords(tokens));
     // 卡片的發音欄：有漢字的詞換成平假名讀音，片假名外來語照原樣留著（レポート 不變成 れぽーと）
     readings.push(tokens.map(t => (VIDEO_KANJI_RE.test(t.surface_form) && t.reading && t.reading !== '*'
       ? kataToHira(t.reading) : t.surface_form)).join(''));
   }
   vp.ruby = ruby;
   vp.readings = readings;
+  vp.words = words;
   renderVpLines();
   setVpCurrent(vp.cur, false);
   if ($('#vpStatus').textContent.startsWith('載入注音') || $('#vpStatus').textContent.startsWith('產生注音')) setVpStatus('');
+}
+
+// ── 點字查意思、加卡 ──
+const VP_SKIP_BASES = new Set(['する', 'いる', 'ある', 'なる', 'です', 'ます', 'れる', 'られる', 'せる']);
+const vpWordMeanings = new Map(); // `${lang}|${字}` → 中文；同一個字不用重查
+
+// 斷詞結果 → [{ html, w 字典形, s 句子裡的樣子 }]。助詞、助動詞、標點不能點，就只有 html
+function japaneseWords(tokens) {
+  const out = [];
+  tokens.forEach(t => {
+    const html = rubyForToken(t.surface_form, t.reading);
+    const prev = out[out.length - 1];
+    // 「大阪＋城」「2＋代＋目」這種接在名詞後面的字併回去；「さん」這類稱呼不併
+    if (t.pos === '名詞' && t.pos_detail_1 === '接尾' && t.pos_detail_2 !== '人名' && prev && prev.noun) {
+      prev.html += html;
+      prev.s += t.surface_form;
+      prev.w = prev.s;
+      return;
+    }
+    const noun = t.pos === '名詞' && !['非自立', '接尾', '代名詞', '特殊'].includes(t.pos_detail_1) && t.pos_detail_2 !== '人名'; // 特殊＝「〜そうです」的そう；人名翻譯出來沒有意義
+    const content = noun
+      || (['動詞', '形容詞'].includes(t.pos) && t.pos_detail_1 === '自立')
+      || ['副詞', '連体詞', '感動詞', '接続詞'].includes(t.pos);
+    const base = t.basic_form && t.basic_form !== '*' ? t.basic_form : t.surface_form;
+    const usable = content && !VP_SKIP_BASES.has(base) && !/^[\u3040-\u309F]$/.test(base) && /\p{L}|\p{N}/u.test(base);
+    out.push(usable ? { html, w: noun ? t.surface_form : base, s: t.surface_form, noun } : { html });
+  });
+  // 只有數字的不用查（「2代目」已經併起來，不受影響）
+  return out.map(x => (x.w && /^\p{N}+$/u.test(x.w) ? { html: x.html } : x));
+}
+
+function segmentWords(text, lang) {
+  const code = String(lang || 'en').split('-')[0];
+  const parts = window.Intl?.Segmenter
+    ? [...new Intl.Segmenter(code, { granularity: 'word' }).segment(text)].map(x => ({ t: x.segment, word: x.isWordLike }))
+    : text.split(/([\p{L}\p{M}\p{N}'’-]+)/u).map(t => ({ t, word: /\p{L}/u.test(t) }));
+  return parts.map(p => {
+    const html = escapeHtml(p.t);
+    if (!p.word || !/\p{L}/u.test(p.t)) return { html };
+    // 德文名詞要大寫，其他語言一律小寫（句首大寫不是這個字本來的樣子）；英文的 I 除外
+    const keep = code === 'de' || /^I(?:['’]|$)/.test(p.t);
+    return { html, w: keep ? p.t : p.t.toLowerCase(), s: p.t };
+  });
+}
+
+function vpLineWords(i) {
+  const L = vp.lines[i];
+  const v = getVideo(vp.videoId);
+  if (!L || !v) return [];
+  // 日文要等斷詞字典載好，之前先照原樣顯示、不能點
+  if (isJapaneseVideo(v.lang)) return (vp.words && vp.words[i]) || [{ html: vpLineHtml(i) }];
+  if (!vp.words) vp.words = [];
+  if (!vp.words[i]) vp.words[i] = segmentWords(L.t, v.lang);
+  return vp.words[i];
+}
+
+function vpWordsHtml(i) {
+  const lang = getVideo(vp.videoId)?.lang;
+  return vpLineWords(i).map((x, k) => {
+    if (!x.w) return x.html;
+    const cls = findKnownCard(x, lang) ? 'known' : 'fresh';
+    return `<span class="story-word ${cls}${k === vp.openWord ? ' is-open' : ''}" role="button" tabindex="0" data-k="${k}">${x.html}</span>`;
+  }).join('');
+}
+
+function currentVpWord() {
+  return vpLineWords(vp.cur >= 0 ? vp.cur : 0)[vp.openWord] || null;
+}
+
+async function openVpWord(k) {
+  if (k === vp.openWord) {
+    closeVpWord();
+    return;
+  }
+  holdVpForShadow(); // 停下來才來得及看
+  vp.openWord = k;
+  const x = currentVpWord();
+  const lang = getVideo(vp.videoId)?.lang;
+  if (!x?.w) return;
+  const key = `${lang}|${x.w}`;
+  if (x.r === undefined) x.r = isJapaneseVideo(lang) ? await japaneseReading(x.w) : '';
+  if (currentVpWord() !== x) return;
+  renderVpCurrent();
+  if (vpWordMeanings.has(key)) return;
+  const zh = await gtxTranslate(x.w, String(lang).split('-')[0]);
+  if (zh) vpWordMeanings.set(key, zh.trim());
+  if (currentVpWord() !== x) return;
+  // 只補這一格：整塊重畫會蓋掉使用者已經在打的字
+  const input = $('#vpWordMeaning');
+  if (!input) return;
+  if (!input.value) input.value = zh ? zh.trim() : '';
+  input.placeholder = zh ? '中文意思' : '查不到，請自己填';
+}
+
+function closeVpWord() {
+  vp.openWord = -1;
+  renderVpCurrent();
+}
+
+async function japaneseReading(word) {
+  if (!VIDEO_KANJI_RE.test(word)) return '';
+  try {
+    const tokenizer = await loadKuromoji();
+    return kataToHira(tokenizer.tokenize(word).map(t => (t.reading && t.reading !== '*' ? t.reading : t.surface_form)).join(''));
+  } catch (e) {
+    return '';
+  }
+}
+
+function renderVpWordPanel() {
+  const box = $('#vpWordPanel');
+  const x = vp.openWord >= 0 ? currentVpWord() : null;
+  box.hidden = !x?.w;
+  if (!x?.w) {
+    box.innerHTML = '';
+    return;
+  }
+  const lang = getVideo(vp.videoId).lang;
+  const known = findKnownCard(x, lang);
+  const meaning = vpWordMeanings.get(`${lang}|${x.w}`) || '';
+  box.innerHTML = `<div class="story-panel-main">
+      <span><strong lang="${escapeHtml(lang)}">${escapeHtml(x.w)}</strong> ${x.r && x.r !== x.w ? `<span class="story-panel-kana">${escapeHtml(x.r)}</span>` : ''}</span>
+      <input type="text" class="form-input vp-word-meaning" id="vpWordMeaning" aria-label="中文意思" value="${escapeHtml(meaning)}" placeholder="查詢中…"${known ? ' readonly' : ''}>
+      <span class="story-panel-label">${known ? `知識庫已有：<span lang="${escapeHtml(lang)}">${escapeHtml(known.word)}</span>` : '意思由 Google 翻譯，不對可以先改再加卡'}</span>
+    </div>
+    <div class="story-panel-actions">
+      ${known ? '<button type="button" class="vp-pill" data-act="goto">看卡片</button>' : '<button type="button" class="video-load-btn" data-act="add">＋ 加卡（附這句）</button>'}
+      <button type="button" class="vp-ctrl" data-act="say" aria-label="播放發音">${STORY_ICON_SPEAK}</button>
+      <button type="button" class="vp-pill" data-act="close">關閉</button>
+    </div>`;
+}
+
+function onVpWordPanelClick(e) {
+  const btn = e.target.closest('[data-act]');
+  const x = currentVpWord();
+  if (!btn || !x?.w) return;
+  const lang = getVideo(vp.videoId).lang;
+  if (btn.dataset.act === 'close') closeVpWord();
+  else if (btn.dataset.act === 'say') speakText(x.w, getLangCode(lang), btn);
+  else if (btn.dataset.act === 'goto') {
+    const known = findKnownCard(x, lang);
+    if (known) gotoStoryCard(known.id);
+  } else if (btn.dataset.act === 'add') {
+    const meaning = $('#vpWordMeaning').value.trim();
+    if (!meaning) {
+      showToast('請先填中文意思');
+      return;
+    }
+    btn.disabled = true;
+    addVpWord(x, meaning);
+  }
+}
+
+async function addVpWord(x, meaning) {
+  const v = getVideo(vp.videoId);
+  const i = vp.cur >= 0 ? vp.cur : 0;
+  const L = vp.lines[i];
+  if (!v || !L || findKnownCard(x, v.lang)) return;
+  vpWordMeanings.set(`${v.lang}|${x.w}`, meaning);
+  const reading = (vp.readings && vp.readings[i]) || '';
+  const example = [L.t, reading !== L.t ? reading : '', (vp.zh && vp.zh[i]) || ''].filter(Boolean).join('\n');
+  const card = {
+    id: generateId(), word: x.w, pronunciation: x.r && x.r !== x.w ? x.r : '', meaning,
+    example: `${example}\n\n出自影片「${v.title || 'YouTube 影片'}」${formatSecondsAsTime(Math.floor(L.s / 1000))}`,
+    category: '影片', audioUrl: '', imageUrl: '', lang: v.lang,
+    level: 0, nextReview: getToday(), createdAt: Date.now(), reviewCount: 0,
+  };
+  cards.push(card);
+  saveCardsToLocal();
+  const ok = await saveCardToNotion(card, { silent: true });
+  if (!ok) {
+    // 雲端是正本，只留在本機下次同步就會消失，乾脆撤回
+    cards = cards.filter(c => c.id !== card.id);
+    saveCardsToLocal();
+  }
+  showToast(ok ? `已加卡：${x.w}` : '加卡失敗，請確認連線後再按一次');
+  if (isVideoPlayerActive()) renderVpCurrent();
 }
 
 // ── 書籤＝存成卡片 ──
