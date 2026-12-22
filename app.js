@@ -7927,7 +7927,16 @@ const shadow = {
   recog: null, finalText: '', interimText: '', recogError: '', evaluating: false,
   result: null, // { said, score, diffHtml, note }
   discard: false, playToken: 0,
+  take: 0, // 第幾次錄：重錄之後，上一次還沒跑完的辨識和比對要作廢
+  opening: false, // 正在等麥克風
 };
+
+// 錄過就改叫「重錄」，讓人知道可以直接再錄一次
+function renderShadowRecBtn() {
+  const on = !!shadow.recorder && shadow.recorder.state === 'recording';
+  $('#shadowRecBtn').classList.toggle('recording', on);
+  $('#shadowRecLabel').textContent = on ? '停止' : shadow.opening ? '開啟麥克風…' : shadow.blobUrl ? '重錄' : '跟讀錄音';
+}
 
 function currentReviewCard() {
   return currentReviewIndex < reviewQueue.length ? reviewQueue[currentReviewIndex] : null;
@@ -7960,11 +7969,14 @@ function resetShadowBar() {
   shadow.playToken++;
   if (shadow.blobUrl) URL.revokeObjectURL(shadow.blobUrl);
   shadow.blobUrl = null;
+  shadow.take++;
   shadow.result = null;
+  shadow.evaluating = false;
   shadow.finalText = '';
   shadow.interimText = '';
   shadow.recogError = '';
   shadow.cardId = currentShadowCard()?.id || null;
+  renderShadowRecBtn();
   $('#shadowMineBtn').disabled = true;
   $('#shadowCompareBtn').disabled = true;
   renderShadowResult();
@@ -7972,7 +7984,7 @@ function resetShadowBar() {
 
 async function startShadowRecording() {
   const card = currentShadowCard();
-  if (!card) return;
+  if (!card || shadow.opening) return; // 還在等麥克風時連點，只算一次
   if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
     showToast('這個瀏覽器不支援錄音');
     return;
@@ -7984,12 +7996,23 @@ async function startShadowRecording() {
   shadow.playToken++;
   holdVpForShadow();
 
+  // 重錄：上一次的語音辨識可能還沒結束（iPhone 有時不會通知），先收掉，不然會跟這次搶麥克風
+  const oldRecog = shadow.recog;
+  shadow.recog = null;
+  shadow.take++;
+  if (oldRecog) { try { oldRecog.abort(); } catch (e) { /* ignore */ } }
+
   let stream;
+  shadow.opening = true;
+  renderShadowRecBtn();
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: true });
   } catch (err) {
-    showToast('拿不到麥克風權限，請到瀏覽器設定允許這個網站使用麥克風', 4000);
+    showToast(err?.name === 'NotAllowedError' ? '拿不到麥克風權限，請到瀏覽器設定允許這個網站使用麥克風' : '麥克風打不開，請再按一次；還是不行就重新整理頁面', 4000);
     return;
+  } finally {
+    shadow.opening = false;
+    renderShadowRecBtn();
   }
   // 等權限的時候已經換卡了
   if (currentShadowCard()?.id !== card.id) {
@@ -8007,26 +8030,54 @@ async function startShadowRecording() {
   shadow.interimText = '';
   shadow.recogError = '';
   shadow.result = null;
+  shadow.evaluating = false;
+  $('#shadowMineBtn').disabled = true;
+  $('#shadowCompareBtn').disabled = true;
 
-  const recorder = new MediaRecorder(stream);
+  const take = shadow.take;
+  const chunks = shadow.chunks; // 每次錄音各用各的，舊的資料晚到也不會混進來
+  const failed = () => {
+    stream.getTracks().forEach(t => t.stop());
+    shadow.recorder = null;
+    renderShadowRecBtn();
+    renderShadowResult();
+    showToast('錄音沒有開始，請再按一次', 4000);
+  };
+  let recorder;
+  try {
+    recorder = new MediaRecorder(stream);
+  } catch (e) { failed(); return; }
   shadow.recorder = recorder;
-  recorder.addEventListener('dataavailable', e => { if (e.data.size > 0) shadow.chunks.push(e.data); });
+  recorder.addEventListener('dataavailable', e => { if (e.data.size > 0) chunks.push(e.data); });
   recorder.addEventListener('stop', () => {
     stream.getTracks().forEach(t => t.stop());
-    if (shadow.recorder === recorder) shadow.recorder = null;
-    if (shadow.discard || shadow.cardId !== card.id) return;
-    const blob = new Blob(shadow.chunks, { type: recorder.mimeType || 'audio/webm' });
+    if (shadow.recorder === recorder) {
+      // 不一定是使用者按的停止：來電、切到別的 App 時系統會自己收走麥克風，按鈕也要恢復
+      shadow.recorder = null;
+      clearTimeout(shadow.stopTimer);
+      if (shadow.recog) { try { shadow.recog.stop(); } catch (e) { /* ignore */ } }
+      renderShadowRecBtn();
+    }
+    if (shadow.discard || shadow.take !== take || shadow.cardId !== card.id) return;
+    if (!chunks.length) {
+      renderShadowResult();
+      showToast('沒有錄到聲音，請再錄一次', 4000);
+      return;
+    }
+    const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
     shadow.blobUrl = URL.createObjectURL(blob);
+    renderShadowRecBtn();
     $('#shadowMineBtn').disabled = false;
     $('#shadowCompareBtn').disabled = false;
     renderShadowResult();
   });
-  recorder.start();
+  try {
+    recorder.start();
+  } catch (e) { failed(); return; }
 
   startShadowRecognition(card);
 
-  $('#shadowRecBtn').classList.add('recording');
-  $('#shadowRecLabel').textContent = '停止';
+  renderShadowRecBtn();
   clearTimeout(shadow.stopTimer);
   shadow.stopTimer = setTimeout(() => stopShadowRecording(false), SHADOW_MAX_MS);
   renderShadowResult();
@@ -8094,8 +8145,7 @@ function stopShadowRecording(discard) {
     if (discard) shadow.recog = null;
     try { discard ? recog.abort() : recog.stop(); } catch (e) { /* ignore */ }
   }
-  $('#shadowRecBtn').classList.remove('recording');
-  $('#shadowRecLabel').textContent = '跟讀錄音';
+  renderShadowRecBtn();
 }
 
 // 比對用的字串：去掉空白和標點、片假名轉平假名、英文轉小寫
@@ -8140,6 +8190,7 @@ function lcsMatchFlags(target, said) {
 }
 
 async function evaluateShadow(card) {
+  const take = shadow.take;
   const said = (shadow.finalText || shadow.interimText || '').trim();
   if (!said) {
     renderShadowResult();
@@ -8168,7 +8219,7 @@ async function evaluateShadow(card) {
     saidCmp = said;
   }
   shadow.loadingDict = false;
-  if (shadow.cardId !== card.id) return;
+  if (shadow.take !== take || shadow.cardId !== card.id) return;
 
   const spaced = isSpaceSeparatedLang(card.lang);
   const tUnits = spaced
@@ -8215,6 +8266,7 @@ function renderShadowResult() {
   } else if (shadow.blobUrl) {
     rows.push(`<p class="shadow-note">${SpeechRecognitionCtor ? '沒有辨識到聲音，可以按「▶ 我的」聽聽看有沒有錄到' : '這個瀏覽器不支援語音辨識，只能錄音和原音對比'}</p>`);
   }
+  if (!recording && shadow.blobUrl && sr.auto && storyShadowCard()) rows.push('<p class="shadow-note">先停在這句。可以重錄，或按「下一句」繼續</p>');
   if (shadow.recogError) rows.push(`<p class="shadow-note">${escapeHtml(shadow.recogError)}</p>`);
   box.innerHTML = rows.join('');
   box.hidden = rows.length === 0;
@@ -11439,6 +11491,7 @@ const GAME_PAINTINGS = [
   { id: 'cafe', art: 'artCafe', name: '第一夜', place: '夜晚的咖啡館', fresh: '有人請你喝第二杯咖啡，是誰？', mid: '第二杯咖啡是誰請的？' },
   { id: 'bridge', art: 'artBridge', name: '第二夜', place: '河上的橋', fresh: '字條約你今晚在橋上見', mid: '橋上的船夫還在等你' },
   { id: 'kyoto1', art: 'artKyoto', name: '京都の春', place: '櫻花水路', fresh: '長椅上有一本沒有顏色的素描本', mid: '素描本的主人還沒找到' },
+  { id: 'house', art: 'artHouse', name: '第三夜', place: '黃色的房子', fresh: '亮著燈的房間裡，沒有人', mid: '房間裡還有紙條沒找到' },
 ];
 
 // done：整幅玩完過；at：這次玩到第幾段（0 起算）
@@ -11878,7 +11931,9 @@ async function goStoryShadow(i) {
   if (!alive() || !sr.auto) return;
   // 留跟說的時間；正在錄音就等他錄完
   await sleepWhile(2000 + text.length * 180, alive);
-  while (alive() && shadow.recorder) await sleepWhile(500, alive);
+  while (alive() && (shadow.recorder || shadow.opening)) await sleepWhile(500, alive);
+  // 這句錄過音就停在這裡：要聽自己的、看分數、重錄，跳下一句會把錄音清掉。按「下一句」再接著自動播
+  if (shadow.blobUrl) return;
   if (alive() && sr.auto && sr.cur + 1 < ep.lines.length) goStoryShadow(sr.cur + 1);
 }
 
