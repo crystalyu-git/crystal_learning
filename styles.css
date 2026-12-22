@@ -6460,26 +6460,244 @@ select.form-input {
 }
 
 /* ── 故事學習 ── */
+/* 插圖用色，1 最亮、5 最暗：天空和亮部用強調色，山水和前景用主題底色 */
+.story-art {
+  --art-hue: var(--accent-primary);
+  --art-deep: color-mix(in srgb, var(--bg-primary) 42%, black);
+  --art-1: color-mix(in srgb, var(--art-hue) 28%, white);
+  --art-2: color-mix(in srgb, var(--art-hue) 82%, white);
+  --art-3: color-mix(in srgb, var(--art-hue) 74%, black);
+  --art-4: color-mix(in srgb, var(--art-hue) 16%, color-mix(in srgb, var(--bg-primary) 74%, black));
+  --art-5: color-mix(in srgb, var(--art-hue) 8%, var(--art-deep));
+}
+
+.story-art.tone-1 {
+  --art-hue: var(--accent-secondary);
+}
+
+.story-art.tone-2 {
+  --art-hue: color-mix(in srgb, var(--accent-primary), var(--accent-secondary));
+}
+
+.art-defs {
+  position: absolute;
+}
+
+/* <use> 複製出來的圖吃不到帶父層的選擇器，這裡只能用單一 class */
+.art-fill1 { fill: var(--art-1); }
+.art-fill2 { fill: var(--art-2); }
+.art-fill3 { fill: color-mix(in srgb, var(--art-3) 50%, var(--art-4)); }
+.art-fill4 { fill: var(--art-4); }
+.art-fill5 { fill: var(--art-5); }
+
+.art-stroke1 { stroke: var(--art-1); }
+.art-stroke2 { stroke: var(--art-2); }
+.art-stroke3 { stroke: var(--art-3); }
+.art-stroke4 { stroke: var(--art-4); }
+.art-stroke5 { stroke: var(--art-5); }
+
+.art-line,
+.art-dab {
+  fill: none;
+  stroke-linecap: round;
+}
+
+/* 筆觸 */
+.art-dab {
+  opacity: 0.6;
+}
+
 .story-game {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin-bottom: 20px;
-  padding: 16px 20px;
-  border-radius: 14px;
-  background: linear-gradient(100deg, #16296e, #2f6cc4);
-  color: #fff;
+  width: 100%;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-lg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  background: var(--art-5);
+  color: var(--art-1);
   text-decoration: none;
+  overflow: hidden;
+}
+
+.story-game-art {
+  display: block;
+  width: 100%;
+  height: 170px;
+  background: var(--art-3);
+}
+
+.story-game-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
+  padding: 1.1rem 1.35rem 1.35rem;
+  line-height: 1.6;
 }
 
 .story-game strong {
-  color: #ffd84a;
-  font-size: 1.1rem;
+  color: #fff;
+  font-size: 1.3rem;
+  line-height: 1.35;
+}
+
+.story-game-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--art-2);
+}
+
+.story-game-meta {
+  font-size: 0.85rem;
+  opacity: 0.85;
+}
+
+.story-game-go {
+  margin-top: 0.6rem;
+  padding: 0.6rem 1.3rem;
+  border-radius: var(--radius-md);
+  background: var(--art-1);
+  color: var(--art-5);
+  font-weight: 700;
+}
+
+.story-game:hover .story-game-go {
+  background: #fff;
 }
 
 .story-game:focus-visible {
-  outline: 3px solid #ffd84a;
-  outline-offset: 2px;
+  outline: 3px solid var(--accent-primary);
+  outline-offset: 3px;
+}
+
+@media (min-width: 720px) {
+  .story-game {
+    flex-direction: row-reverse;
+  }
+
+  .story-game-art {
+    flex: 1.3;
+    width: auto;
+    min-width: 0;
+    height: auto;
+    min-height: 220px;
+  }
+
+  .story-game-body {
+    flex: 1;
+    justify-content: center;
+    padding: 1.5rem 1.75rem;
+  }
+}
+
+.today-scene {
+  margin-bottom: 1.75rem;
+}
+
+.today-other {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 0.35rem;
+  padding: 0 0.25rem;
+  border: none;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.today-other span {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.today-other:hover {
+  color: var(--text-primary);
+}
+
+/* 遊戲畫廊 */
+.game-gallery {
+  margin-bottom: 1.75rem;
+}
+
+.game-gallery h2 {
+  margin-bottom: 0.25rem;
+  font-size: 1.2rem;
+}
+
+.game-row {
+  display: flex;
+  gap: 1rem;
+  margin-top: 0.85rem;
+  padding: 4px;
+  margin-inline: -4px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: 4px;
+}
+
+.game-card {
+  flex: 1 0 236px;
+  max-width: 340px;
+  display: flex;
+  flex-direction: column;
+  scroll-snap-align: start;
+  border-radius: var(--radius-lg);
+  background: var(--art-5);
+  color: var(--art-1);
+  text-decoration: none;
+  overflow: hidden;
+}
+
+.game-card:focus-visible {
+  outline: 3px solid var(--accent-primary);
+  outline-offset: 1px;
+}
+
+.game-paint {
+  position: relative;
+  height: 160px;
+}
+
+.game-paint svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--art-3);
+}
+
+.game-paint .is-faded {
+  filter: grayscale(1) contrast(0.45) brightness(1.35);
+}
+
+/* 恢復的顏色從左邊刷過來，邊緣是斜的 */
+.game-paint .is-back {
+  clip-path: polygon(0 0, calc(var(--color) + 14px) 0, calc(var(--color) - 4px) 35%, calc(var(--color) + 8px) 60%, calc(var(--color) - 14px) 100%, 0 100%);
+}
+
+.game-paint[style*="100%"] .is-back {
+  clip-path: none;
+}
+
+.game-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.85rem 1rem 1rem;
+  font-size: 0.85rem;
+}
+
+.game-card-body strong {
+  font-size: 1.1rem;
+  color: #fff;
 }
 
 .story-continue {
@@ -6541,16 +6759,40 @@ select.form-input {
 }
 
 .story-cover {
+  position: relative;
   flex: none;
-  width: 64px;
-  height: 84px;
+  width: 78px;
+  height: 102px;
   border-radius: var(--radius-sm);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.8rem;
+  background: var(--art-3);
+  overflow: hidden;
+}
+
+.story-cover svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.story-cover.is-flip svg {
+  transform: scaleX(-1);
+}
+
+/* 書名的一個字，像蓋在畫角落的印章 */
+.story-mark {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  background: var(--art-1);
+  color: var(--art-5);
+  font-size: 0.9rem;
   font-weight: 700;
-  color: #fff;
+  line-height: 1;
 }
 
 .story-level {

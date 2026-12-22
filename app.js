@@ -2953,7 +2953,7 @@ function updateDashboard() {
 
   renderReviewScope();
   renderCheckinToday();
-  renderStoryContinue('#dashStoryContinue');
+  renderTodayScene();
   loadBreakStats();
 }
 
@@ -11117,7 +11117,12 @@ const STORY_LIST_KEY = 'crystal_stories';
 const STORY_PROGRESS_KEY = 'crystal_story_progress';
 const STORY_CARD_MAX_CHARS = 48000; // Google 試算表一格上限 5 萬字
 const STORY_CARD_TAG = '故事';
-const STORY_COLORS = ['#4338ca', '#0f766e', '#9d174d', '#b45309', '#1d4ed8', '#6d28d9'];
+// 封面插圖：依故事的主題挑，都不符合就用日常（圖在 index.html 的 .art-defs）
+const STORY_ARTS = [
+  ['artFood', /餐|食|料理|咖啡|美食|居酒屋|food|restaurant|cafe|cook/i],
+  ['artWork', /職場|工作|上班|公司|商務|面試|work|office|business|job/i],
+  ['artTravel', /旅|觀光|機場|飯店|交通|車站|travel|trip|airport|hotel/i],
+];
 const STORY_RUBY_RE = /(?:｜([^《》｜]+)|([\u3400-\u9FFF\uF900-\uFAFF々〆ヵヶ]+))《([^《》]+)》/g;
 const STORY_QUIZ_COUNT = 3;
 
@@ -11414,17 +11419,113 @@ function lastReadStory() {
     .sort((a, b) => getStoryProgress(b.id).at - getStoryProgress(a.id).at)[0] || null;
 }
 
-function storyColor(story) {
+function storyArt(story) {
   let h = 0;
   for (const ch of story.id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return STORY_COLORS[h % STORY_COLORS.length];
+  const id = (STORY_ARTS.find(([, re]) => re.test(story.theme || '')) || ['artDaily'])[0];
+  // 同主題的故事用色調和左右翻面區分
+  return { id, tone: `tone-${h % 3}`, flip: h % 2 === 1 };
 }
 
 function storyCoverHtml(story) {
-  return `<span class="story-cover" style="background:${storyColor(story)}" lang="${escapeHtml(story.lang)}" aria-hidden="true">${escapeHtml(story.mark || [...story.title][0])}</span>`;
+  const art = storyArt(story);
+  return `<span class="story-cover story-art ${art.tone}${art.flip ? ' is-flip' : ''}" aria-hidden="true"><svg><use href="#${art.id}"/></svg><span class="story-mark" lang="${escapeHtml(story.lang)}">${escapeHtml(story.mark || [...story.title][0])}</span></span>`;
 }
 
-// ── 書架、儀表板的「繼續讀」 ──
+// ── 遊戲（game.html）的畫 ──
+// 順序照推出先後；game.html 的 NIGHTS 加一幅時，這裡也要加一筆，圖畫在 index.html 的 .art-defs
+const GAME_PARTS = 6;
+const GAME_PAINTINGS = [
+  { id: 'cafe', art: 'artCafe', name: '第一夜', place: '夜晚的咖啡館', fresh: '有人請你喝第二杯咖啡，是誰？', mid: '第二杯咖啡是誰請的？' },
+  { id: 'bridge', art: 'artBridge', name: '第二夜', place: '河上的橋', fresh: '字條約你今晚在橋上見', mid: '橋上的船夫還在等你' },
+  { id: 'kyoto1', art: 'artKyoto', name: '京都の春', place: '櫻花水路', fresh: '長椅上有一本沒有顏色的素描本', mid: '素描本的主人還沒找到' },
+];
+
+// done：整幅玩完過；at：這次玩到第幾段（0 起算）
+function gameProgress(p) {
+  const key = `crystal_game_${p.id}_step`;
+  const at = Math.min(Math.max(parseInt(localStorage.getItem(key)) || 0, 0), GAME_PARTS - 1);
+  return { at, done: !!localStorage.getItem(`${key}_done`) };
+}
+
+// 遊戲只有日文，選了其他語系就不出現
+function gameInScope() {
+  return currentLangFilter === 'all' || currentLangFilter === getLangLabel('ja-JP');
+}
+
+function renderGameGallery() {
+  const box = $('#gameGallery');
+  box.hidden = !gameInScope();
+  if (box.hidden) return;
+  const list = GAME_PAINTINGS.map(p => ({ p, ...gameProgress(p) }));
+  // 玩到一半的排最前面，再來是還沒玩的，玩完的在後面
+  const rank = x => x.at ? 0 : x.done ? 2 : 1;
+  list.sort((a, b) => rank(a) - rank(b));
+  box.innerHTML = `<h2>走進畫裡</h2>
+    <p class="story-hint">畫褪色了。跟畫裡的人說日文，顏色就會一塊一塊回來。一幅約 5 分鐘。</p>
+    <div class="game-row">${list.map(({ p, at, done }) => {
+      const color = done ? 100 : Math.round(at / GAME_PARTS * 100);
+      const state = at ? `玩到第 ${at + 1} 段，共 ${GAME_PARTS} 段` : done ? '顏色全部回來了' : '還沒玩';
+      return `<a class="game-card story-art" href="game.html#${p.id}">
+        <span class="game-paint" style="--color:${color}%" aria-hidden="true">
+          <svg class="is-faded"><use href="#${p.art}"/></svg>
+          ${color ? `<svg class="is-back"><use href="#${p.art}"/></svg>` : ''}
+        </span>
+        <span class="game-card-body"><span>${p.name}</span><strong>${p.place}</strong><span>${state}</span></span>
+      </a>`;
+    }).join('')}</div>`;
+}
+
+// ── 儀表板「今天的一幕」 ──
+function gameScene(p, at) {
+  return { type: 'game', p, label: at ? '接著玩' : '走進畫裡玩日文', title: at ? p.mid : p.fresh,
+    meta: `${p.name}・${p.place}，${at ? `玩到第 ${at + 1} 段` : '約 5 分鐘'}`, go: at ? '回到畫裡' : '走進畫裡', link: `玩遊戲：${p.place}` };
+}
+
+function storyScene(s) {
+  const st = storyStats(s);
+  const ep = s.eps[st.ep];
+  // 用這一話的第一句當標題，讓人想知道後面
+  const first = String(ep.lines?.[0]?.zh || '').match(/^[^。！？!?]*[。！？!?]?/)[0];
+  return { type: 'story', s, ep: st.ep, label: st.started ? '接著讀' : '讀一個新故事', title: first || s.titleZh || s.title,
+    meta: `${s.title}，第 ${st.ep + 1} 話，共 ${st.total} 話`, go: st.started ? '接著讀' : '開始讀', link: `讀故事：${s.title}` };
+}
+
+function renderTodayScene() {
+  const box = $('#todayScene');
+  if (!box) return;
+  const day = Math.floor(new Date().setHours(0, 0, 0, 0) / 86400000);
+  const daily = list => list.length ? list[day % list.length] : null;
+  const paints = gameInScope() ? GAME_PAINTINGS.map(p => ({ p, ...gameProgress(p) })) : [];
+  const midGame = paints.find(x => x.at);
+  const midStory = lastReadStory();
+  const newStory = daily(storiesInScope().filter(s => s.eps.length && !storyStats(s).started));
+  const freshGames = paints.filter(x => !x.done);
+  const anyGame = midGame || daily(freshGames.length ? freshGames : paints);
+  const game = anyGame && gameScene(anyGame.p, anyGame.at);
+  const story = (midStory || newStory) && storyScene(midStory || newStory);
+  // 玩到一半 > 讀到一半 > 還沒玩或還沒讀的輪流 > 重玩
+  const storyFirst = !midGame && story && (midStory || !freshGames.length || day % 2 === 1);
+  const [main, other] = storyFirst ? [story, game] : [game || story, game ? story : null];
+  box.hidden = !main;
+  if (!main) { box.innerHTML = ''; return; }
+  const open = (x, cls) => x.type === 'game'
+    ? [`<a class="${cls}" href="game.html#${x.p.id}">`, '</a>']
+    : [`<button type="button" class="${cls} story-continue-btn" data-id="${escapeHtml(x.s.id)}" data-ep="${x.ep}">`, '</button>'];
+  const art = main.type === 'story' ? storyArt(main.s) : null;
+  const [a, z] = open(main, `story-game story-art ${art ? art.tone : ''}`);
+  box.innerHTML = `${a}
+      <svg class="story-game-art" aria-hidden="true"${art ? ' viewBox="-130 8 388 160" preserveAspectRatio="xMidYMax slice"' : ''}><use href="#${art ? art.id : main.p.art}"${art ? ' width="128" height="168"' : ''}/></svg>
+      <span class="story-game-body">
+        <span class="story-game-label">${main.label}</span>
+        <strong>${escapeHtml(main.title)}</strong>
+        <span class="story-game-meta">${escapeHtml(main.meta)}</span>
+        <span class="story-game-go">${main.go}</span>
+      </span>
+    ${z}${other ? open(other, 'today-other').join(`<span>${escapeHtml(other.link)}</span>`) : ''}`;
+}
+
+// ── 書架、故事頁的「繼續讀」 ──
 function storyContinueHtml(story) {
   const st = storyStats(story);
   const ep = story.eps[st.ep];
@@ -11451,6 +11552,7 @@ function renderStoryShelf() {
   if (!box) return;
   $('#storyTitleLang').textContent = currentLangFilter === 'all' ? '' : ` - ${getLangLabel(currentLangFilter)}`;
   renderStoryContinue('#storyContinue');
+  renderGameGallery();
   const list = storiesInScope();
   $('#storyEmpty').hidden = list.length > 0;
   // 程度由淺到深：N5 → N1、A1 → C2。N 開頭的數字越大越簡單，要反過來排
@@ -11881,7 +11983,7 @@ async function onStoryEndClick(e) {
 }
 
 function refreshStoryViews() {
-  renderStoryContinue('#dashStoryContinue');
+  renderTodayScene();
   if ($('#storyView')?.classList.contains('active')) renderStoryShelf();
   if ($('#storySeriesView')?.classList.contains('active')) renderStorySeries();
 }
@@ -11901,7 +12003,9 @@ function initStory() {
     if (b) openStoryEpisode(b.dataset.id, Number(b.dataset.ep));
   };
   $('#storyContinue').addEventListener('click', onContinue);
-  $('#dashStoryContinue').addEventListener('click', onContinue);
+  $('#todayScene').addEventListener('click', onContinue);
+  // 從遊戲按上一頁回來時，瀏覽器會直接拿舊畫面，要重畫一次才看得到新進度
+  window.addEventListener('pageshow', e => { if (e.persisted) refreshStoryViews(); });
   $('#storyShelf').addEventListener('click', e => {
     const b = e.target.closest('.story-book');
     if (b) openStorySeries(b.dataset.id);

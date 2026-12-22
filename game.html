@@ -2,8 +2,8 @@
 <html lang="zh-TW">
 <head>
 <meta charset="UTF-8">
-<title>夜晚的咖啡館</title>
-<meta name="claude:search" content="A short Japanese-learning story game for phones, played one night at a time. You walk into a faded 3D painting (a night café, then a bridge over a starlit river), answer people in beginner (N5) Japanese and light paper lanterns by recalling words; each solved scene brings back the colour. Van Gogh style brush strokes drawn live in WebGL; visual novel, language quest.">
+<title>走進畫裡玩日文</title>
+<meta name="claude:search" content="A short Japanese-learning story game for phones, played one painting at a time. You walk into a faded 3D painting (a night café, a bridge over a starlit river, a Kyoto canal path in cherry blossom), talk to people in beginner (N5) Japanese and recall words; each solved scene brings back the colour. Van Gogh style brush strokes drawn live in WebGL; visual novel, language quest.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Klee+One:wght@400;600&display=swap">
 <style>
@@ -43,6 +43,8 @@ rt { font-size: 12px; font-weight: 400; color: var(--soft); }
 .tiles.slot { border-bottom: 2px solid var(--ink); padding-bottom: 8px; }
 .tiles button { padding: 4px 14px; border-radius: 10px; background: #fff; box-shadow: inset 0 0 0 1px var(--line); font-size: 19px; }
 #mute { margin: 8px 0 0; font-size: 14px; color: var(--bad); }
+#acts h2 { margin: 6px 0 0; font-size: 16px; }
+#acts h2 span { font: 14px -apple-system, "PingFang TC", sans-serif; color: var(--soft); }
 #acts > a { display: grid; place-items: center; min-height: 44px; color: var(--blue); }
 #words { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 10px 0 0; padding: 0; list-style: none; font-size: 15px; }
 h1 { font-size: 34px; line-height: 1.15; margin: 4px 0 2px; }
@@ -62,9 +64,8 @@ h1 { font-size: 34px; line-height: 1.15; margin: 4px 0 2px; }
 <div id="spots"></div>
 <main id="panel">
   <div id="start">
-    <h1 class="jp">二杯目のコーヒー</h1>
-    <p class="sub">第二杯咖啡。日文 N5，一夜約 5 分鐘</p>
-    <p>這幅畫褪色了。走進去，用日文跟店裡的人說話，顏色會一塊一塊回來。</p>
+    <h1>走進畫裡玩日文</h1>
+    <p>這些畫褪色了。走進去，用日文跟裡面的人說話，顏色會一塊一塊回來。一幅約 5 分鐘。</p>
     <div id="startActs"></div>
   </div>
   <div id="play" hidden>
@@ -107,11 +108,12 @@ const rr = (a, b) => a + (b - a) * rnd();
    region：第幾塊顏色（0 一開始就有色）；group：0 固定、1 店員、2 客人、3 咖啡、4 字條 */
 const strokes = [], tris = [];
 const LAMP = [-3.4, 3.1, -0.6];
-let lamps = [LAMP];
+let lamps = [LAMP], sun = null; // sun：白天的光線方向，有值時不看燈
 const EYE = [1, 2, 8];
 const shade = (o, p, n) => {
   const w = o.at ? add(p, o.at) : p;
-  const k = o.k ?? clamp(lamps.reduce((t, q) => { const L = sub(q, w), d = len(L); return t + (Math.max(0, dot(n, L) / d) * .85 + .15) * 26 / (d * d + 9); }, 0), 0, 1);
+  const k = o.k ?? (sun ? clamp(dot(n, sun) * .5 + .45, 0, 1)
+    : clamp(lamps.reduce((t, q) => { const L = sub(q, w), d = len(L); return t + (Math.max(0, dot(n, L) / d) * .85 + .15) * 26 / (d * d + 9); }, 0), 0, 1));
   return mix(o.dark, o.light, clamp(k + rr(-.13, .13), 0, 1));
 };
 const stroke = (c, T, N, l, w, col, o) => {
@@ -254,7 +256,7 @@ const STARS = [[.36, .62, .17, 1], [-.12, .5, .07], [.1, .78, .08], [-.4, .7, .0
 const SWIRL = [[-.2, .62, .24, 2.6], [.12, .5, .15, -2.4], [-.7, .62, .25, -2], [.75, .6, .22, 2.2], [1.4, .7, .3, 2], [-1.4, .7, .3, -2]];
 const DIPPER = [[-.62, .5, .06], [-.42, .58, .06], [-.24, .6, .065], [-.04, .56, .06], [.02, .4, .065], [.26, .38, .06], [.3, .56, .075], [.6, .78, .08], [-.75, .85, .08], [.1, .85, .07], [.72, .4, .05], [1.2, .6, .08], [-1.3, .6, .08], [0, 1.15, .1]]; // 第二夜：北斗七星
 const R = 60, skyCol = ['#16296e', '#1f45a4', '#2f6cc4', '#5b9bd2', '#9cc3cf'].map(hex);
-function buildSky(list) {
+function buildSky(list, pal = skyCol) {
 for (let i = 0; i < 13500; i++) {
   const az = i % 6 ? rr(-1.5, 1.5) : rr(-3.14, 3.14), el = Math.asin(rr(-.02, .99));
   const d = [Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)];
@@ -271,7 +273,7 @@ for (let i = 0; i < 13500; i++) {
   const T = norm(add(mul(E, vx), N, vy));
   const band = clamp(glow * 1.5 + .9 + Math.sin(el * 15 + az * 4) * .9 + rr(-.6, .6) + (1 - el) * .5, 0, 3.99);
   const col = inStar ? (sd < .45 ? mix(hex('#fff3a8'), hex('#ffc928'), rnd()) : mix(hex('#f6c53a'), hex('#8fc0c4'), clamp((sd - .4) * 1.2, 0, 1)))
-    : mix(skyCol[Math.floor(band)], skyCol[Math.floor(band) + 1], band % 1);
+    : mix(pal[Math.floor(band)], pal[Math.floor(band) + 1], band % 1);
   const k = inStar ? .5 : 1;
   stroke(mul(d, R - rnd() * 1.5), T, mul(d, -1), rr(3, 5.2) * k, rr(.65, 1.05) * (inStar ? .7 : 1), col, { region: inStar ? 6 : 5, flow: 1 });
   if (inStar) for (let j = 0; j < 3; j++) { // 星星周圍補密
@@ -283,7 +285,7 @@ for (let i = 0; i < 13500; i++) {
 }
 for (let i = 0; i < 32; i++) for (let j = 0; j < 8; j++) {
   const P = (a, b) => { const A = a / 32 * 6.2832, B = b / 8 * 1.62 - .05; return [Math.sin(A) * Math.cos(B) * (R + 3), Math.sin(B) * (R + 3), -Math.cos(A) * Math.cos(B) * (R + 3)]; };
-  const o = { dark: skyCol[0], light: skyCol[2], k: .6 - j * .06, region: 5 };
+  const o = { dark: pal[0], light: pal[2], k: .6 - j * .06, region: 5 };
   tri(P(i, j), P(i + 1, j), P(i + 1, j + 1), [0, 1, 0], o); tri(P(i, j), P(i + 1, j + 1), P(i, j + 1), [0, 1, 0], o);
 }
 
@@ -417,11 +419,119 @@ function buildPicture() {
   for (let i = 0; i < 14; i++) P(.1 + rr(-.03, .03), -.12 + rr(-.07, .05), .06, .025, '#a5321f', 1.5); // 坐在位子上的你
   P(.1, -.03, .05, .045, '#f6c79a'); P(.1, -.03, .05, .045, '#f6c79a', 1.5);
 }
+/* ───────── 京都的春天：第一幅，櫻花水路 ─────────
+   1 茶屋、2 小路與草地、3 水路與石橋、4 櫻花樹、5 天空、6 遠山、塔與太陽、7 花苞 */
+const DAY = ['#4f9fb0', '#6fbcc4', '#93d0cf', '#bfe3d8', '#f1f3e2'].map(hex);
+function buildCanal() {
+  const grass = M('#4f8a4a', '#b9cf5a', { region: 2, len: .4, wid: .11, dir: p => 1.2 + Math.sin(p[0] + p[2]) * .4 });
+  const path = M('#a08a74', '#f0dcb4', { region: 2, len: .36, wid: .13, dir: p => Math.sin(p[0] * 1.3 + p[2] * .8) * .4 });
+  quad([-22, -.06, 17], [21, 0, 0], [0, 0, -54], { ...grass, cover: .8 }); quad([1.6, -.06, 17], [21, 0, 0], [0, 0, -54], { ...grass, cover: .8 });
+  quad([-10, 0, 17], [5.4, 0, 0], [0, 0, -50], grass); quad([-4.7, .02, 17], [3.7, 0, 0], [0, 0, -50], path);
+  quad([1.6, .02, 17], [1.6, 0, 0], [0, 0, -50], grass); quad([3.1, .03, 17], [2.6, 0, 0], [0, 0, -50], path); quad([5.6, 0, 17], [6, 0, 0], [0, 0, -50], grass);
+  // 水路
+  const wall = M('#6a6a7c', '#c9bda4', { region: 3, len: .4, wid: .14 });
+  quad([-1, -1.1, 17], [0, 0, -50], [0, 1.12, 0], wall); quad([1.6, -1.1, -33], [0, 0, 50], [0, 1.12, 0], { ...wall });
+  quad([-1.15, .05, 17], [.3, 0, 0], [0, 0, -50], wall); quad([1.45, .05, 17], [.3, 0, 0], [0, 0, -50], wall);
+  quad([-1, -.75, 17], [2.6, 0, 0], [0, 0, -50], M('#2f7f96', '#8fd0cc', { region: 3, len: .6, wid: .1, k: .45, flow: 2, dir: () => 1.57, cover: 2.4 }));
+  for (let i = 0; i < 420; i++) { const z = 14 - Math.pow(rnd(), .8) * 40, q = far([0, 0, z]); stroke([rr(-.85, 1.45), -.7, z], [1, 0, rr(-.4, .4)], [0, 1, 0], .16 * q, .08 * q, mix(hex('#f6a9c0'), hex('#fff3f2'), rnd()), { region: 3, flow: 2 }); } // 花筏
+  // 石橋
+  const rail = M('#a82f22', '#f0633c', { region: 2, len: .3, wid: .08 }), stone = M('#7c7686', '#e2d6bc', { region: 2, len: .34, wid: .11 });
+  for (let i = 0; i < 7; i++) { const x = -1.5 + i * .6, y = .12 + Math.sin((i + .5) / 7 * 3.1416) * .32; box(x + .3 - .05, y - .22, -6, .62, .24, 2, stone); for (const z of [-6.95, -5.05]) { box(x + .25, y + .42, z, .64, .1, .1, rail); if (i % 2 === 0) box(x + .25, y, z, .1, .62, .1, rail); } }
+  // 對岸的房子和路牌
+  for (const [z, h] of [[-1, 3], [-6.4, 2.6], [-11.6, 3.2]]) { box(15, 0, z, 4, h, 4.6, M('#6a4a34', '#c89a68', { region: 2, len: .6, wid: .16, dir: () => 1.5 })); quad([12.4, h - .1, z - 2.6], [0, 0, 5.2], [2.6, 1.5, 0], M('#3f4a5e', '#8c9aa6', { region: 2, len: .6, wid: .17, k: .5 })); quad([12.95, .8, z - 1.2], [0, 0, 2.2], [0, 1.1, 0], M('#e6cf9c', '#fff6da', { region: 2, len: .4, wid: .14, k: .7 })); }
+  lathe([5.9, 0, -6], .06, .05, 1.9, M('#5a3826', '#a06a3a', { region: 2, len: .3, wid: .05 }));
+  for (const [y, z] of [[1.55, -6.35], [1.2, -5.65]]) box(5.85, y, z, .06, .26, .9, M('#8a5a34', '#e8c48a', { region: 2, len: .22, wid: .06, k: .7 }));
+  // 遠山與塔、太陽在天空那邊
+  for (let i = 0; i < 9; i++) ball([-40 + i * 10, -2, -50 - i % 2 * 4], [9, 7 + (i * 37 % 5), 4], M('#3f7f8a', '#8fc0a0', { region: 6, len: 1.9, wid: .5, k: .45, tilt: .6 }));
+  for (let i = 0; i < 5; i++) {
+    const w = 3.6 - i * .42, y = 2.6 + i * 1.75;
+    box(1, y, -36, w * .6, 1.2, w * .6, M('#a8402a', '#e8794a', { region: 6, len: .6, wid: .18, k: .55 }));
+    lathe([1, y + 1.1, -36], w * .82, w * .3, .65, M('#3a4a5c', '#7f98a0', { region: 6, len: .8, wid: .2, k: .45, cap: 1 }));
+  }
+  lathe([1, 11.2, -36], .1, .05, 2.4, M('#8a5a2a', '#e0b05a', { region: 6, len: .6, wid: .12, k: .7 }));
+  // 茶屋
+  const wood = M('#5a3826', '#b5794a', { region: 1, len: .45, wid: .11, dir: () => 1.5 }), paper = M('#e6cf9c', '#fff6da', { region: 1, len: .32, wid: .11, k: .7 });
+  box(-7.4, 0, -1.6, 3.4, 2.7, 6, wood);
+  for (const z of [.9, -.5, -3.3]) { quad([-5.66, .75, z], [0, 0, -1.1], [0, 1.45, 0], paper); for (let i = 1; i < 3; i++) quad([-5.6, .75, z - i * .37], [0, 0, -.06], [0, 1.45, 0], wood); }
+  quad([-5.64, 0, -1.75], [0, 0, -1.3], [0, 2.3, 0], M('#2c2430', '#5a4438', { region: 1, len: .4, wid: .12 }));
+  for (let i = 0; i < 3; i++) quad([-5.5, 1.45, -1.76 - i * .43], [0, 0, -.4], [0, .85, 0], M('#24508e', '#4a86c8', { region: 1, len: .3, wid: .09, dir: () => 1.5 })); // 暖簾
+  quad([-4.9, 2.5, 1.9], [0, 0, -7], [-2.6, 1.5, 0], M('#3f4a5e', '#8c9aa6', { region: 1, len: .5, wid: .14, dir: () => 1.57 }));
+  quad([-4.9, 2.46, -5.1], [0, 0, 7], [-1, .3, 0], wood);
+  // 紅傘與長椅
+  const red = M('#b8322a', '#f2603c', { region: 1, len: .34, wid: .1 });
+  lathe([-4.5, 0, 3.6], .035, .035, 2.7, M('#5a3826', '#a06a3a', { region: 1, len: .3, wid: .05 }));
+  lathe([-4.5, 2.25, 3.6], 1.25, .05, .55, { ...red, cover: 3 });
+  box(-3.9, .4, 2.6, .8, .08, 1.8, { ...red, len: .24, wid: .07 });
+  for (const x of [-4.2, -3.6]) for (const z of [1.85, 3.35]) box(x, 0, z, .07, .42, .07, { ...wood, len: .2, wid: .05 });
+  // 櫻花樹：深色彎枝，淡粉和白的花
+  const tree = (x, z, h, r, more) => {
+    lathe([x, 0, z], .13 * r + .05, .08 * r, h, M('#3a2a3a', '#8a6252', { region: 4, len: .4, wid: .09, tilt: .25 }));
+    const pinks = [['#e88aa8', '#ffd9df'], ['#f0a4b8', '#fff4f0'], ['#dd7f9e', '#ffc9d2']];
+    [[0, .35, 0, 1], [-.85, 0, .2, .75], [.85, .05, -.1, .8], ...(more ? [[.1, .15, .9, .75], [-.4, .75, -.3, .7], [.6, .7, .3, .7]] : [])].forEach(([a, b, c, q], i) =>
+      ball([x + a * r, h + b * r, z + c * r], [r * q, r * q * .72, r * q], M(...pinks[i % 3], { region: 4, len: .27 * far([x, 0, z]), wid: .13 * far([x, 0, z]), tilt: rr(0, 1.5), cover: 2.2 })));
+  };
+  tree(-5.4, -7.5, 2.8, 1.3); tree(-5.2, -14, 3, 1.5); tree(-5, -22, 3, 1.6); tree(7, 3, 3, 1.4); tree(2.6, -22, 3, 1.5); tree(6.6, -3.2, 2.7, 1.2);
+  tree(4.4, -14.5, 3.3, 2.1, 1); // 畫裡的那棵大樹
+  for (let i = 0; i < 260; i++) { const z = 9 - rnd() * 26, q = far([0, 0, z]); stroke([rr(-6, 7), rr(0, 5), z], norm([1, rr(-.6, .6), rr(-.5, .5)]), norm([rr(-.4, .4), .4, 1]), .1 * q, .055 * q, mix(hex('#f6a9c0'), hex('#ffffff'), rnd()), { region: 4, flow: 3 }); }
+  // 大樹旁的石頭和長椅
+  ball([2.5, .12, -10.6], [.5, .38, .42], M('#5f6470', '#c8c4b4', { region: 2, len: .22, wid: .08 }));
+  box(6.3, .4, -11.2, .7, .08, 1.7, M('#5a3826', '#c08a56', { region: 2, len: .3, wid: .08 }));
+  for (const z of [-11.9, -10.5]) box(6.3, 0, z, .5, .4, .08, M('#5a3826', '#a06a3a', { region: 2, len: .2, wid: .06 }));
+}
+/* 茶屋的婆婆 */
+function buildGranny() {
+  const B = { region: 1, group: 1, len: .18, wid: .05 };
+  lathe([0, 0, 0], .2, .23, .85, M('#54477e', '#a08fc4', { ...B, k: .55 })); lathe([0, .8, 0], .24, .2, .42, M('#54477e', '#a08fc4', { ...B, k: .6, sz: .8 }));
+  lathe([0, .22, .05], .245, .235, .68, M('#d9cdb4', '#fffaf0', { ...B, k: .75, sz: .95 }));
+  lathe([0, .84, 0], .245, .245, .15, M('#c8662a', '#f0a84a', { ...B, k: .6, tilt: 1.57 }));
+  ball([0, 1.2, 0], [.23, .09, .16], M('#54477e', '#a08fc4', { ...B, k: .6 }));
+  for (const x of [-1, 1]) { lathe([x * .25, .82, .09], .1, .075, .38, M('#54477e', '#a08fc4', { ...B, k: .6 })); ball([x * .16, .86, .2], [.055, .055, .055], M('#c98a62', '#f6cfa8', { ...B, k: .7, len: .08, wid: .035 })); }
+  ball([0, 1.42, 0], [.135, .16, .14], M('#c98a62', '#fbd8b4', { ...B, k: .78, len: .1, wid: .04, cover: 3 }));
+  ball([0, 1.5, -.045], [.155, .13, .14], M('#9a9cac', '#f2f2f4', { ...B, k: .6, len: .13, wid: .035, cover: 3 })); ball([0, 1.66, -.07], [.075, .065, .075], M('#9a9cac', '#ffffff', { ...B, k: .6, len: .08, wid: .03, cover: 3 }));
+  for (const x of [-1, 1]) { mark([x * .05, 1.435, .15], [1, x * -.35, 0], .055, .018, '#3a2430', B); mark([x * .085, 1.385, .135], [1, 0, 0], .045, .035, '#f2a08c', B); }
+  mark([0, 1.355, .15], [1, 0, 0], .06, .018, '#b5483a', B); mark([0, 1.4, .155], [0, 1, 0], .04, .02, '#dea27c', B);
+}
+/* 三花貓，脖子上綁著信 */
+function buildCat() {
+  const B = { region: 0, group: 2, len: .11, wid: .035, cover: 3 }, w = M('#d8cdbc', '#ffffff', { ...B, k: .75 }), o = M('#c8662a', '#f0a04a', { ...B, k: .6 }), d = M('#2a2430', '#5a4a4a', { ...B, k: .5 });
+  ball([0, .24, 0], [.15, .22, .17], w); ball([.08, .3, -.05], [.1, .13, .13], o); ball([-.08, .2, -.08], [.09, .12, .1], d);
+  ball([0, .52, .05], [.13, .115, .12], w); ball([.06, .56, .03], [.085, .085, .1], o);
+  for (const x of [-1, 1]) { lathe([x * .08, .59, .04], .045, .005, .1, { ...(x > 0 ? o : d), len: .08, wid: .03 }); lathe([x * .07, 0, .12], .035, .04, .2, w); mark([x * .05, .53, .17], [0, 1, 0], .035, .022, '#2b4a2a', B); }
+  mark([0, .49, .18], [1, 0, 0], .025, .018, '#e07a7a', B); lathe([.12, .04, -.14], .03, .025, .42, { ...o, tilt: .3 });
+  quad([-.08, .33, .19], [.16, 0, 0], [0, .1, 0], M('#e8dcb8', '#fffdf0', { ...B, k: .85, len: .07, wid: .025 })); mark([0, .38, .24], [1, 0, 0], .1, .012, '#c2321f', B);
+}
+/* 花苞：想起一個字，就開一枝花 */
+function buildBud() {
+  const B = { region: 0, group: 3 };
+  for (let i = 0; i < 9; i++) for (let j = 0; j < 3; j++) stroke([-.9 + i * .16, .28 - Math.pow(i / 8, 1.5) * .3 + rr(-.015, .015), rr(-.02, .02)], [1, -.18 - i * .02, 0], [0, 0, 1], .24, .055 - i * .003, mix(hex('#3a2a3a'), hex('#8a6252'), rnd()), B);
+  for (const [x, y, r] of [[-.45, .3, .17], [-.12, .08, .2], [.28, .12, .19], [.42, -.12, .16], [.05, -.14, .13]]) {
+    ball([x, y, .06], [r * .6, r * .6, r * .5], M('#e88aa8', '#ffc9d2', { region: 7, group: 3, k: .5, len: .1, wid: .05, cover: 2 }));
+    for (let p = 0; p < 5; p++) for (let i = 0; i < 9; i++) { const a = p * 1.2566 + rr(-.32, .32), q = r * rr(.35, 1); stroke([x + Math.cos(a) * q, y + Math.sin(a) * q, .16 + rnd() * .02], [Math.cos(a), Math.sin(a), 0], [0, 0, 1], r * .55, r * .24, mix(hex('#ffc2d0'), hex('#fffaf6'), clamp(q / r + rr(-.3, .2), 0, 1)), { region: 7, group: 3 }); }
+    for (let i = 0; i < 7; i++) stroke([x + rr(-.03, .03), y + rr(-.04, .04), .21], [rr(-.3, .3), 1, 0], [0, 0, 1], .11, .045, hex(i % 2 ? '#d8486a' : '#f07a98'), B); // 一直看得到的花苞
+    for (let i = 0; i < 9; i++) { const a = rnd() * 6.2832; stroke([x + Math.cos(a) * r * .22, y + Math.sin(a) * r * .22, .23], [Math.cos(a), Math.sin(a), 0], [0, 0, 1], r * .3, r * .08, hex(i % 3 ? '#f2b32c' : '#d8486a'), { region: 7, group: 3 }); }
+  }
+}
+/* 撿到的素描本，翻開的那頁畫著一棵櫻花樹 */
+function buildSketchbook() {
+  const o = { region: 0, group: 4 }, P = (x, z, l, w, c, a = 0) => stroke([x, .125 + rnd() * .006, z], [Math.cos(a), 0, Math.sin(a)], [0, 1, 0], l, w, hex(c), o);
+  box(0, 0, 0, .74, .03, .52, M('#24508e', '#4a86c8', { ...o, k: .6, len: .14, wid: .05 }));
+  for (const x of [-.35, .01]) quad([x, .075, .23], [.34, 0, 0], [0, 0, -.46], M('#e2d6bc', '#fffaf0', { ...o, k: .8, len: .13, wid: .04, cover: 2.4 }));
+  for (let i = 0; i < 10; i++) P(.18 + rr(-.012, .012), .15 - i * .018, .05, .014, '#6a6a72', 1.57);
+  for (let i = 0; i < 60; i++) { const a = rnd() * 6.2832, q = Math.sqrt(rnd()) * .11; P(.18 + Math.cos(a) * q, -.08 + Math.sin(a) * q * .8, .04, .012, i % 3 ? '#8c8c92' : '#b8b4b0', rnd() * 3); }
+  for (let i = 0; i < 4; i++) P(-.18, -.1 + i * .06, .2, .009, '#6a6a72');
+}
+const SCENES = [
+  () => { buildCafe(); buildSky(STARS); buildWaiter(); buildGuest(); buildCups(); },
+  () => {
+    lamps = LAMPS2; buildBridge(); buildSky(DIPPER); buildBoatman(); buildGuest();
+    for (const q of strokes) if (q[7] === 2) q[0][1] -= .98; for (const q of tris) if (q[3] === 2) q[0][1] -= .98; // 客人坐進船裡
+    hull(0, 0, '#d8a22a', { region: 0, group: 2 }); buildLantern(); buildPicture();
+  },
+  () => { sun = norm([.45, .75, .5]); buildCanal(); buildSky([[-.3, .62, .13]], DAY); buildGranny(); buildCat(); buildBud(); buildSketchbook(); },
+];
 const build = n => {
-  seed = 7 + n; strokes.length = tris.length = 0; lamps = n ? LAMPS2 : [LAMP];
-  if (n) { buildBridge(); buildSky(DIPPER); buildBoatman(); buildGuest(); for (const q of strokes) if (q[7] === 2) q[0][1] -= .98; for (const q of tris) if (q[3] === 2) q[0][1] -= .98; // 客人坐進船裡
-    hull(0, 0, '#d8a22a', { region: 0, group: 2 }); buildLantern(); buildPicture(); }
-  else { buildCafe(); buildSky(STARS); buildWaiter(); buildGuest(); buildCups(); }
+  seed = 7 + n; strokes.length = tris.length = 0; lamps = [LAMP]; sun = null;
+  SCENES[n]();
   /* 打散順序：手機跑不動時只畫前面一部分，畫面仍然均勻 */
   for (let i = strokes.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [strokes[i], strokes[j]] = [strokes[j], strokes[i]]; }
 };
@@ -446,13 +556,14 @@ void main(){
   float t=clamp(uRev[region]*1.7-sd*.7,0.,1.), air=region==0?0.:sin(t*3.14159);
   vec3 h=hash3(sd*913.);
   if(flow==1){ float ph=fract(uTime*.035+sd*7.); c+=T*(ph-.5)*4.5; float f=pow(sin(ph*3.14159),.4); L*=f; Wd*=f; c+=h*air*10.; }
+  else if(flow==3){ c.y=mod(c.y-uTime*(.22+.2*fract(sd*17.)),5.); c.x+=sin(uTime*.8+sd*60.)*.35; c+=h*air*2.; }
   else if(flow==2){ c+=vec3(sin(uTime*.7+sd*50.)*.22,sin(uTime*1.1+sd*31.)*.02,0.)+(h*vec3(2.,1.,2.)+vec3(0.,.7,0.))*air; }
   else c+=(h*vec3(2.,1.,2.)+vec3(0.,.7,0.))*air*(g==0?1.:.4);
   float v=clamp(uVis[g]*1.7-sd*.7,0.,1.), gone=1.-v;
   c+=(h*2.5+vec3(0.,1.6,0.))*gone*gone; L*=v; Wd*=v;
   T=normalize(T+h*air*1.6);
   vec3 B=normalize(cross(N,T));
-  float d=distance(c,uEye); Wd=max(Wd,min(d*uPx*1.6,Wd*2.5)*step(.001,Wd));
+  float d=distance(c,uEye); if(flow==3){ float n=smoothstep(2.,3.5,d); L*=n; Wd*=n; } Wd=max(Wd,min(d*uPx*1.6,Wd*2.5)*step(.001,Wd));
   gl_Position=uVP*vec4(c+T*q.x*L*.5+B*q.y*Wd*.5,1.);
   vq=q; vSeed=sd*97.; vCol=fade(aCol.rgb,t);
 }`;
@@ -479,6 +590,8 @@ const state = {
   vis: [1, 1, 0, 0, 0], visTo: [1, 1, 0, 0, 0],
   actor: [[0, 0, 0, 0], [-.95, 0, 5.6, .15], [-3.6, .06, -6.5, .5], [3.1, 0, -.9, 0], [3.1, 0, -.9, 0]],
 };
+const NEWEST = 2; // 選單背景用最新的一幅
+let scene = NEWEST;
 let draw = () => {}, upload = () => {}, P0 = 1, P5 = 1, shift = 0;
 const cam = { pos: [1.3, 2.1, 14], at: [-.6, 2.7, -3], yaw: 0, pitch: 0, from: null, to: null, t: 1, dur: 1 };
 let eye = cam.pos, F = [0, 0, -1], S = [1, 0, 0], U = [0, 1, 0];
@@ -512,7 +625,7 @@ if (gl) {
     upload();
     gl.enable(gl.DEPTH_TEST); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
   };
-  build(1); init();
+  build(scene); init();
   cv.addEventListener('webglcontextlost', e => e.preventDefault());
   cv.addEventListener('webglcontextrestored', init); // 手機切到別的 App 再回來
 
@@ -699,32 +812,33 @@ function record(c, ok) {
   if (source !== 'due') return;
   try { localStorage.setItem(RESULTS, JSON.stringify([...readResults().filter(x => x.id !== c.id), { id: c.id, ok, at: Date.now() }])); } catch { /* 存不了就不記 */ }
 }
-// 一盞水燈一個字。back：看中文選日文，比較難
+// 一個道具（水燈、花苞）一個字，長相和位置由 NIGHTS 的 charm 決定。back：看中文選日文，比較難
+let charm = null;
 async function lanterns(n, back) {
   for (let i = 0; i < n && deck.length; i++) {
     // 中日寫法一樣的字，看中文選日文等於送分，先挑別張
     const c = deck.splice(back ? Math.max(0, deck.findIndex(x => plain(x.w) !== x.m)) : 0, 1)[0];
     state.visTo[3] = 0; state.revTo[7] = 0; state.vis[3] = 0; state.rev[7] = 0;
-    state.actor[3] = [-3.4, -.95, -.6, .3]; state.visTo[3] = 1; drift(3, [.3, -.95, .5, .1], 2);
+    state.actor[3] = charm.from; state.visTo[3] = 1; drift(3, charm.at, 2);
     await wait(.6);
     const near = pool.filter(x => x.m !== c.m && x.w !== c.w).sort((a, b) => Math.abs(a.w.length - c.w.length) - Math.abs(b.w.length - c.w.length)).slice(0, 12).sort(() => Math.random() - .5).slice(0, 3);
     let miss = 0;
     await new Promise(ok => {
-      if (back) { showLine('水燈', '', ''); $('#text').innerHTML = `<span lang="zh-TW">${esc(c.m)}</span>`; current = c.w; } else showLine('水燈', c.w, '');
+      if (back) { showLine(charm.name, '', ''); $('#text').innerHTML = `<span lang="zh-TW">${esc(c.m)}</span>`; current = c.w; } else showLine(charm.name, c.w, '');
       $('#trans').disabled = true;
       setHint((back ? '日文怎麼說？' : '這是什麼意思？') + (source === 'demo' ? '（示範字）' : source === 'due' ? '（你今天到期的卡）' : '（從你的卡片練習）'));
       acts.replaceChildren(...[c, ...near].sort(() => Math.random() - .5).map(x => button(back ? `<span class="jp" lang="ja">${ruby(esc(x.w))}</span>` : esc(x.m), async b => {
         if (x !== c) { miss++; b.disabled = true; setHint(`那個是「${back ? x.m : plain(x.w)}」。再想想看`); return; }
         record(c, !miss); acts.replaceChildren();
-        showLine('水燈', c.w, c.m, false, true); if (c.r && c.r !== c.w) { $('#gloss').textContent = c.r; $('#gloss').hidden = false; }
-        state.revTo[7] = 1; await wait(2.2); drift(3, [5.5, -.95, -9, .8], 3); await wait(1.3); ok();
+        showLine(charm.name, c.w, c.m, false, true); if (c.r && c.r !== c.w) { $('#gloss').textContent = c.r; $('#gloss').hidden = false; }
+        state.revTo[7] = 1; await wait(2.2); drift(3, charm.away, 3); await wait(1.3); ok();
       })));
     });
   }
   state.visTo[3] = 0;
 }
-const PAINT = ['#ffd23f', '#e08a2e', '#3f64b8', '#5f9a48', '#2f6cc4', '#fff0a0'];
-$('#paints').innerHTML = PAINT.map(() => '<i></i>').join('');
+let PAINT = [];
+$('#paints').innerHTML = '<i></i>'.repeat(6);
 const paints = () => [...$('#paints').children].forEach((el, i) => { el.style.background = state.revTo[i + 1] ? PAINT[i] : ''; });
 async function restore(i, pos, at) {
   acts.replaceChildren(); setHint(''); fly(pos, at, 1.8);
@@ -887,39 +1001,156 @@ const steps2 = [
 const WORDS2 = [['橋《はし》', '橋'], ['川《かわ》', '河'], ['空《そら》', '天空'], ['右《みぎ》', '右邊'], ['左《ひだり》', '左邊'], ['船《ふね》', '船'], ['南《みなみ》', '南邊'], ['絵《え》', '畫'], ['名前《なまえ》', '名字'], ['見《み》ました', '看到了']];
 const WORDS = [['一人《ひとり》', '一個人'], ['一《ひと》つ', '一個'], ['木《き》の下《した》', '樹下'], ['席《せき》', '座位'], ['注文《ちゅうもん》', '點餐'], ['青《あお》い', '藍色的'], ['毎晩《まいばん》', '每晚'], ['九時《くじ》', '九點'], ['手紙《てがみ》', '信'], ['橋《はし》の上《うえ》', '橋上']];
 
-const NIGHTS = [
-  { name: '第一夜', place: '夜晚的咖啡館', key: 'crystal_game_cafe_step', steps, words: WORDS, end: V.end, next: '下一夜：橋上。',
-    set: from => { state.vis = [1, 1, from > 3 ? 0 : 1, from > 3 ? 1 : 0, 0]; state.actor = [[0, 0, 0, 0], [0, 0, 0, 0], [-3.6, .06, -6.5, .5], [3.1, 0, -.9, 0], [3.1, 0, -.9, 0]]; waiter(from >= 3); }, last: () => { waiter(false); state.visTo[2] = 0; } },
-  { name: '第二夜', place: '河上的橋', key: 'crystal_game_bridge_step', steps: steps2, words: WORDS2, end: V2.end, next: '第三夜：黃色的房子。',
-    set: () => { state.vis = [1, 1, 0, 0, 0]; state.actor = [[0, 0, 0, 0], [-.95, 0, 5.6, .15], [4.4, -.02, -3.5, .5], [-3.4, -.95, -.6, 0], [-.85, 1.1, 6.05, .12]]; dealDeck(5); }, last: () => { state.visTo[4] = 0; } },
+/* ───────── 京都的春天・第一幅 ───────── */
+const V3 = {
+  wide: [[-.9, 2.7, 12.5], [-1.9, 2.8, -8]], book: [[-3.55, 1.45, 3.9], [-3.9, .5, 2.6]], talk: [[-2.5, 1.45, 3.6], [-3.3, 1.18, .8]], shop: [[1.4, 2.1, 8.6], [-4.9, 1.7, 0]],
+  path: [[-2.4, 2.4, 8], [-1.6, .9, -6]], start: [[-2.5, 1.9, 5.2], [-3.3, .9, -5]], corner: [[-3.6, 2.3, -1], [-1.1, .3, -7]], over: [[-1.6, 2.1, -6], [6, 1.3, -6]], canal: [[.3, 2.2, 7], [.3, .2, -7]],
+  bud: [[2.9, 1.75, -5.4], [1.5, 1.8, -8]], tree: [[2.2, 1.7, -5.2], [4.1, 3.5, -14.5]], find: [[4, 2.3, -5.6], [4.2, .8, -12.5]], cat: [[3.4, 1, -9.6], [3.45, .45, -12.2]],
+  sky: [[.6, 1.8, 8], [-1.2, 8.4, -8]], hill: [[.3, 2.4, 2], [.7, 6, -30]], end: [[.2, 2.8, 14], [-.3, 4, -10]],
+};
+const GRAN = '婆婆';
+const TO_TREE = ['[まっすぐ|直直地][行《い》って|走]、[橋《はし》|橋]を[渡《わた》って|過（橋）]ください。それから、[左《ひだり》|左邊]です。', '直走，然後過橋。之後往左邊。'];
+const steps3 = [
+  async () => { // 1 素描本
+    fly(...V3.wide, .1);
+    await tap({ jp: '[京都《きょうと》|京都]に[来《き》ました|來了]。[ベンチ|長椅]の[上《うえ》|上面]に、[本《ほん》|書、本子]があります。', zh: '來到京都了。長椅上面有一本本子。', hint: '點長椅上的本子，走過去看', places: [{ p: [-3.9, .6, 2.6], name: '長椅上的本子' }] });
+    fly(...V3.book, 2.8); await wait(2.4);
+    await line('', '[スケッチブック|素描本]です。[桜《さくら》|櫻花]の[絵《え》|畫]があります。でも、[色《いろ》|顏色]がありません。', '是一本素描本，裡面畫了櫻花，可是沒有顏色。');
+    fly(...V3.talk); await wait(1.6);
+    await ask({ who: GRAN, jp: 'こんにちは。それは、あなたの[スケッチブック|素描本]ですか。', zh: '你好，那是你的素描本嗎？', hint: '不是你的，是撿到的，怎麼回答？', choices: [
+      { t: 'いいえ、私《わたし》のじゃありません。' },
+      { t: 'はい、私《わたし》のです。', no: ['そうですか。でも、[名前《なまえ》|名字]は「はな」ですよ。あなたは、はなさんですか。', '這樣啊。可是上面的名字是「はな」喔，你是 Hana 嗎？'] },
+      { t: 'いいえ、私《わたし》は本《ほん》じゃありません。', no: ['ふふ、あなたは[人《ひと》|人]ですね。この[本《ほん》|書、本子]は、[誰《だれ》の|誰的]ですか。', '呵呵，你是人沒錯。那這本子是誰的呢？（你說的是「我不是本子」；「不是我的」要說 私のじゃありません）'] },
+    ] });
+    showLine(GRAN, 'そうですか。じゃあ、誰《だれ》のでしょうね。', '這樣啊，那會是誰的呢。');
+    await restore(1, ...V3.shop);
+  },
+  async () => { // 2 問地方
+    fly(...V3.talk); await wait(1.4);
+    const q = await order({ who: GRAN, jp: 'いい[絵《え》|畫]ですね。', zh: '畫得真好。', hint: '問婆婆：這幅畫是哪裡？', tiles: ['この絵《え》', 'は', 'どこ', 'ですか'], check: t => t === 'この絵はどこですか' || (t === 'どこですかこの絵は' ? { ok: 1, soft: 1 } : { no: ['ごめんなさい、[もう一度《いちど》|再一次]、[言《い》って|說]ください。', '抱歉，請再說一次。'], tip: '提示：這幅畫 → は → 哪裡 → ですか' }) });
+    await line(GRAN, 'ああ、[大《おお》きい|大的]桜《さくら》の[木《き》|樹]ですね。[川《かわ》|河]の[向《む》こう|對面]にあります。', q.soft ? '啊，是那棵大櫻花樹，在河的對面。（你的說法聽得懂；平常會說「この絵はどこですか」）' : '啊，是那棵大櫻花樹，在河的對面。', '繼續', !!q.soft);
+    showLine(GRAN, '[歩《ある》いて|走路]、[五分《ごふん》|五分鐘]ですよ。', '走路五分鐘就到了。');
+    await restore(2, ...V3.path);
+  },
+  async () => { // 3 照著婆婆說的路走
+    fly(...V3.talk); await wait(1.2);
+    await line(GRAN, ...TO_TREE, '記住了，出發');
+    const go = (hint, places) => tap({ who: GRAN, jp: TO_TREE[0], zh: TO_TREE[1], hint, places });
+    const again = jp => [jp, ''];
+    fly(...V3.start); await wait(1);
+    await go('照婆婆說的走：先往哪裡？', [
+      { p: [-1.9, .3, -4.5], name: '前面的路' },
+      { p: [-5.5, 1.1, -2.4], name: '左邊的茶屋', no: ['そこは[私《わたし》の|我的][店《みせ》|店]ですよ。[まっすぐ|直直地]行《い》ってください。', '那裡是我的店喔。請直走。'] },
+    ]);
+    fly(...V3.corner); await wait(1.6);
+    await go('接下來呢？', [
+      { p: [.3, .9, -6], name: '橋' },
+      { p: [-3, .5, -14], name: '前面的路', no: ['まっすぐじゃありません。[橋《はし》|橋]を[渡《わた》って|過（橋）]ください。', '這裡不直走了，請過橋。'] },
+    ]);
+    fly(...V3.over); await wait(1.8);
+    await go('過橋了，最後往哪邊？', [
+      { p: [4.6, .8, -8.2], name: '左邊的路' },
+      { p: [4.6, .8, -3.8], name: '右邊的路', no: ['そっちは[右《みぎ》|右邊]です。[反対《はんたい》|相反]ですよ。', '那邊是右邊，相反了喔。'] },
+    ]);
+    showLine('', '[着《つ》きました|到了]。', '到了。');
+    await restore(3, ...V3.canal);
+  },
+  async () => { // 4 花苞：到期的卡
+    fly(...V3.tree);
+    await line('', '[大《おお》きい|大的]桜《さくら》の木《き》です。でも、[花《はな》|花]が[咲《さ》いて|開（花）]いません。[言葉《ことば》|詞語]を[思《おも》い出《だ》す|想起來]と、咲《さ》きます。', '是那棵大櫻花樹，可是花還沒開。想起枝頭上的字，花就會開。', '看花苞', true);
+    fly(...V3.bud, 1.6); await lanterns(3, false);
+    showLine('', 'わあ、[満開《まんかい》|盛開]です。', '哇，盛開了。');
+    await restore(4, ...V3.tree);
+  },
+  async () => { // 5 找貓、再兩枝花
+    fly(...V3.find); await wait(1);
+    await tap({ jp: '「ニャー」。[猫《ねこ》|貓]の[声《こえ》|聲音]です。猫《ねこ》は、木《き》の[後《うし》ろ|後面]にいます。', zh: '「喵～」是貓的聲音。貓在樹的後面。', hint: '貓在哪裡？點那個地方', places: [
+      { p: [4.4, 1.2, -14.4], name: '大樹' },
+      { p: [2.5, .3, -10.6], name: '石頭', no: ['[石《いし》|石頭]の[上《うえ》|上面]には、いません。木《き》の[後《うし》ろ|後面]です。', '石頭上面沒有，在樹的後面。'] },
+      { p: [6.3, .5, -11.2], name: '長椅', no: ['[ベンチ|長椅]の[下《した》|下面]には、いません。木《き》の[後《うし》ろ|後面]です。', '長椅下面沒有，在樹的後面。'] },
+    ] });
+    state.visTo[2] = 1; drift(2, [3.45, 0, -12.2, 0], 1.6); fly(...V3.cat);
+    await line('', '[首《くび》|脖子]に、[手紙《てがみ》|信]があります。でも、猫《ねこ》は[花《はな》|花]を[見《み》て|看]います。', '貓的脖子上有一封信。可是，牠一直看著花。', '再讓兩枝花開');
+    fly(...V3.bud); await lanterns(2, true);
+    showLine('', '[空《そら》|天空]も、[きれい|漂亮]になりました。', '天空也變漂亮了。');
+    await restore(5, ...V3.sky);
+  },
+  async () => { // 6 五十年前的信
+    state.actor[2] = [-2.75, 0, 1.5, .25]; state.vis[2] = state.visTo[2] = 1; fly(...V3.talk); await wait(1.6);
+    await line(GRAN, 'あら、[タマ|小玉（貓的名字）]。…[古《ふる》い|舊的]手紙《てがみ》ですね。[読《よ》みます|唸、讀]よ。', '哎呀，是小玉。……好舊的信啊，我唸囉。', '聽婆婆唸信');
+    await ask({ who: '手紙', listen: 1, jp: '[四月《しがつ》|四月][六日《むいか》|六號]、[午後《ごご》|下午][三時《さんじ》|三點]、[清水寺《きよみずでら》|清水寺]で[待《ま》って|等]います。', zh: '四月六號下午三點，我在清水寺等你。', hint: '信上約幾點見面？', choices: [
+      { t: '下午三點', sys: 1 },
+      { t: '下午四點', sys: 1, no: ['[四月《しがつ》|四月]ですが、[四時《よじ》|四點]じゃありません。[三時《さんじ》|三點]です。', '是四月沒錯，但不是四點，是三點。'] },
+      { t: '下午六點', sys: 1, no: ['[六日《むいか》|六號]ですが、[六時《ろくじ》|六點]じゃありません。[三時《さんじ》|三點]です。', '是六號沒錯，但不是六點，是三點。'] },
+    ] });
+    await line(GRAN, '「はな」は、[私《わたし》|我]です。でも、この手紙《てがみ》は、[五十年前《ごじゅうねんまえ》|五十年前]のです。', '「はな」就是我。可是，這是五十年前的信。', '繼續', true);
+    await line(GRAN, '私《わたし》は、この手紙《てがみ》を[知《し》りませんでした|（當時）不知道]。', '我一直不知道有這封信。', '繼續', true);
+    await ask({ who: GRAN, jp: '[明日《あした》|明天]、[一緒《いっしょ》に|一起]清水寺《きよみずでら》へ[行《い》きませんか|要不要去]。', zh: '明天要不要一起去清水寺？', hint: '答應她，怎麼說？', choices: [
+      { t: 'はい、行《い》きましょう。' },
+      { t: 'はい、行《い》きました。', no: ['え、もう[行《い》きました|去過了]か？ 明日《あした》ですよ。一緒《いっしょ》に[行《い》きませんか|要不要去]。', '咦，已經去過了嗎？是明天喔，要不要一起去？（行きました 是「去了」）'] },
+      { t: 'はい、清水寺《きよみずでら》です。', no: ['ええ、清水寺《きよみずでら》です。一緒《いっしょ》に[行《い》きませんか|要不要去]。', '對，是清水寺。要不要一起去？（她在邀請你，不是在問那是哪裡）'] },
+    ] });
+    showLine(GRAN, 'ありがとう。[誰《だれ》が|誰（做某事）]、[待《ま》って|等]いたのでしょう。', '謝謝。當時等著我的，會是誰呢。', false, true);
+    await restore(6, ...V3.hill);
+  },
 ];
+const WORDS3 = [['桜《さくら》', '櫻花'], ['絵《え》', '畫'], ['まっすぐ', '直直地'], ['橋《はし》を渡《わた》る', '過橋'], ['向《む》こう', '對面'], ['後《うし》ろ', '後面'], ['猫《ねこ》', '貓'], ['手紙《てがみ》', '信'], ['午後《ごご》三時《さんじ》', '下午三點'], ['一緒《いっしょ》に', '一起']];
+// 加一幅時，app.js 的 GAME_PAINTINGS 也要加一筆，主 App 的畫廊才看得到
+const NIGHTS = [
+  { series: 0, bye: ['[続《つづ》く|待續]。また[明日《あした》|明天]の[夜《よる》|晚上]。', '待續，明天晚上見。'], paint: ['#ffd23f', '#e08a2e', '#3f64b8', '#5f9a48', '#2f6cc4', '#fff0a0'],
+    name: '第一夜', place: '夜晚的咖啡館', key: 'crystal_game_cafe_step', steps, words: WORDS, end: V.end, next: '下一夜：橋上。',
+    set: from => { state.vis = [1, 1, from > 3 ? 0 : 1, from > 3 ? 1 : 0, 0]; state.actor = [[0, 0, 0, 0], [0, 0, 0, 0], [-3.6, .06, -6.5, .5], [3.1, 0, -.9, 0], [3.1, 0, -.9, 0]]; waiter(from >= 3); }, last: () => { waiter(false); state.visTo[2] = 0; } },
+  { series: 0, bye: ['[続《つづ》く|待續]。また[明日《あした》|明天]の[夜《よる》|晚上]。', '待續，明天晚上見。'], paint: ['#ffd23f', '#e08a2e', '#3f64b8', '#5f9a48', '#2f6cc4', '#fff0a0'],
+    charm: { name: '水燈', unit: '盞', from: [-3.4, -.95, -.6, .3], at: [.3, -.95, .5, .1], away: [5.5, -.95, -9, .8] },
+    name: '第二夜', place: '河上的橋', key: 'crystal_game_bridge_step', steps: steps2, words: WORDS2, end: V2.end, next: '第三夜：黃色的房子。',
+    set: () => { state.vis = [1, 1, 0, 0, 0]; state.actor = [[0, 0, 0, 0], [-.95, 0, 5.6, .15], [4.4, -.02, -3.5, .5], [-3.4, -.95, -.6, 0], [-.85, 1.1, 6.05, .12]]; dealDeck(5); }, last: () => { state.visTo[4] = 0; } },
+  { series: 1, bye: ['[続《つづ》く|待續]。[明日《あした》|明天]、[清水寺《きよみずでら》|清水寺]で。', '待續，明天清水寺見。'], paint: ['#f2603c', '#b9cf5a', '#5fb4be', '#f6a9c0', '#93d0cf', '#3f7f8a'],
+    charm: { name: '花苞', unit: '枝', from: [2.6, 3.6, -8.4, .5], at: [1.5, 1.85, -8, .5], away: [3.6, 5, -13, .4] },
+    name: '第一幅', place: '櫻花水路', key: 'crystal_game_kyoto1_step', steps: steps3, words: WORDS3, end: V3.end, next: '下一幅：清水寺，午後三點。',
+    set: () => { state.vis = [1, 1, 0, 0, 1]; state.actor = [[0, 0, 0, 0], [-3.3, 0, .8, .3], [4.4, 0, -15.3, 0], [4.6, 3.6, -9.6, .2], [-3.85, .49, 2.75, .25]]; dealDeck(5); }, last: () => {} },
+];
+// 選單由新到舊；同一個系列放在一起
+const SERIES = [['二杯目のコーヒー', '第二杯咖啡，N5'], ['京都の春', '京都的春天，N5']];
 // 只記玩到第幾段；卡片本身不改，答題結果另外交給主 App
 const load = n => { try { return clamp(parseInt(localStorage.getItem(NIGHTS[n].key)) || 0, 0, 5); } catch { return 0; } };
 const save = (n, i) => { try { localStorage.setItem(NIGHTS[n].key, i); } catch { /* 不能存就從頭玩 */ } };
-let scene = 1;
 async function play(n, from) {
   const N = NIGHTS[n];
   if (scene !== n) { build(n); upload(); scene = n; }
   firstTry = total = 0; state.move = null;
   for (let i = 1; i < 8; i++) state.rev[i] = state.revTo[i] = i <= from ? 1 : 0;
-  N.set(from); state.visTo = [...state.vis]; paints();
+  PAINT = N.paint; charm = N.charm; N.set(from); state.visTo = [...state.vis]; paints();
   $('#start').hidden = true; $('#play').hidden = false; $('#words').hidden = true;
   if (from) say('はい'); // 接著玩時，第一句在鏡頭移動之後才念，先在點擊當下出聲
   for (let i = from; i < 6; i++) { save(n, i); await N.steps[i](); }
-  save(n, 0); N.last(); fly(...N.end, 3.5);
-  showLine('', '[続《つづ》く|待續]。また[明日《あした》|明天]の[夜《よる》|晚上]。', '待續，明天晚上見。');
+  save(n, 0); try { localStorage.setItem(`${N.key}_done`, Date.now()); } catch { /* 不能存就不記 */ }
+  N.last(); fly(...N.end, 3.5);
+  showLine('', ...N.bye);
   $('#who').textContent = N.name + '，完成';
   const kept = reviewed.length && source === 'due';
-  setHint(`這幅畫的顏色全部回來了。對話 ${total} 題，${firstTry} 題第一次就答對${reviewed.length ? `；水燈 ${reviewed.length} 盞，${reviewed.filter(c => c.ok).length} 盞一次點亮` : ''}。${kept ? '到期卡的結果，打開 Crystal Learning 同步後會記進複習。' : ''}${N.next}`);
+  setHint(`這幅畫的顏色全部回來了。對話 ${total} 題，${firstTry} 題第一次就答對${reviewed.length ? `；${charm.name} ${reviewed.length} ${charm.unit}，${reviewed.filter(c => c.ok).length} ${charm.unit}第一次就想起來` : ''}。${kept ? '到期卡的結果，打開 Crystal Learning 同步後會記進複習。' : ''}${N.next}`);
   $('#words').innerHTML = [...(source === 'demo' ? [] : reviewed.map(c => [esc(c.w), esc(c.m)])), ...N.words].map(([w, m]) => `<li><span class="jp" lang="ja">${ruby(w)}</span> ${m}</li>`).join(''); $('#words').hidden = false;
-  acts.replaceChildren(button('選其他夜晚', menu, 'go'));
+  acts.replaceChildren(button('選其他畫', () => menu(true), 'go'));
   home();
 }
 // 放在主 App 旁邊時才有得回
 const home = () => { if (!/\/game\.html$/.test(location.pathname)) return; const a = document.createElement('a'); a.href = 'index.html'; a.textContent = '回到 Crystal Learning'; acts.append(a); };
-function menu() {
+// 從主 App 的畫廊點某一幅進來（game.html#cafe）：先只給那一幅。不自動開始，iPhone 要使用者點過才有聲音
+const picked = () => NIGHTS.findIndex(N => N.key === `crystal_game_${location.hash.slice(1)}_step`);
+function menu(all) {
   reviewed = []; $('#play').hidden = true; $('#start').hidden = false;
-  acts.replaceChildren(...[1, 0].map(n => { const at = load(n), N = NIGHTS[n]; return button(`${N.name}・${N.place}${at ? `（從第 ${at + 1} 段繼續）` : ''}`, () => { acts.replaceChildren(); play(n, at); }, n ? 'go' : ''); }));
+  const p = all === true ? -1 : picked();
+  if (p >= 0) {
+    const N = NIGHTS[p], at = load(p);
+    if (scene !== p) { build(p); upload(); scene = p; }
+    const h = document.createElement('h2'); h.textContent = `${N.name}・${N.place}`;
+    acts.replaceChildren(h, button(at ? `從第 ${at + 1} 段繼續` : '走進這幅畫', () => { acts.replaceChildren(); play(p, at); }, 'go'), button('選其他畫', () => menu(true)));
+    home(); return;
+  }
+  acts.replaceChildren(...SERIES.map((x, i) => i).reverse().flatMap(i => {
+    const h = document.createElement('h2'); h.innerHTML = `<b class="jp" lang="ja">${SERIES[i][0]}</b> <span>${SERIES[i][1]}</span>`;
+    return [h, ...NIGHTS.map((N, n) => [N, n]).filter(([N]) => N.series === i).reverse().map(([N, n]) => { const at = load(n); return button(`${N.name}・${N.place}${at ? `（從第 ${at + 1} 段繼續）` : ''}`, () => { acts.replaceChildren(); play(n, at); }, n === NEWEST ? 'go' : ''); })];
+  }));
   home();
 }
 
