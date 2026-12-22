@@ -32,7 +32,7 @@
     <link
         href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Noto+Sans+TC:wght@300;400;500;700&display=swap"
         rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=2.34">
+    <link rel="stylesheet" href="styles.css?v=2.35">
     <!-- 主題早期初始化：防止 Safari 快取舊 app.js 導致閃白 -->
     <script>
     (function() {
@@ -132,6 +132,12 @@
                     <path d="M10 9l5 3-5 3z" />
                 </svg>
                 <span>影片學習</span>
+            </button>
+            <button class="nav-btn" data-view="story" id="navStory" title="故事學習">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" /><path d="M7 9h10M7 13h6" />
+                </svg>
+                <span>故事學習</span>
             </button>
             <button class="nav-btn" data-view="habit" id="navHabit">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -244,6 +250,9 @@
                     </div>
                 </div>
             </div>
+
+            <!-- 故事學習：接著上次那一話讀，沒有讀到一半的故事就不顯示 -->
+            <div class="story-continue" id="dashStoryContinue" hidden></div>
 
             <!-- 複習範圍：勾選要複習哪些標籤 -->
             <div class="section-block">
@@ -923,6 +932,71 @@
                         <button type="submit" class="video-load-btn">開始播放</button>
                     </div>
                 </form>
+            </div>
+        </section>
+
+        <!-- 故事學習：書架 -->
+        <section class="view" id="storyView">
+            <div class="view-header">
+                <div>
+                    <h1 class="view-title">故事學習 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--accent-primary)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle;position:relative;top:-3px;margin-left:2px" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" /><path d="M7 9h10M7 13h6" /></svg><span id="storyTitleLang"></span></h1>
+                    <p class="view-subtitle">一系列故事一話接一話讀，裡面的字詞會對照你的知識庫</p>
+                </div>
+            </div>
+            <div id="langFilterStory" class="lang-filter-bar" style="display:none"></div>
+            <div class="story-continue" id="storyContinue" hidden></div>
+            <div id="storyShelf"></div>
+            <p class="video-empty" id="storyEmpty">這個語系還沒有故事。</p>
+            <p class="story-hint">想讀新的故事？在 Claude Code 輸入 <code>/story 日本語 N5 旅行</code>，寫好後點左上角圖示同步就會出現。</p>
+        </section>
+
+        <!-- 故事學習：一個系列的章節清單 -->
+        <section class="view" id="storySeriesView">
+            <button type="button" class="water-back" id="storySeriesBack">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
+                故事書架
+            </button>
+            <div class="story-series-head" id="storySeriesHead"></div>
+            <div class="story-episodes" id="storyEpisodes"></div>
+            <div class="story-foot">
+                <p class="story-meta">每一話都能直接點進去讀，「讀到這裡」是上次的進度。</p>
+                <button type="button" class="vp-pill" id="storyRemoveBtn">刪除這個系列</button>
+            </div>
+        </section>
+
+        <!-- 故事學習：閱讀頁（整篇閱讀／跟讀模式共用） -->
+        <section class="view" id="storyReaderView">
+            <div class="story-reader-head">
+                <button type="button" class="vp-ctrl" id="storyReaderBack" aria-label="回到章節清單"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg></button>
+                <div class="story-reader-title">
+                    <span id="storyReaderSeries"></span>
+                    <h1 id="storyReaderTitle"></h1>
+                </div>
+                <div class="story-toggles">
+                    <button type="button" class="vp-pill" id="storyFuriBtn" aria-pressed="true">讀音</button>
+                    <button type="button" class="vp-pill" id="storyZhBtn" aria-pressed="true">中文</button>
+                    <button type="button" class="vp-pill" id="storyHideBtn" aria-pressed="false" title="中文先模糊，點一下偷看">遮中文</button>
+                    <button type="button" class="vp-pill" id="storyReadAllBtn">整篇朗讀</button>
+                    <button type="button" class="vp-pill" id="storyAutoBtn" aria-pressed="false" title="唸完留時間給你跟說，再自動接下一句">自動播下一句</button>
+                    <button type="button" class="vp-pill" id="storyModeBtn">跟讀模式</button>
+                </div>
+            </div>
+            <div class="story-legend" id="storyLegend"></div>
+            <div class="story-reader-body">
+                <div class="story-main">
+                    <div class="story-lines" id="storyLines"></div>
+                    <div id="storyShadowBox" hidden>
+                        <div class="story-shadow-nav">
+                            <button type="button" class="vp-btn-ghost" id="storyShadowPrev">上一句</button>
+                            <span id="storyShadowPos"></span>
+                            <button type="button" class="video-load-btn" id="storyShadowNext">下一句</button>
+                        </div>
+                        <div class="story-shadow-progress"><span id="storyShadowBar"></span></div>
+                        <div id="storyShadowSlot"></div>
+                    </div>
+                    <div class="story-end" id="storyEnd"></div>
+                </div>
+                <aside class="story-words" id="storyWords" hidden></aside>
             </div>
         </section>
 
@@ -1646,8 +1720,8 @@
         </div>
     </div>
 
-    <script src="vendor/wanakana-5.3.1.min.js?v=2.34"></script>
-    <script src="app.js?v=2.34"></script>
+    <script src="vendor/wanakana-5.3.1.min.js?v=2.35"></script>
+    <script src="app.js?v=2.35"></script>
 
     <!-- OCR Result Overlay -->
     <div id="ocrOverlay"
