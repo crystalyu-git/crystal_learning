@@ -43,6 +43,9 @@ rt { font-size: 12px; font-weight: 400; color: var(--soft); }
 .tiles { display: flex; flex-wrap: wrap; gap: 8px; min-height: 52px; }
 .tiles.slot { border-bottom: 2px solid var(--ink); padding-bottom: 8px; }
 .tiles button { padding: 4px 14px; border-radius: 10px; background: #fff; box-shadow: inset 0 0 0 1px var(--line); font-size: 19px; }
+.long { max-height: 80%; }
+.long #text { font-size: 18px; line-height: 1.6; }
+.long #acts > button:not(.go) { font-size: 16px; line-height: 1.5; }
 #mute { margin: 8px 0 0; font-size: 14px; color: var(--bad); }
 #acts h2 { margin: 6px 0 0; font-size: 16px; }
 #acts h2 span { font: 14px -apple-system, "PingFang TC", sans-serif; color: var(--soft); }
@@ -692,7 +695,7 @@ const plain = s => s.replace(/《[^》]*》/g, '').replace(/\[([^|\]]+)\|[^\]]*\
 const html = s => ruby(esc(s).replace(/\[([^|\]]+)\|([^\]]*)\]/g, '<button type="button" class="g" data-m="$2">$1</button>'));
 const synth = window.speechSynthesis;
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-let voice = null, sayNo = 0;
+let voice = null, sayNo = 0, talking = false;
 // iPhone 會列出還沒下載的語音，指定到就完全沒聲音也不報錯，所以只給語言、不指定語音
 const findVoice = () => { if (IOS || !synth) return; const v = synth.getVoices().filter(x => /^ja/i.test(x.lang)); voice = v.find(x => /kyoko|o-ren|google|nanami/i.test(x.name)) || v[0] || null; };
 if (synth) { findVoice(); synth.addEventListener?.('voiceschanged', findVoice); }
@@ -706,9 +709,10 @@ function say(s) {
   if (busy) synth.cancel(); // 沒在念時呼叫 cancel，下一句有時會被吃掉
   const u = new SpeechSynthesisUtterance(plain(s)); u.lang = 'ja-JP'; u.rate = .88; if (voice) u.voice = voice;
   window.__say = u; // 留著參照，免得念到一半被回收
-  let started = false;
-  u.onstart = () => { started = true; mute(''); };
-  const speak = () => { if (id !== sayNo) return; if (synth.paused) synth.resume(); synth.speak(u); setTimeout(() => { if (!started && id === sayNo) mute(NO_SOUND); }, 3000); };
+  let started = false; talking = true;
+  const quiet = () => { if (id === sayNo) talking = false; };
+  u.onstart = () => { started = true; mute(''); }; u.onend = u.onerror = quiet;
+  const speak = () => { if (id !== sayNo) return; if (synth.paused) synth.resume(); synth.speak(u); setTimeout(() => { if (!started && id === sayNo) { quiet(); mute(NO_SOUND); } }, 3000); };
   if (busy) setTimeout(speak, 200); else speak(); // 第一次一定要在點擊當下直接念，iPhone 才放行
 }
 
@@ -735,6 +739,13 @@ function showLine(who, jp, zh, open, tell) {
 const button = (label, fn, cls = '') => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.innerHTML = label; b.onclick = () => fn(b); return b; };
 const line = (who, jp, zh, next = '繼續', tell) => new Promise(ok => { showLine(who, jp, zh, false, tell); acts.replaceChildren(button(next, () => { acts.replaceChildren(); ok(); }, 'go')); });
 const wait = s => new Promise(ok => setTimeout(ok, calm ? 300 : s * 1000));
+// 等這句念完再往下；有些瀏覽器不會通知念完了，所以依長度設上限
+async function spoken(s, jp) {
+  const until = Date.now() + 4000 + plain(jp).length * 350;
+  await wait(s);
+  while (talking && Date.now() < until) await new Promise(ok => setTimeout(ok, 100));
+  await wait(.4);
+}
 
 // 選項題：答錯時對方換個說法再問，那個選項劃掉
 function ask({ who, jp, zh, hint, choices, listen }) {
@@ -743,7 +754,7 @@ function ask({ who, jp, zh, hint, choices, listen }) {
     let miss = 0;
     showLine(who, jp, zh); setHint(hint);
     acts.replaceChildren(...[...choices].sort(() => Math.random() - .5).map(c => button(`<span class="${c.sys ? '' : 'jp'}"${c.sys ? '' : ' lang="ja"'}>${ruby(esc(c.t))}</span>`, async b => {
-      if (!c.no) { if (!miss) firstTry++; acts.replaceChildren(); if (!c.sys) { showLine('你', c.t, '', true); await wait(1.6); } else if (listen) { showLine(who, jp, zh, true, true); await wait(2.4); } ok(c); return; }
+      if (!c.no) { if (!miss) firstTry++; acts.replaceChildren(); if (!c.sys) { showLine('你', c.t, '', true); await spoken(1.2, c.t); } else if (listen) { showLine(who, jp, zh, true, true); await spoken(2.4, jp); } ok(c); return; }
       miss++; b.disabled = true;
       showLine(who, c.no[0], c.no[1], false, true); setHint(`不太對，再聽聽看。${hint || ''}`);
     })));
@@ -760,7 +771,7 @@ function order({ who, jp, zh, hint, tiles, check }) {
     slot.className = 'tiles slot'; bank.className = 'tiles'; slot.setAttribute('aria-label', '你排的句子');
     const send = button('說出來', () => {
       const said = picked.map(i => tiles[i]).join(''), r = check(plain(said));
-      if (r === true || r.ok) { if (!miss) firstTry++; acts.replaceChildren(); say(said); setTimeout(() => ok(r), calm ? 300 : 1800); return; }
+      if (r === true || r.ok) { if (!miss) firstTry++; acts.replaceChildren(); say(said); spoken(1.2, said).then(() => ok(r)); return; }
       miss++; picked = []; paint(); showLine(who, r.no[0], r.no[1], false, true); setHint(`不太對。${r.tip || ''}`);
     }, 'go');
     const tile = (i, fn) => { const b = button(ruby(esc(tiles[i])), fn, 'jp'); b.lang = 'ja'; return b; };
@@ -795,7 +806,7 @@ function tap({ who, jp, zh, hint, places }) {
    答題結果放進 crystal_game_results，由主 App 同步完再記進複習 */
 const RESULTS = 'crystal_game_results';
 const DEMO = [['病院《びょういん》', '醫院'], ['駅《えき》', '車站'], ['食《た》べる', '吃'], ['新《あたら》しい', '新的'], ['友達《ともだち》', '朋友'], ['明日《あした》', '明天'], ['買《か》う', '買'], ['静《しず》か', '安靜的']].map(([w, m]) => ({ w, m }));
-const tidy = t => String(t || '').replace(/<[^>]*>/g, '').split(/\n/)[0].trim().slice(0, 40);
+const tidy = t => String(t || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
 let deck = [], pool = [], source = 'demo', reviewed = [];
 function dealDeck(n) {
   let all = [];
@@ -826,21 +837,25 @@ async function lanterns(n, back) {
     state.visTo[3] = 0; state.revTo[7] = 0; state.vis[3] = 0; state.rev[7] = 0;
     state.actor[3] = charm.from; state.visTo[3] = 1; drift(3, charm.at, 2);
     await wait(.6);
-    const near = pool.filter(x => x.m !== c.m && x.w !== c.w).sort((a, b) => Math.abs(a.w.length - c.w.length) - Math.abs(b.w.length - c.w.length)).slice(0, 12).sort(() => Math.random() - .5).slice(0, 3);
+    const near = pool.filter(x => x.m !== c.m && x.w !== c.w).sort((a, b) => Math.abs(a.w.length - c.w.length) - Math.abs(b.w.length - c.w.length)).slice(0, 12).sort(() => Math.random() - .5);
+    const long = [c, ...near].some(x => Math.max(x.w.length, x.m.length) > 24); near.length = Math.min(near.length, long ? 2 : 3); // 長句子少放一個選項，字也小一點，畫面才放得下
+    $('#panel').classList.toggle('long', long);
     let miss = 0;
     await new Promise(ok => {
       if (back) { showLine(charm.name, '', ''); $('#text').innerHTML = `<span lang="zh-TW">${esc(c.m)}</span>`; current = c.w; } else showLine(charm.name, c.w, '', true); // 考的就是這個字，直接顯示
       $('#trans').disabled = true;
       setHint((back ? '日文怎麼說？' : '這是什麼意思？') + (source === 'demo' ? '（示範字）' : source === 'due' ? '（你今天到期的卡）' : '（從你的卡片練習）'));
       acts.replaceChildren(...[c, ...near].sort(() => Math.random() - .5).map(x => button(back ? `<span class="jp" lang="ja">${ruby(esc(x.w))}</span>` : esc(x.m), async b => {
-        if (x !== c) { miss++; b.disabled = true; setHint(`那個是「${back ? x.m : plain(x.w)}」。再想想看`); return; }
+        if (x !== c) { miss++; b.disabled = true; $('#panel').scrollTop = 0; setHint(`那個是「${back ? x.m : plain(x.w)}」。再想想看`); return; }
         record(c, !miss); acts.replaceChildren();
         showLine(charm.name, c.w, c.m, true, true); if (c.r && c.r !== c.w) { $('#gloss').textContent = c.r; $('#gloss').hidden = false; }
-        state.revTo[7] = 1; await wait(2.2); drift(3, charm.away, 3); await wait(1.3); ok();
+        state.revTo[7] = 1; await wait(.8);
+        await new Promise(go => acts.replaceChildren(button('繼續', () => { acts.replaceChildren(); go(); }, 'go')));
+        drift(3, charm.away, 3); await wait(1.3); ok();
       })));
     });
   }
-  state.visTo[3] = 0;
+  state.visTo[3] = 0; $('#panel').classList.remove('long');
 }
 let PAINT = [];
 $('#paints').innerHTML = '<i></i>'.repeat(6);
