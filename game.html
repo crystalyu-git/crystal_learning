@@ -28,6 +28,7 @@ button:focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
 #tools button[aria-pressed=true] { background: var(--ink); color: #fff; }
 .jp { font-family: "Klee One", "Hiragino Maru Gothic ProN", "Yu Gothic", sans-serif; font-weight: 600; }
 #text { font-size: 22px; line-height: 1.95; margin: 2px 0 0; }
+#cap { display: block; width: 100%; margin: 6px 0 0; border: 2px dashed #2546a688; border-radius: 12px; color: var(--blue); font-weight: 600; }
 #text.narr { font-size: 19px; }
 rt { font-size: 12px; font-weight: 400; color: var(--soft); }
 .nokana rt { visibility: hidden; }
@@ -74,6 +75,7 @@ h1 { font-size: 34px; line-height: 1.15; margin: 4px 0 2px; }
       <button type="button" id="kana" aria-pressed="true">假名</button>
       <button type="button" id="trans" aria-pressed="false">中文</button>
     </div></div>
+    <button type="button" id="cap" hidden>顯示字幕</button>
     <p id="text" class="jp" lang="ja" aria-live="polite"></p>
     <p id="gloss" hidden></p>
     <p id="zh" hidden></p>
@@ -714,13 +716,19 @@ function say(s) {
 let current = '', firstTry = 0, total = 0;
 const acts = $('#acts');
 const setHint = t => { $('#hint').textContent = t || ''; $('#hint').hidden = !t; };
-function showLine(who, jp, zh, hidden, tell) { // tell：不管有沒有開中文都顯示
+// 字幕預設收起來，先用聽的，按「顯示字幕」才出現。open：直接顯示；tell：字幕出現時，不管有沒有開中文都附中文
+let captionZh = false;
+const caption = on => {
+  $('#text').hidden = !on; $('#cap').hidden = on; $('#trans').disabled = !on;
+  $('#zh').hidden = !on || !$('#zh').textContent || !captionZh && $('#trans').getAttribute('aria-pressed') !== 'true';
+};
+function showLine(who, jp, zh, open, tell) {
   current = jp;
   $('#who').textContent = who || '旁白';
   $('#text').className = who ? 'jp' : 'jp narr';
-  $('#text').innerHTML = hidden ? '（先用聽的）' : html(jp);
-  $('#zh').textContent = zh; $('#zh').hidden = hidden || !tell && $('#trans').getAttribute('aria-pressed') !== 'true';
-  $('#trans').disabled = !!hidden; $('#gloss').hidden = true; setHint('');
+  $('#text').innerHTML = html(jp); $('#zh').textContent = zh; captionZh = !!tell;
+  $('#cap').textContent = canHear() ? '顯示字幕' : '這台裝置沒有日文語音，顯示字幕';
+  caption(!!open || !jp); $('#gloss').hidden = true; setHint('');
   $('#panel').scrollTop = 0;
   if (jp) say(jp);
 }
@@ -732,16 +740,13 @@ const wait = s => new Promise(ok => setTimeout(ok, calm ? 300 : s * 1000));
 function ask({ who, jp, zh, hint, choices, listen }) {
   total++;
   return new Promise(ok => {
-    let miss = 0, shown = !listen;
-    showLine(who, jp, zh, listen); setHint(hint);
-    const reveal = b => { shown = true; b.remove(); showLine(who, jp, zh); setHint(hint); };
-    const list = [...choices].sort(() => Math.random() - .5).map(c => button(`<span class="${c.sys ? '' : 'jp'}"${c.sys ? '' : ' lang="ja"'}>${ruby(esc(c.t))}</span>`, async b => {
-      if (!c.no) { if (!miss) firstTry++; acts.replaceChildren(); if (!c.sys) { showLine('你', c.t, ''); await wait(1.6); } else if (listen) { showLine(who, jp, zh, false, true); await wait(2.4); } ok(c); return; }
+    let miss = 0;
+    showLine(who, jp, zh); setHint(hint);
+    acts.replaceChildren(...[...choices].sort(() => Math.random() - .5).map(c => button(`<span class="${c.sys ? '' : 'jp'}"${c.sys ? '' : ' lang="ja"'}>${ruby(esc(c.t))}</span>`, async b => {
+      if (!c.no) { if (!miss) firstTry++; acts.replaceChildren(); if (!c.sys) { showLine('你', c.t, '', true); await wait(1.6); } else if (listen) { showLine(who, jp, zh, true, true); await wait(2.4); } ok(c); return; }
       miss++; b.disabled = true;
-      showLine(who, c.no[0], c.no[1], false, true); setHint(hint);
-    }));
-    if (!shown) list.push(button(canHear() ? '聽不出來，顯示文字' : '這台裝置沒有日文語音，顯示文字', reveal, 'go'));
-    acts.replaceChildren(...list);
+      showLine(who, c.no[0], c.no[1], false, true); setHint(`不太對，再聽聽看。${hint || ''}`);
+    })));
   });
 }
 // 排句子：意思通就過，再補上更自然的說法
@@ -756,7 +761,7 @@ function order({ who, jp, zh, hint, tiles, check }) {
     const send = button('說出來', () => {
       const said = picked.map(i => tiles[i]).join(''), r = check(plain(said));
       if (r === true || r.ok) { if (!miss) firstTry++; acts.replaceChildren(); say(said); setTimeout(() => ok(r), calm ? 300 : 1800); return; }
-      miss++; picked = []; paint(); showLine(who, r.no[0], r.no[1], false, true); setHint(r.tip);
+      miss++; picked = []; paint(); showLine(who, r.no[0], r.no[1], false, true); setHint(`不太對。${r.tip || ''}`);
     }, 'go');
     const tile = (i, fn) => { const b = button(ruby(esc(tiles[i])), fn, 'jp'); b.lang = 'ja'; return b; };
     const paint = () => {
@@ -777,7 +782,7 @@ function tap({ who, jp, zh, hint, places }) {
     spots = places.map((p, i) => {
       const el = button('', () => {
         if (!p.no) { if (!miss && places.length > 1) firstTry++; end(); return; }
-        miss++; el.classList.add('no'); el.disabled = true; showLine(who, p.no[0], p.no[1], false, true); setHint(hint);
+        miss++; el.classList.add('no'); el.disabled = true; showLine(who, p.no[0], p.no[1], false, true); setHint(`不是那裡，再聽聽看。${hint || ''}`);
       }, 'spot');
       el.setAttribute('aria-label', p.name || `位置 ${i + 1}`);
       return { p: p.p, el };
@@ -824,13 +829,13 @@ async function lanterns(n, back) {
     const near = pool.filter(x => x.m !== c.m && x.w !== c.w).sort((a, b) => Math.abs(a.w.length - c.w.length) - Math.abs(b.w.length - c.w.length)).slice(0, 12).sort(() => Math.random() - .5).slice(0, 3);
     let miss = 0;
     await new Promise(ok => {
-      if (back) { showLine(charm.name, '', ''); $('#text').innerHTML = `<span lang="zh-TW">${esc(c.m)}</span>`; current = c.w; } else showLine(charm.name, c.w, '');
+      if (back) { showLine(charm.name, '', ''); $('#text').innerHTML = `<span lang="zh-TW">${esc(c.m)}</span>`; current = c.w; } else showLine(charm.name, c.w, '', true); // 考的就是這個字，直接顯示
       $('#trans').disabled = true;
       setHint((back ? '日文怎麼說？' : '這是什麼意思？') + (source === 'demo' ? '（示範字）' : source === 'due' ? '（你今天到期的卡）' : '（從你的卡片練習）'));
       acts.replaceChildren(...[c, ...near].sort(() => Math.random() - .5).map(x => button(back ? `<span class="jp" lang="ja">${ruby(esc(x.w))}</span>` : esc(x.m), async b => {
         if (x !== c) { miss++; b.disabled = true; setHint(`那個是「${back ? x.m : plain(x.w)}」。再想想看`); return; }
         record(c, !miss); acts.replaceChildren();
-        showLine(charm.name, c.w, c.m, false, true); if (c.r && c.r !== c.w) { $('#gloss').textContent = c.r; $('#gloss').hidden = false; }
+        showLine(charm.name, c.w, c.m, true, true); if (c.r && c.r !== c.w) { $('#gloss').textContent = c.r; $('#gloss').hidden = false; }
         state.revTo[7] = 1; await wait(2.2); drift(3, charm.away, 3); await wait(1.3); ok();
       })));
     });
@@ -842,7 +847,8 @@ $('#paints').innerHTML = '<i></i>'.repeat(6);
 const paints = () => [...$('#paints').children].forEach((el, i) => { el.style.background = state.revTo[i + 1] ? PAINT[i] : ''; });
 async function restore(i, pos, at) {
   acts.replaceChildren(); setHint(''); fly(pos, at, 1.8);
-  await wait(1.2); state.revTo[i] = 1; paints(); await wait(2.9);
+  await wait(1.2); state.revTo[i] = 1; paints(); await wait(2.4);
+  await new Promise(ok => acts.replaceChildren(button('繼續', () => { acts.replaceChildren(); ok(); }, 'go'))); // 字幕是收起來的，等人聽懂或看完再往下
 }
 
 /* ───────── 第一夜 ───────── */
@@ -1156,7 +1162,8 @@ function menu(all) {
 
 const toggle = (id, fn) => { $(id).onclick = () => { const on = $(id).getAttribute('aria-pressed') !== 'true'; $(id).setAttribute('aria-pressed', on); fn(on); }; };
 toggle('#kana', on => document.body.classList.toggle('nokana', !on));
-toggle('#trans', on => { $('#zh').hidden = !on; });
+toggle('#trans', () => { captionZh = false; caption(true); });
+$('#cap').onclick = () => caption(true);
 $('#again').onclick = () => say(current);
 $('#text').onclick = e => { const b = e.target.closest('.g'); if (!b) return; $('#gloss').textContent = `${b.querySelector('rt') ? [...b.childNodes].map(n => n.querySelector?.('rt')?.textContent ?? n.textContent).join('') + '：' : ''}${b.dataset.m}`; $('#gloss').hidden = false; };
 
