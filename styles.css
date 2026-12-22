@@ -6311,3 +6311,92 @@ select.form-input {
     padding: 1rem;
   }
 }
+
+/* ── 相似卡片連結 ── */
+.card-action-btn.similar {
+  position: relative;
+  color: var(--accent-primary);
+}
+
+.card-action-btn.similar:hover {
+  background: color-mix(in srgb, var(--accent-primary) 15%, transparent);
+  color: var(--accent-primary);
+}
+
+.similar-count {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  min-width: 13px;
+  height: 13px;
+  padding: 0 3px;
+  border-radius: 7px;
+  background: var(--accent-primary);
+  color: #fff;
+  font-size: 0.6rem;
+  font-weight: 700;
+  line-height: 13px;
+  text-align: center;
+}
+
+.similar-menu {
+  position: absolute;
+  z-index: 2000;
+  width: min(320px, calc(100vw - 16px));
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 0.35rem;
+  background: var(--bg-secondary, #1e1e2e);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md, 10px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+
+.similar-menu-title {
+  padding: 0.3rem 0.5rem 0.4rem;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.similar-menu-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  width: 100%;
+  padding: 0.5rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  color: var(--text-primary);
+}
+
+.similar-menu-item:hover {
+  background: var(--bg-glass-hover);
+}
+
+.similar-menu-word {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.similar-menu-meaning {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.library-card.similar-flash {
+  animation: similarFlash 2s ease;
+}
+
+@keyframes similarFlash {
+  0%, 60% {
+    border-color: var(--accent-primary);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-primary) 45%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}

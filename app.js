@@ -6455,7 +6455,130 @@ function initTagAudioBar() {
   });
 }
 
+// ── 相似卡片連結 ──
+// 在備註寫一行「相似卡：日文句子」（多張用 ／ 隔開，或寫好幾行），知識庫卡片右上就會出現連結圖示，
+// 點了跳到那張卡。對方那張也會自動連回來，不用兩邊都寫。只連同語言的卡
+const SIMILAR_LINE_RE = /^\s*(?:相似卡|相似卡片|相關卡|相關卡片)\s*[：:]\s*(.*)$/;
+
+function normalizeSimilarKey(s) {
+  return String(s || '').toLowerCase().replace(/[\s、。，,.!?！？「」『』（）()…・~〜:：;；"'“”‘’]/g, '');
+}
+
+function parseSimilarRefs(example) {
+  const refs = [];
+  String(example || '').split('\n').forEach(line => {
+    const m = line.match(SIMILAR_LINE_RE);
+    if (m) m[1].split(/[／｜|]/).map(s => s.trim()).filter(Boolean).forEach(s => refs.push(s));
+  });
+  return refs;
+}
+
+function stripSimilarLines(example) {
+  if (!example) return '';
+  return example.split('\n').filter(line => !SIMILAR_LINE_RE.test(line)).join('\n').trim();
+}
+
+// 回傳 Map(卡片 id → 相似卡 id 陣列)。先找外文完全相同的卡（忽略標點空白），找不到再找外文包含這段字、而且只有一張的卡
+function buildSimilarIndex(list) {
+  const index = new Map();
+  const withRefs = list.filter(c => c.example && c.example.includes('卡'));
+  if (!withRefs.length) return index;
+  const byLang = new Map();
+  list.forEach(c => {
+    const lang = getLangCode(c.lang);
+    if (!byLang.has(lang)) byLang.set(lang, []);
+    byLang.get(lang).push({ card: c, key: normalizeSimilarKey(c.word) });
+  });
+  const link = (a, b) => {
+    if (a === b) return;
+    if (!index.has(a)) index.set(a, []);
+    if (!index.get(a).includes(b)) index.get(a).push(b);
+  };
+  withRefs.forEach(card => {
+    const pool = byLang.get(getLangCode(card.lang)) || [];
+    parseSimilarRefs(card.example).forEach(ref => {
+      const key = normalizeSimilarKey(ref);
+      if (!key) return;
+      let hit = pool.find(p => p.key === key);
+      if (!hit) {
+        const partial = pool.filter(p => p.card.id !== card.id && p.key.includes(key));
+        if (partial.length === 1) hit = partial[0];
+      }
+      if (!hit) return;
+      link(card.id, hit.card.id);
+      link(hit.card.id, card.id);
+    });
+  });
+  return index;
+}
+
+function closeSimilarMenu() {
+  document.querySelector('.similar-menu')?.remove();
+}
+
+function openSimilarMenu(btn, ids) {
+  closeSimilarMenu();
+  const menu = document.createElement('div');
+  menu.className = 'similar-menu';
+  menu.innerHTML = `<div class="similar-menu-title">相似卡片</div>` + ids.map(id => {
+    const c = cards.find(x => x.id === id);
+    if (!c) return '';
+    return `<button type="button" class="similar-menu-item" data-id="${escapeHtml(id)}">
+      <span class="similar-menu-word">${escapeHtml(c.word)}</span>
+      <span class="similar-menu-meaning">${escapeHtml(c.meaning || '')}</span>
+    </button>`;
+  }).join('');
+  document.body.appendChild(menu);
+  const r = btn.getBoundingClientRect();
+  const w = menu.offsetWidth;
+  menu.style.top = `${r.bottom + window.scrollY + 4}px`;
+  menu.style.left = `${Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8)) + window.scrollX}px`;
+  menu.addEventListener('click', e => {
+    const item = e.target.closest('.similar-menu-item');
+    if (!item) return;
+    closeSimilarMenu();
+    jumpToLibraryCard(item.dataset.id);
+  });
+  setTimeout(() => {
+    const onDown = e => {
+      if (!menu.contains(e.target)) { closeSimilarMenu(); document.removeEventListener('pointerdown', onDown, true); }
+    };
+    document.addEventListener('pointerdown', onDown, true);
+  });
+}
+
+// 捲到那張卡並閃一下。卡片沒顯示在畫面上（被搜尋、分類篩選或「只顯示最近」藏起來）時，改用它的外文去搜尋
+function jumpToLibraryCard(id) {
+  const target = cards.find(c => c.id === id);
+  if (!target) { showToast('找不到這張卡，可能已經刪除'); return; }
+  let el = document.querySelector(`#libraryGrid .library-card[data-id="${CSS.escape(id)}"]`);
+  if (!el) {
+    if (currentLangFilter !== 'all' && getLangLabel(target.lang) !== currentLangFilter) {
+      showToast('這張卡在其他語言的知識庫'); return;
+    }
+    const filterInput = $('#filterCategory');
+    if (filterInput.value) {
+      filterInput.value = '';
+      $('#clearFilterCategory').style.display = 'none';
+      filterInput.closest('.filter-select-wrapper')?.classList.remove('has-value');
+    }
+    const searchInput = $('#searchInput');
+    searchInput.value = target.word;
+    $('#clearSearchInput').style.display = 'flex';
+    libraryShowAll = false;
+    renderLibrary();
+    el = document.querySelector(`#libraryGrid .library-card[data-id="${CSS.escape(id)}"]`);
+    if (!el) return;
+  }
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  el.classList.remove('similar-flash');
+  void el.offsetWidth;
+  el.classList.add('similar-flash');
+  setTimeout(() => el.classList.remove('similar-flash'), 2200);
+}
+
 function renderLibrary() {
+  closeSimilarMenu();
   const grid = $('#libraryGrid');
   const searchTerm = $('#searchInput').value.toLowerCase().trim();
   const filterCat = $('#filterCategory').value;
@@ -6522,8 +6645,11 @@ function renderLibrary() {
 
   const levelNames = ['新學', '初學', '學習中', '熟悉中', '進階', '精通', '大師'];
   const checkinTodayKey = todayKey();
+  const similarIndex = buildSimilarIndex(activeCards);
 
   grid.innerHTML = filtered.map(card => {
+    const similarIds = similarIndex.get(card.id) || [];
+    const shownExample = stripSimilarLines(card.example);
     const levelClass = `level-${Math.min(card.level, 6)}`;
     const levelText = levelNames[Math.min(card.level, 6)];
     const nextReview = getRelativeDay(card.nextReview);
@@ -6543,6 +6669,9 @@ function renderLibrary() {
               : card.pronunciation ? `<div class="library-card-pronunciation">${escapeHtml(card.pronunciation)}</div>` : ''}
           </div>
           <div class="library-card-actions">
+            ${similarIds.length ? `<button class="card-action-btn similar" title="相似卡片（${similarIds.length}）" data-id="${escapeHtml(card.id)}">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>${similarIds.length > 1 ? `<span class="similar-count">${similarIds.length}</span>` : ''}
+            </button>` : ''}
             <button class="library-speak-btn${speakSrc ? ' has-src' : ''}" title="播放發音" data-id="${escapeHtml(card.id)}">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>${speakSrc ? `<span class="speak-src">${speakSrc}</span>` : ''}
             </button>
@@ -6555,7 +6684,7 @@ function renderLibrary() {
           </div>
         </div>
         <div class="library-card-meaning">${escapeHtml(card.meaning)}</div>
-        ${card.example ? `<div class="library-card-example">${escapeHtml(card.example)}</div><button class="example-expand-btn" style="display:none" aria-expanded="false">展開 ▾</button>` : ''}
+        ${shownExample ? `<div class="library-card-example">${escapeHtml(shownExample)}</div><button class="example-expand-btn" style="display:none" aria-expanded="false">展開 ▾</button>` : ''}
         ${getReviewRecordText(card) ? `<div class="library-card-record${isLeechCard(card) ? ' is-leech' : ''}" title="忘記次數 · 最近評分（✗忘記 △困難 ○記得 ◎簡單）· 上次複習">${escapeHtml(getReviewRecordText(card))}</div>` : ''}
         <div class="library-card-footer">
           ${card.category ? `<span class="library-card-tag">${escapeHtml(card.category)}</span>` : '<span></span>'}
@@ -6594,6 +6723,15 @@ function renderLibrary() {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       openEditModal(btn.dataset.id);
+    });
+  });
+
+  grid.querySelectorAll('.card-action-btn.similar').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const ids = similarIndex.get(btn.dataset.id) || [];
+      if (ids.length === 1) jumpToLibraryCard(ids[0]);
+      else openSimilarMenu(btn, ids);
     });
   });
 
