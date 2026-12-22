@@ -171,72 +171,83 @@ function doPost(e) {
     }
 }
 
+// 寫入字庫一律排隊。存檔是「先找到在第幾列、再寫那一列」，中間要是有別的請求刪了一列，
+// 列號就往上移，會寫到別張卡片上把它蓋掉；兩個請求同時新增同一張也會變成兩列。
+// flush 要在放鎖之前，不然下一個請求讀到的還是舊的
+function withSheetLock(fn) {
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(25000)) {
+        return jsonResponse({ success: false, error: '後端忙碌中，請稍後再試' });
+    }
+    try {
+        const result = fn();
+        SpreadsheetApp.flush();
+        return result;
+    } finally {
+        lock.releaseLock();
+    }
+}
+
+function getSheetHeaders(sheet) {
+    return sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+}
+
+// 某張卡片在第幾列（從 1 起算），找不到回 0。只讀 id 那一欄，不用把整張表讀進來
+function findCardRow(sheet, headers, id) {
+    const lastRow = sheet.getLastRow();
+    if (lastRow < 2 || !id) return 0;
+    const ids = sheet.getRange(2, headers.indexOf('id') + 1, lastRow - 1, 1).getValues();
+    for (let i = 0; i < ids.length; i++) {
+        if (String(ids[i][0]) === String(id)) return i + 2;
+    }
+    return 0;
+}
+
 // 儲存/更新單張卡片
 function saveCard(card) {
-    const sheet = getSheet();
-    const data = sheet.getDataRange().getValues();
-    const headers = data[0];
-    const idCol = headers.indexOf('id');
-
-    // 尋找是否已存在
-    let rowIndex = -1;
-    for (let i = 1; i < data.length; i++) {
-        if (data[i][idCol] === card.id) {
-            rowIndex = i + 1; // Sheet rows are 1-indexed
-            break;
-        }
-    }
-
-    const rowData = headers.map(header => card[header] !== undefined ? card[header] : '');
-
-    if (rowIndex > 0) {
-        // 更新現有列
-        sheet.getRange(rowIndex, 1, 1, headers.length).setValues([rowData]);
-    } else {
-        // 新增列
-        sheet.appendRow(rowData);
-    }
-
-    return jsonResponse({ success: true });
+    return withSheetLock(function () {
+        const sheet = getSheet();
+        const headers = getSheetHeaders(sheet);
+        const row = findCardRow(sheet, headers, card.id);
+        const rowData = headers.map(header => card[header] !== undefined ? card[header] : '');
+        if (row) sheet.getRange(row, 1, 1, headers.length).setValues([rowData]);
+        else sheet.appendRow(rowData);
+        return jsonResponse({ success: true });
+    });
 }
 
 // 刪除卡片
 function deleteCard(id) {
-    const sheet = getSheet();
-    const data = sheet.getDataRange().getValues();
-    const headers = data[0];
-    const idCol = headers.indexOf('id');
-
-    for (let i = data.length - 1; i >= 1; i--) {
-        if (data[i][idCol] === id) {
-            sheet.deleteRow(i + 1);
-            break;
-        }
-    }
-
-    return jsonResponse({ success: true });
+    return withSheetLock(function () {
+        const sheet = getSheet();
+        const row = findCardRow(sheet, getSheetHeaders(sheet), id);
+        if (row) sheet.deleteRow(row);
+        return jsonResponse({ success: true });
+    });
 }
 
 // 批次同步所有卡片（覆蓋式）
 function syncAll(cards) {
-    const sheet = getSheet();
-    const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+    return withSheetLock(function () {
+        const sheet = getSheet();
+        const headers = getSheetHeaders(sheet);
 
-    // 清除資料列（保留標題列）
-    const lastRow = sheet.getLastRow();
-    if (lastRow > 1) {
-        sheet.deleteRows(2, lastRow - 1);
-    }
+        // 清除資料列（保留標題列）
+        const lastRow = sheet.getLastRow();
+        if (lastRow > 1) {
+            sheet.deleteRows(2, lastRow - 1);
+        }
 
-    // 批次寫入
-    if (cards && cards.length > 0) {
-        const rows = cards.map(card =>
-            headers.map(header => card[header] !== undefined ? card[header] : '')
-        );
-        sheet.getRange(2, 1, rows.length, headers.length).setValues(rows);
-    }
+        // 批次寫入
+        if (cards && cards.length > 0) {
+            const rows = cards.map(card =>
+                headers.map(header => card[header] !== undefined ? card[header] : '')
+            );
+            sheet.getRange(2, 1, rows.length, headers.length).setValues(rows);
+        }
 
-    return jsonResponse({ success: true, count: cards ? cards.length : 0 });
+        return jsonResponse({ success: true, count: cards ? cards.length : 0 });
+    });
 }
 
 // 輔助函式：JSON 回應
@@ -526,7 +537,11 @@ function handleTelegramMessage(e, message) {
     const audioUrl = saveTelegramAudioIfPresent(message, card.lang);
     if (audioUrl) card.audioUrl = audioUrl;
 
-    saveCard(card);
+    const saved = JSON.parse(saveCard(card).getContent());
+    if (!saved.success) {
+        telegramReply(chatId, `⚠️ 沒有存成功：${parsed.word}（${saved.error}），請再轉發一次。`);
+        return telegramResponse({ success: false });
+    }
     telegramReply(chatId, `✅ 已新增：${parsed.word}${audioUrl ? '（含發音檔）' : ''}`);
     return telegramResponse({ success: true });
 }

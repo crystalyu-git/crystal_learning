@@ -789,6 +789,8 @@ async function syncFromNotion() {
 
       // ── Extract hidden habit tracker card ──
       const habitsCard = notionCards.find(c => c.id === HABITS_CARD_ID);
+      // 打勾和喝水紀錄（一個月一張）。要排在下面改寫本機時間戳、推送之前
+      if (mergeHabitLogsFromCloud(notionCards, habitsCard)) pushHabitsToNotion();
       if (habitsCard) {
         try {
           const notionData = JSON.parse(habitsCard.meaning || '{}');
@@ -797,10 +799,6 @@ async function syncFromNotion() {
           // Keep whichever side was updated more recently
           if (notionUpdatedAt > localUpdatedAt) {
             habits = notionData.habits || [];
-            habitChecks = notionData.habitChecks || {};
-            cardChecks = notionData.cardChecks || {};
-            // 還沒更新的裝置推上來的卡片沒有 waterLog 欄位，這時保留本機的，別被清空
-            if (notionData.waterLog && typeof notionData.waterLog === 'object') waterLog = notionData.waterLog;
             langAliases = notionData.langAliases || {};
             langOrder = Array.isArray(notionData.langOrder) ? notionData.langOrder : [];
             tagAudioSource = notionData.tagAudioSource || {};
@@ -809,9 +807,7 @@ async function syncFromNotion() {
             saveTagAudioSource();
             refreshLangSelectLabels();
             saveHabitsToLocal();
-            saveHabitChecksToLocal();
-            saveCardChecksToLocal();
-            saveWaterLogToLocal();
+            localStorage.setItem('crystal_habit_updated_at', String(notionUpdatedAt)); // 之後要重推時不會拿舊時間蓋回去
           } else if (localUpdatedAt > notionUpdatedAt) {
             pushHabitsToNotion();
           }
@@ -859,6 +855,7 @@ async function syncFromNotion() {
       }
       await NotionAPI.syncAll(cards);
       // 行程的密文不必解鎖也推得回去，所以沒有習慣、只有行程時也要補推
+      resendHabitLogs();
       if (habits.length > 0 || stayCloudFields().staysEnc) pushHabitsToNotion();
       saveStreak(loadStreak());
       pushBeliefKeyCard();
@@ -1035,6 +1032,7 @@ function isMetaCard(c) {
   const id = String(c && c.id || '');
   return id === STREAK_CARD_ID
     || id === HABITS_CARD_ID
+    || id.startsWith(HABIT_LOG_CARD_PREFIX)
     || id === BELIEF_KEY_CARD_ID
     || id.startsWith(BELIEF_CARD_PREFIX)
     || id === INBOX_KEY_CARD_ID
@@ -1072,27 +1070,224 @@ function saveStreak(streak, pushToNotion = true) {
 
 const HABITS_CARD_ID = '__crystal_habits__';
 let habitPushTimer = null;
+let habitPushQueue = Promise.resolve();
 
 function markHabitsUpdated() {
   localStorage.setItem('crystal_habit_updated_at', String(Date.now()));
+  stampHabitLogs();
   pushHabitsToNotion();
+}
+
+// 習慣卡片只放習慣清單、語系設定和行程密文；會一直長大的打勾、喝水紀錄另外一個月一張
+function habitMainFields() {
+  return { habits, langAliases, langOrder, tagAudioSource };
 }
 
 function pushHabitsToNotion() {
   if (!getNotionProxyUrl()) return;
   clearTimeout(habitPushTimer);
   habitPushTimer = setTimeout(() => {
-    // Store habit tracker data as a hidden Database card so it syncs across devices
-    const habitsCard = {
-      id: HABITS_CARD_ID,
-      word: '__habits__',
-      meaning: JSON.stringify({ habits, habitChecks, cardChecks, waterLog, langAliases, langOrder, tagAudioSource, ...stayCloudFields() }),
-      example: localStorage.getItem('crystal_habit_updated_at') || String(Date.now()),
+    // 排隊：上一輪還沒存完就再推，兩輪會搶著寫同一張
+    habitPushQueue = habitPushQueue.then(pushHabitCards).catch(e => console.warn('習慣同步失敗:', e));
+  }, 600);
+}
+
+async function pushHabitCards() {
+  // 月卡片沒有全部存好，就先不動習慣卡片：雲端那張可能還帶著搬家前的完整紀錄，蓋掉就沒了
+  if (!(await pushHabitLogs())) return;
+  await saveCardToNotion({
+    id: HABITS_CARD_ID,
+    word: '__habits__',
+    meaning: JSON.stringify({ ...habitMainFields(), ...stayCloudFields() }),
+    example: localStorage.getItem('crystal_habit_updated_at') || String(Date.now()),
+    pronunciation: '', category: '', audioUrl: '', lang: '',
+    level: 0, nextReview: 0, createdAt: Date.now(), reviewCount: 0,
+  });
+}
+
+// ── 打勾、喝水紀錄：一個月一張隱藏卡片 __crystal_habitlog_YYYY-MM__ ──
+// 原本全部塞在習慣卡片的同一格，Google 試算表一格上限 5 萬字，累積幾年一定會滿，滿了就整張存不進去。
+// 每個月各自比時間戳，新的贏。localStorage 的 crystal_habitlog_meta 記每個月 { at 最後改的時間, sig 當時內容, sent 雲端有了 }
+const HABIT_LOG_CARD_PREFIX = '__crystal_habitlog_';
+const HABIT_LOG_META_KEY = 'crystal_habitlog_meta';
+
+function habitLogCardId(month) {
+  return `${HABIT_LOG_CARD_PREFIX}${month}__`;
+}
+
+function loadHabitLogMeta() {
+  try {
+    const m = JSON.parse(localStorage.getItem(HABIT_LOG_META_KEY) || '{}');
+    return m && typeof m === 'object' && !Array.isArray(m) ? m : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function saveHabitLogMeta(meta) {
+  localStorage.setItem(HABIT_LOG_META_KEY, JSON.stringify(meta));
+}
+
+// { habitChecks, cardChecks, waterLog } 拆成 { 'YYYY-MM': 同樣三個欄位 }。鍵都排序過，內容一樣字串就一樣
+function splitHabitLogs(src) {
+  const out = {};
+  const monthOf = d => {
+    const m = String(d).slice(0, 7);
+    return out[m] || (out[m] = { habitChecks: {}, cardChecks: {}, waterLog: {} });
+  };
+  ['habitChecks', 'cardChecks'].forEach(field => {
+    Object.keys(src[field] || {}).sort().forEach(id => {
+      Object.keys(src[field][id] || {}).sort().forEach(d => {
+        const box = monthOf(d)[field];
+        (box[id] || (box[id] = {}))[d] = src[field][id][d];
+      });
+    });
+  });
+  Object.keys(src.waterLog || {}).sort().forEach(d => { monthOf(d).waterLog[d] = src.waterLog[d]; });
+  return out;
+}
+
+const EMPTY_HABIT_LOG = { habitChecks: {}, cardChecks: {}, waterLog: {} };
+
+function habitLogText(log) {
+  return JSON.stringify(log || EMPTY_HABIT_LOG);
+}
+
+function habitLogSig(text) {
+  let h = 5381;
+  for (let i = 0; i < text.length; i++) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0;
+  return `${text.length}:${h}`;
+}
+
+// 內容跟上次記的不一樣的月份，蓋上新時間、標成還沒送
+function stampHabitLogs() {
+  const meta = loadHabitLogMeta();
+  const logs = splitHabitLogs({ habitChecks, cardChecks, waterLog });
+  new Set([...Object.keys(logs), ...Object.keys(meta)]).forEach(m => {
+    const sig = habitLogSig(habitLogText(logs[m]));
+    if (!meta[m] || meta[m].sig !== sig) meta[m] = { at: Date.now(), sig, sent: false };
+  });
+  saveHabitLogMeta(meta);
+}
+
+// 一張一張存；全部成功才回 true。沒成功的 sent 還是 false，下次同步或打勾會再送
+async function pushHabitLogs() {
+  const logs = splitHabitLogs({ habitChecks, cardChecks, waterLog });
+  const todo = Object.entries(loadHabitLogMeta()).filter(([, m]) => !m.sent);
+  for (const [month, m] of todo) {
+    const text = habitLogText(logs[month]);
+    const ok = await saveCardToNotion({
+      id: habitLogCardId(month), word: '__habitlog__', meaning: text, example: String(m.at),
       pronunciation: '', category: '', audioUrl: '', lang: '',
       level: 0, nextReview: 0, createdAt: Date.now(), reviewCount: 0,
-    };
-    saveCardToNotion(habitsCard); // fire-and-forget
-  }, 600);
+    });
+    if (!ok) return false;
+    // 存的這幾秒又打了勾，時間就不一樣了，留著下一輪再送
+    const meta = loadHabitLogMeta();
+    if (meta[month] && meta[month].at === m.at && habitLogSig(text) === m.sig) {
+      meta[month].sent = true;
+      saveHabitLogMeta(meta);
+    }
+  }
+  return true;
+}
+
+// 雲端整張表被清空後：每個月都要重送
+function resendHabitLogs() {
+  stampHabitLogs();
+  const meta = loadHabitLogMeta();
+  Object.values(meta).forEach(m => { m.sent = false; });
+  saveHabitLogMeta(meta);
+}
+
+// 用 log 取代本機某個月的紀錄
+function replaceHabitLogMonth(month, log) {
+  const inMonth = d => String(d).startsWith(month);
+  [[habitChecks, log.habitChecks], [cardChecks, log.cardChecks]].forEach(([target, from]) => {
+    Object.keys(target).forEach(id => {
+      Object.keys(target[id]).filter(inMonth).forEach(d => delete target[id][d]);
+    });
+    Object.entries(from || {}).forEach(([id, days]) => { target[id] = { ...(target[id] || {}), ...days }; });
+  });
+  Object.keys(waterLog).filter(inMonth).forEach(d => delete waterLog[d]);
+  Object.assign(waterLog, log.waterLog || {});
+}
+
+// 只加不減地併進本機（喝水同一天取兩邊合起來）
+function unionHabitLogs(src) {
+  ['habitChecks', 'cardChecks'].forEach(field => {
+    const target = field === 'habitChecks' ? habitChecks : cardChecks;
+    Object.entries(src[field] || {}).forEach(([id, days]) => { target[id] = { ...days, ...(target[id] || {}) }; });
+  });
+  Object.entries(src.waterLog || {}).forEach(([d, cells]) => {
+    waterLog[d] = [...new Set([...(waterLog[d] || []), ...(Array.isArray(cells) ? cells : [])])].sort();
+  });
+}
+
+// 回傳 true 代表有東西要推上去
+function mergeHabitLogsFromCloud(notionCards, habitsCard) {
+  const cloud = {};
+  let unreadable = false;
+  notionCards.forEach(c => {
+    const m = String(c.id || '').match(/^__crystal_habitlog_(\d{4}-\d{2})__$/);
+    if (!m) return;
+    try {
+      cloud[m[1]] = { at: Number(c.example) || 0, log: { ...EMPTY_HABIT_LOG, ...JSON.parse(c.meaning) } };
+    } catch (e) {
+      console.warn('打勾紀錄解析失敗，這次不動:', c.id, e);
+      unreadable = true;
+    }
+  });
+  let main = {};
+  try {
+    main = JSON.parse(habitsCard?.meaning || '{}') || {};
+  } catch (e) {
+    unreadable = true;
+  }
+  if (unreadable) return false; // 讀不懂就別碰，更不能拿本機的蓋上去
+
+  // 習慣卡片裡還有打勾紀錄：還沒搬過家，或是別台還在用舊版
+  const legacy = main.habitChecks || main.cardChecks || main.waterLog
+    ? { habitChecks: main.habitChecks || {}, cardChecks: main.cardChecks || {}, waterLog: main.waterLog || {} } : null;
+  const mainAt = Number(habitsCard?.example) || 0;
+  const localAt = Number(localStorage.getItem('crystal_habit_updated_at')) || 0;
+  const meta = loadHabitLogMeta();
+  const firstRun = !Object.keys(meta).length; // 這台剛升級，打勾紀錄還沒有逐月的時間戳
+
+  if (!Object.keys(cloud).length && firstRun) {
+    // 整個搬家：照舊規則先決定用哪一份（雲端比較新就用雲端的），再全部拆成月卡片
+    if (legacy && mainAt > localAt) {
+      habitChecks = legacy.habitChecks;
+      cardChecks = legacy.cardChecks;
+      if (main.waterLog) waterLog = legacy.waterLog;
+    }
+  } else {
+    const local = splitHabitLogs({ habitChecks, cardChecks, waterLog });
+    Object.entries(cloud).forEach(([month, c]) => {
+      const mine = meta[month];
+      const sig = habitLogSig(habitLogText(splitHabitLogs(c.log)[month]));
+      if (!mine && firstRun && localAt > mainAt && local[month]) {
+        unionHabitLogs(c.log); // 升級前這台有還沒送出去的紀錄，兩邊合起來
+        return;
+      }
+      if (!mine || c.at > mine.at) {
+        replaceHabitLogMonth(month, c.log);
+        meta[month] = { at: c.at, sig, sent: true };
+      } else if (c.at < mine.at) {
+        mine.sent = false;
+      }
+    });
+    Object.keys(meta).forEach(month => { if (!cloud[month]) meta[month].sent = false; });
+    // 別台舊版推上來的：只補本機沒有的。舊版裝置第一次同步會把自己的紀錄清空再推，所以不能當成「取消打勾」
+    if (legacy) unionHabitLogs(legacy);
+  }
+  saveHabitLogMeta(meta);
+  stampHabitLogs();
+  saveHabitChecksToLocal();
+  saveCardChecksToLocal();
+  saveWaterLogToLocal();
+  // legacy 還在就要重推習慣卡片，把舊欄位拿掉
+  return !!legacy || Object.values(loadHabitLogMeta()).some(m => !m.sent);
 }
 
 /* ─────────────────────────────────────────────
@@ -1527,7 +1722,7 @@ async function rotateBeliefPassphrase(oldPass, newPass, onProgress = () => {}) {
       } catch (e) {
         data = null;
       }
-      if (!data) data = { habits, habitChecks, cardChecks, waterLog, langAliases, langOrder, tagAudioSource };
+      if (!data) data = habitMainFields();
       const habitsCard = {
         id: HABITS_CARD_ID,
         word: '__habits__',
