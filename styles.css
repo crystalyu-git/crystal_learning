@@ -6460,6 +6460,28 @@ select.form-input {
 }
 
 /* ── 故事學習 ── */
+.story-game {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 20px;
+  padding: 16px 20px;
+  border-radius: 14px;
+  background: linear-gradient(100deg, #16296e, #2f6cc4);
+  color: #fff;
+  text-decoration: none;
+}
+
+.story-game strong {
+  color: #ffd84a;
+  font-size: 1.1rem;
+}
+
+.story-game:focus-visible {
+  outline: 3px solid #ffd84a;
+  outline-offset: 2px;
+}
+
 .story-continue {
   display: flex;
   flex-wrap: wrap;

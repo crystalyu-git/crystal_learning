@@ -635,6 +635,12 @@ async function initApp() {
     lastSyncAt = Date.now(); // 別讓下面的自動更新一開場就再打一次
   }
 
+  // 沒設後端或同步失敗時也要記；同步成功的話上面已經記完，這裡不會重複
+  if (readGameResults().length) {
+    applyGameResults();
+    updateDashboard();
+  }
+
   initAutoRefresh();
 }
 
@@ -865,6 +871,7 @@ async function syncFromNotion() {
       if (videoList.length) pushVideoListToNotion();
       repushStories();
     }
+    applyGameResults();
     beliefCloudChecked = true; // 這輪已看過雲端有無金鑰卡片，解鎖畫面才敢放行建立
     updateSyncStatus('connected');
     updateDashboard();
@@ -927,7 +934,8 @@ function refreshActiveView() {
 function initAutoRefresh() {
   const maybeRefresh = () => {
     if (document.visibilityState !== 'visible') return;
-    if (Date.now() - lastSyncAt < AUTO_REFRESH_MIN_GAP) return;
+    // 從遊戲回來、有結果要記時，不受更新間隔限制
+    if (Date.now() - lastSyncAt < AUTO_REFRESH_MIN_GAP && !readGameResults().length) return;
     refreshFromCloud({ silent: true }); // 背景靜默更新，不跳提示
   };
   document.addEventListener('visibilitychange', maybeRefresh);
@@ -6326,13 +6334,57 @@ function updateScheduleHints(card) {
   $('#schedEasy').textContent = `${easyDays} 天後`;
 }
 
+// 依評分更新一張卡的等級、下次複習日與複習紀錄（複習頁、日文遊戲共用）
+function applyRating(card, rating, at = Date.now()) {
+  const today = getToday();
+  const max = INTERVALS.length - 1;
+  if (rating === 0) card.level = 0;                                   // 忘記：從頭來
+  else if (rating > 1) card.level = Math.min(card.level + rating - 1, max); // 記得 +1、簡單 +2；困難維持原級
+  card.nextReview = rating === 0 ? today : addDays(today, INTERVALS[Math.min(card.level, max)]);
+  card.reviewCount = (Number(card.reviewCount) || 0) + 1;
+  // 複習紀錄：忘記次數、最近幾次評分、上次複習時間
+  if (rating === 0) card.lapses = getCardLapses(card) + 1;
+  card.ratingHistory = (String(card.ratingHistory || '') + RATING_MARKS[rating]).slice(-RATING_HISTORY_LEN);
+  card.lastReviewed = at;
+}
+
+// ── 日文遊戲（game.html）的答題結果 ──
+// 遊戲只把結果放進 localStorage，不直接改卡片；等這裡同步完、拿到最新的卡片再記，才不會被雲端舊資料蓋掉
+const GAME_RESULTS_KEY = 'crystal_game_results';
+
+function readGameResults() {
+  try {
+    const list = JSON.parse(localStorage.getItem(GAME_RESULTS_KEY) || '[]');
+    return Array.isArray(list) ? list : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function applyGameResults() {
+  const list = readGameResults();
+  if (!list.length) return;
+  localStorage.removeItem(GAME_RESULTS_KEY);
+  const today = getToday();
+  const changed = [];
+  list.forEach(r => {
+    const card = cards.find(c => c.id === r.id);
+    // 已經在別處複習過的不重複記
+    if (!card || card.nextReview > today || (Number(card.lastReviewed) || 0) >= r.at) return;
+    applyRating(card, r.ok ? 2 : 1, r.at); // 一次答對算「記得」，答錯過算「困難」
+    changed.push(card);
+  });
+  if (!changed.length) return;
+  saveCardsToLocal();
+  (async () => { for (const c of changed) await saveCardToNotion(c); })();
+  showToast(`已把遊戲裡的 ${changed.length} 張到期卡記進複習`);
+}
+
 function handleRating(rating) {
   const card = reviewQueue[currentReviewIndex];
   const originalCard = cards.find(c => c.id === card.id);
 
   if (!originalCard) return;
-
-  const today = getToday();
 
   if (isPracticeSession) {
     if (rating <= 1) reviewStats.wrong++;
@@ -6342,33 +6394,9 @@ function handleRating(rating) {
     return;
   }
 
-  switch (rating) {
-    case 0: // Forgot
-      originalCard.level = 0;
-      originalCard.nextReview = today;
-      reviewStats.wrong++;
-      break;
-    case 1: // Hard - stay same level
-      originalCard.nextReview = addDays(today, INTERVALS[Math.min(originalCard.level, INTERVALS.length - 1)]);
-      reviewStats.wrong++;
-      break;
-    case 2: // Good - advance 1 level
-      originalCard.level = Math.min(originalCard.level + 1, INTERVALS.length - 1);
-      originalCard.nextReview = addDays(today, INTERVALS[originalCard.level]);
-      reviewStats.correct++;
-      break;
-    case 3: // Easy - advance 2 levels
-      originalCard.level = Math.min(originalCard.level + 2, INTERVALS.length - 1);
-      originalCard.nextReview = addDays(today, INTERVALS[originalCard.level]);
-      reviewStats.correct++;
-      break;
-  }
-
-  originalCard.reviewCount++;
-  // 複習紀錄：忘記次數、最近幾次評分、上次複習時間
-  if (rating === 0) originalCard.lapses = getCardLapses(originalCard) + 1;
-  originalCard.ratingHistory = (String(originalCard.ratingHistory || '') + RATING_MARKS[rating]).slice(-RATING_HISTORY_LEN);
-  originalCard.lastReviewed = Date.now();
+  if (rating <= 1) reviewStats.wrong++;
+  else reviewStats.correct++;
+  applyRating(originalCard, rating);
   saveCardsToLocal();
 
   // Sync to Database in background

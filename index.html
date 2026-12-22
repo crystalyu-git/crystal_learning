@@ -32,7 +32,7 @@
     <link
         href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Noto+Sans+TC:wght@300;400;500;700&display=swap"
         rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=2.38">
+    <link rel="stylesheet" href="styles.css?v=2.39">
     <!-- 主題早期初始化：防止 Safari 快取舊 app.js 導致閃白 -->
     <script>
     (function() {
@@ -253,6 +253,7 @@
 
             <!-- 故事學習：接著上次那一話讀，沒有讀到一半的故事就不顯示 -->
             <div class="story-continue" id="dashStoryContinue" hidden></div>
+            <a class="story-game" href="game.html"><strong>走進畫裡玩日文</strong><span>用對話解謎，順便複習今天到期的日文卡，一夜約 5 分鐘</span></a>
 
             <!-- 複習範圍：勾選要複習哪些標籤 -->
             <div class="section-block">
@@ -948,6 +949,7 @@
             </div>
             <div id="langFilterStory" class="lang-filter-bar" style="display:none"></div>
             <div class="story-continue" id="storyContinue" hidden></div>
+            <a class="story-game" href="game.html"><strong>走進畫裡玩日文</strong><span>用對話解謎，順便複習今天到期的日文卡，一夜約 5 分鐘</span></a>
             <div id="storyShelf"></div>
             <p class="video-empty" id="storyEmpty">這個語系還沒有故事。</p>
             <p class="story-hint">想讀新的故事？在 Claude Code 輸入 <code>/story 日本語 N5 旅行</code>，寫好後點左上角圖示同步就會出現。</p>
@@ -1723,8 +1725,8 @@
         </div>
     </div>
 
-    <script src="vendor/wanakana-5.3.1.min.js?v=2.38"></script>
-    <script src="app.js?v=2.38"></script>
+    <script src="vendor/wanakana-5.3.1.min.js?v=2.39"></script>
+    <script src="app.js?v=2.39"></script>
 
     <!-- OCR Result Overlay -->
     <div id="ocrOverlay"
