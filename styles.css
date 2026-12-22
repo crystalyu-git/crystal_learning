@@ -5953,10 +5953,16 @@ select.form-input {
 
   .vp-video { order: 1; }
   .vp-current { order: 2; }
+  .vp-modes,
   .vp-status { order: 3; }
   .vp-lines-wrap { order: 4; }
   .vp-chips,
   .vp-marks { display: none; }
+
+  /* 書籤清單跟字幕清單共用同一塊，用「書籤」按鈕切換 */
+  .vp-marks { order: 4; }
+  .show-marks .vp-marks { display: block; }
+  .show-marks .vp-lines-wrap { display: none; }
 
   .vp-video {
     margin: 0 -0.75rem;
@@ -6272,6 +6278,12 @@ select.form-input {
 .vp-modes .vp-pill {
   min-height: 32px;
   font-size: 0.78rem;
+}
+
+@media (min-width: 901px) {
+  .vp-modes .vp-marks-btn {
+    display: none;
+  }
 }
 
 .vp-shadow-hint {

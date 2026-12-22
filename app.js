@@ -9235,7 +9235,8 @@ const VIDEO_LANG_NAMES = {
 const VIDEO_KANJI_RE = /[\u3400-\u9FFF\uF900-\uFAFF々〆ヵヶ]/;
 const VIDEO_KANJI_SPLIT_RE = /[\u3400-\u9FFF\uF900-\uFAFF々〆ヵヶ]+|[^\u3400-\u9FFF\uF900-\uFAFF々〆ヵヶ]+/g;
 
-// 一部影片：{ id, title, lang, pos, dur, subs, zh, marks: [{ s, cardId }], openedAt, updatedAt, deleted }
+// 一部影片：{ id, title, lang, pos, posAt, dur, subs, zh, marks: [{ s, cardId, at, deleted }], openedAt, updatedAt, deleted }
+// 播放進度看 posAt、書籤逐個看 at，跟 updatedAt 分開比：只是在電腦播一下，不該蓋掉手機剛加的書籤
 let videoList = [];
 let videoPushTimer = null;
 let kuromojiPromise = null;
@@ -9245,6 +9246,10 @@ const vp = {
   videoId: null, player: null, playerReady: false, lines: [], zh: null, ruby: null, readings: null,
   cur: -1, loop: false, loopIdx: -1, speedIdx: 2, timer: null, lastUserScroll: 0, autoScrollUntil: 0, posSavedAt: 0,
   loadGen: 0, fileTarget: null,
+  // 播放器是否已經換到現在這部影片；換好之前 getCurrentTime 拿到的是上一部的時間
+  settled: false, openedMs: 0,
+  // 每換一次字幕檔加一，還在翻譯的舊字幕回來時對不上就丟掉
+  subsRev: 0,
   // 跟讀模式：每句播完停下來讓使用者說一遍。shadowPausedFor＝已經為哪一句停過，避免同一句停兩次
   shadow: false, shadowPausedFor: -1, shadowTimer: null, shadowWaitUntil: 0, shadowResumeAt: 0,
 };
@@ -9271,11 +9276,52 @@ function saveVideoListLocal() {
   // 刪掉的影片留一陣子墓碑，別台裝置才知道要一起刪；放太久就清掉，免得隱藏卡片越長越肥
   const cutoff = Date.now() - VIDEO_TOMBSTONE_DAYS * 86400000;
   videoList = videoList.filter(v => !(v.deleted && (v.updatedAt || 0) < cutoff));
+  videoList.forEach(v => {
+    if (v.marks) v.marks = v.marks.filter(m => !(m.deleted && (m.at || 0) < cutoff));
+  });
   localStorage.setItem(VIDEO_LIST_KEY, JSON.stringify(videoList));
 }
 
 function getVideo(id) {
   return videoList.find(v => v.id === id) || null;
+}
+
+// 還在的書籤（移除的會留墓碑，別台裝置才知道要一起移除）
+function activeMarks(v) {
+  return (v?.marks || []).filter(m => !m.deleted);
+}
+
+function setVideoMark(v, mark) {
+  v.marks = (v.marks || []).filter(m => m.s !== mark.s);
+  v.marks.push({ ...mark, at: Date.now() });
+}
+
+function mergeVideoMarks(a, b) {
+  const out = new Map();
+  [...(a || []), ...(b || [])].forEach(m => {
+    const old = out.get(m.s);
+    if (!old || (m.at || 0) > (old.at || 0)) out.set(m.s, m);
+  });
+  return [...out.values()];
+}
+
+function mergeVideo(lv, cv) {
+  const cloudWins = (cv.updatedAt || 0) > (lv.updatedAt || 0);
+  const m = { ...(cloudWins ? cv : lv) };
+  if (m.deleted) return m;
+  const posTime = v => v.posAt ?? v.updatedAt ?? 0;
+  const other = cloudWins ? lv : cv;
+  if (!other.deleted && posTime(other) > posTime(m)) {
+    m.pos = other.pos;
+    m.posAt = posTime(other);
+  }
+  m.marks = mergeVideoMarks(lv.marks, cv.marks);
+  return m;
+}
+
+function videoSignature(v) {
+  const marks = (v.marks || []).map(m => [m.s, m.cardId, m.at || 0, !!m.deleted]).sort((a, b) => a[0] - b[0]);
+  return JSON.stringify([v.updatedAt || 0, v.pos || 0, v.posAt || 0, marks]);
 }
 
 function touchVideo(v, { push = true } = {}) {
@@ -9299,7 +9345,7 @@ function pushVideoListToNotion() {
   }, 1500);
 }
 
-// 逐部影片比 updatedAt，新的贏；本機有比雲端新的就補推
+// 逐部影片合併（見 mergeVideo）；合併結果跟雲端不一樣就補推
 function mergeVideoListFromCloud(notionCards) {
   const card = notionCards.find(c => c.id === VIDEOS_CARD_ID);
   if (!card) {
@@ -9319,14 +9365,15 @@ function mergeVideoListFromCloud(notionCards) {
   for (const cv of cloud) {
     if (!cv || !cv.id) continue;
     const lv = merged.get(cv.id);
-    if (!lv || (cv.updatedAt || 0) > (lv.updatedAt || 0)) {
-      merged.set(cv.id, cv);
+    const next = lv ? mergeVideo(lv, cv) : cv;
+    if (!lv || videoSignature(next) !== videoSignature(lv)) {
+      merged.set(cv.id, next);
       changed = true;
     }
   }
-  const localNewer = videoList.some(lv => {
-    const cv = cloud.find(x => x && x.id === lv.id);
-    return !cv || (lv.updatedAt || 0) > (cv.updatedAt || 0);
+  const localNewer = [...merged.values()].some(v => {
+    const cv = cloud.find(x => x && x.id === v.id);
+    return !cv || videoSignature(v) !== videoSignature(cv);
   });
   if (changed) {
     videoList = [...merged.values()];
@@ -9412,7 +9459,7 @@ function initVideo() {
     let v = getVideo(id);
     if (!v || v.deleted) {
       if (v) videoList = videoList.filter(x => x.id !== id);
-      v = { id, title: '', lang, pos: getAudioStartSeconds(url) || 0, dur: 0, subs: '', zh: '', marks: [], openedAt: Date.now(), updatedAt: Date.now() };
+      v = { id, title: '', lang, pos: getAudioStartSeconds(url) || 0, posAt: Date.now(), dur: 0, subs: '', zh: '', marks: [], openedAt: Date.now(), updatedAt: Date.now() };
       videoList.push(v);
     } else if (v.lang !== lang) {
       // 換語言等於換一套字幕，舊的書籤卡片留著不動
@@ -9449,7 +9496,7 @@ function renderVideoList() {
       ? '<span class="video-chip file">自己貼的字幕檔</span>'
       : v.subs === 'youtube-asr' ? '<span class="video-chip">YouTube 自動字幕</span>'
       : v.subs === 'youtube' ? '<span class="video-chip">YouTube 字幕</span>' : '';
-    const marks = (v.marks || []).length;
+    const marks = activeMarks(v).length;
     const progress = (v.pos || 0) > 5 ? `看到 ${formatSecondsAsTime(v.pos)}` : '還沒看';
     return `<div class="video-item">
       <button type="button" class="video-item-open" data-id="${escapeHtml(v.id)}">
@@ -9508,6 +9555,7 @@ function initVideoPlayerView() {
     syncVpToggleButtons();
   });
 
+  $('#vpMarksBtn').addEventListener('click', () => showVpMarks(!view.classList.contains('show-marks')));
   $('#vpBackBtn').addEventListener('click', () => switchView('video'));
   $('#vpFuriBtn').addEventListener('click', () => {
     const off = !view.classList.contains('no-furi');
@@ -9566,6 +9614,7 @@ function initVideoPlayerView() {
   $('#vpMarks').addEventListener('click', (e) => {
     const row = e.target.closest('.vp-mark-row');
     if (!row) return;
+    showVpMarks(false);
     const i = vp.lines.findIndex(L => L.s === Number(row.dataset.s));
     if (i >= 0) seekToLine(i);
     else if (vp.player && vp.playerReady) vp.player.seekTo(Number(row.dataset.s) / 1000, true);
@@ -9593,6 +9642,13 @@ function initVideoPlayerView() {
     if (document.visibilityState === 'hidden' && isVideoPlayerActive()) saveVpPosition(true);
   });
   window.addEventListener('resize', () => { if (isVideoPlayerActive()) updateVpNavHeight(); });
+}
+
+// 窄螢幕放不下書籤清單，用按鈕跟字幕清單切換（寬螢幕兩個都看得到，這個開關沒有作用）
+function showVpMarks(on) {
+  $('#videoPlayerView').classList.toggle('show-marks', on);
+  $('#vpMarksBtn').setAttribute('aria-pressed', String(on));
+  if (!on) scrollVpToCurrent(true);
 }
 
 function isVideoPlayerActive() {
@@ -9672,8 +9728,14 @@ function setVpStatus(text) {
 function openVideo(id) {
   const v = getVideo(id);
   if (!v) return;
+  // 舊資料沒有 posAt：先用上次更新的時間，免得一打開就把舊進度變成最新
+  if (!v.posAt) v.posAt = v.updatedAt || 0;
   v.openedAt = Date.now();
   touchVideo(v);
+  vp.settled = false;
+  vp.openedMs = Date.now();
+  $('#videoPlayerView').classList.remove('show-marks');
+  $('#vpMarksBtn').setAttribute('aria-pressed', 'false');
   vp.videoId = id;
   vp.lines = [];
   vp.zh = null;
@@ -9760,12 +9822,14 @@ async function setupVideoPlayer(id, startSec) {
     events: {
       onReady: () => {
         vp.playerReady = true;
+        if (vp.videoId === id) vp.settled = true;
         // 建立期間又換了影片
         if (vp.videoId !== id) vp.player.cueVideoById({ videoId: vp.videoId, startSeconds: Math.floor(getVideo(vp.videoId)?.pos || 0) });
         applyVpSpeed();
         captureVideoMeta();
       },
       onStateChange: (e) => {
+        if (isVpPlayerOnVideo()) vp.settled = true;
         // 跟讀等待中使用者自己按了播放（或拖了進度）：不等了，直接接著播
         if (e.data === 1 && vp.shadowTimer) cancelVpShadowWait();
         $('#vpPlay').classList.toggle('playing', e.data === 1 || e.data === 3);
@@ -9775,6 +9839,14 @@ async function setupVideoPlayer(id, startSec) {
       },
     },
   });
+}
+
+function isVpPlayerOnVideo() {
+  try {
+    return vp.player.getVideoData()?.video_id === vp.videoId;
+  } catch (e) {
+    return false;
+  }
 }
 
 function applyVpSpeed() {
@@ -9788,7 +9860,7 @@ function applyVpSpeed() {
 // 標題、長度要等播放器載到影片資料才拿得到
 function captureVideoMeta() {
   const v = getVideo(vp.videoId);
-  if (!v || !vp.player || !vp.playerReady) return;
+  if (!v || !vp.player || !vp.playerReady || !vp.settled) return;
   let changed = false;
   try {
     const data = vp.player.getVideoData?.();
@@ -9809,10 +9881,11 @@ function captureVideoMeta() {
 function saveVpPosition(push) {
   vp.posSavedAt = Date.now();
   const v = getVideo(vp.videoId);
-  if (!v || !vp.player || !vp.playerReady || typeof vp.player.getCurrentTime !== 'function') return;
+  if (!v || !vp.player || !vp.playerReady || !vp.settled || typeof vp.player.getCurrentTime !== 'function') return;
   const pos = Math.floor(vp.player.getCurrentTime() || 0);
   if (pos === (v.pos || 0)) return;
   v.pos = pos;
+  v.posAt = Date.now();
   touchVideo(v, { push });
 }
 
@@ -9828,6 +9901,11 @@ function findLineIndex(ms) {
 
 function vpTick() {
   if (!vp.player || !vp.playerReady || !vp.lines.length || typeof vp.player.getCurrentTime !== 'function') return;
+  if (!vp.settled) {
+    // 狀態事件沒來的保險：過 3 秒而且播放器確實是這部影片就放行
+    if (Date.now() - vp.openedMs < 3000 || !isVpPlayerOnVideo()) return;
+    vp.settled = true;
+  }
   const ms = vp.player.getCurrentTime() * 1000;
   if (vp.shadowTimer) updateVpShadowHint();
   // 剛恢復播放的一小段時間不檢查：seekTo 之後 getCurrentTime 可能還是舊的時間
@@ -9913,7 +9991,7 @@ function vpLineHtml(i) {
 }
 
 function vpMarkedStarts() {
-  return new Set((getVideo(vp.videoId)?.marks || []).map(m => m.s));
+  return new Set(activeMarks(getVideo(vp.videoId)).map(m => m.s));
 }
 
 function renderVpLines() {
@@ -9952,18 +10030,20 @@ function renderVpCurrent() {
 
 function renderVpMarks() {
   const v = getVideo(vp.videoId);
-  const marks = (v?.marks || []).slice().sort((a, b) => a.s - b.s);
+  const marks = activeMarks(v).sort((a, b) => a.s - b.s);
+  $('#vpMarksBtn').textContent = `書籤 ${marks.length}`;
   if (!marks.length) {
-    $('#vpMarks').innerHTML = '<p class="vp-marks-empty">還沒有書籤，按右邊的書籤鍵加入。</p>';
+    $('#vpMarks').innerHTML = '<p class="vp-marks-empty">還沒有書籤，按播放鍵旁邊的書籤鍵加入。</p>';
     return;
   }
   $('#vpMarks').innerHTML = marks.map(m => {
     const line = vp.lines.find(L => L.s === m.s);
-    const text = line ? line.t : (cards.find(c => c.id === m.cardId)?.word || '');
+    const card = cards.find(c => c.id === m.cardId);
+    const text = line ? line.t : (card?.word || '');
     return `<button type="button" class="vp-mark-row" data-s="${m.s}">
       <span class="vp-mark-time">${formatSecondsAsTime(m.s / 1000)}</span>
       <span class="vp-mark-text">${escapeHtml(text)}</span>
-      <span class="vp-mark-saved">已存成卡片</span>
+      <span class="vp-mark-saved">${card ? '已存成卡片' : '卡片已刪除'}</span>
     </button>`;
   }).join('');
 }
@@ -9978,10 +10058,12 @@ function renderVpChips() {
   if (subsLabel) chips.push(`${name}字幕：${subsLabel}`);
   if (vp.lines.length && !String(v.lang).startsWith('zh')) chips.push(`中文：${zhLabel || '無'}`);
   if (isJapaneseVideo(v.lang) && vp.lines.length) chips.push('注音：自動產生，可能有錯');
+  if (vp.linesEstimated) chips.push('長句已拆開，時間是估算的');
   $('#vpChips').innerHTML = chips.map(c => `<span class="video-chip">${escapeHtml(c)}</span>`).join('');
 }
 
-// ── 字幕：讀取順序 本機快取 → 雲端 Drive → 叫後端去 YouTube 抓 → 請使用者貼 ──
+// ── 字幕：讀取順序 本機快取 → 雲端 Drive → 請使用者貼 ──
+// 不叫後端去 YouTube 抓：後端跑在 Google 機房，會被 YouTube 當成機器人擋掉（2026-12-19 實測），每次都只是白等
 async function loadVideoSubs(id, gen) {
   const v = getVideo(id);
   if (!v) return;
@@ -9989,81 +10071,42 @@ async function loadVideoSubs(id, gen) {
   let data = readSubsCache(id, lang);
   if (!data && getNotionProxyUrl()) {
     setVpStatus('讀取字幕中…');
+    let failed = false;
     try {
       const r = await proxyPost({ action: 'getSubs', videoId: id, lang });
       throwIfUnauthorized(r);
-      if (r.success && r.found) data = JSON.parse(r.data);
+      if (!r.success) throw new Error(r.error || '讀取失敗');
+      if (r.found) data = JSON.parse(r.data);
     } catch (e) {
       console.warn('讀取雲端字幕失敗:', e);
+      failed = true;
+    }
+    if (gen !== vp.loadGen) return;
+    if (failed) {
+      // 雲端可能有字幕只是讀不到，這時候請使用者重貼會蓋掉原本那份
+      setVpStatus('讀不到雲端的字幕，請確認連線後重新打開這部影片');
+      return;
     }
     if (data) writeSubsCache(id, lang, data);
   }
-  if (gen !== vp.loadGen) return;
   if (data && Array.isArray(data.src) && data.src.length) {
-    applySubs(id, data);
-    await ensureZh(id, gen, data);
+    const view = splitSubs(data, lang);
+    applySubs(id, view);
+    await ensureZh(id, gen, view, lang);
     return;
   }
-
-  if (!getNotionProxyUrl()) {
-    setVpStatus('');
-    openSubsModal('還沒設定後端網址，沒辦法自動抓字幕。把字幕檔加進來就能照常使用。');
-    return;
-  }
-  setVpStatus('正在從 YouTube 抓字幕…');
-  let r;
-  try {
-    r = await proxyPost({ action: 'ytSubs', videoId: id, lang });
-    throwIfUnauthorized(r);
-  } catch (e) {
-    r = { success: false, reason: 'error', error: e.message || String(e) };
-  }
-  if (gen !== vp.loadGen) return;
-  if (r.title && !v.title) {
-    v.title = r.title;
-    touchVideo(v);
-    $('#vpTitle').textContent = v.title;
-  }
-  if (!r.success) {
-    setVpStatus('沒有字幕。按右上「換字幕檔」加入。');
-    openSubsModal(subsFailMessage(r, v.lang));
-    return;
-  }
-  data = {
-    v: 1,
-    src: r.src,
-    srcKind: r.srcKind || 'youtube',
-    zh: r.zh ? alignZhLines(r.src, r.zh.lines) : null,
-    zhKind: r.zh ? 'youtube' : '',
-  };
-  v.subs = data.srcKind;
-  v.zh = data.zhKind;
-  touchVideo(v);
-  applySubs(id, data);
-  storeSubs(id, lang, data);
-  await ensureZh(id, gen, data);
-}
-
-function subsFailMessage(r, lang) {
-  const tail = '把字幕檔加進來就能照常使用：同步、注音、書籤都一樣。';
-  if (r.error === 'Unknown action') return `後端還沒更新到有影片字幕的版本，要重新部署 Apps Script 才能自動抓。${tail}`;
-  if (r.reason === 'noCaptions') return `YouTube 上這部影片沒有字幕。${tail}`;
-  if (r.reason === 'noLangCaptions') {
-    const has = (r.available || []).slice(0, 6).join('、');
-    return `這部影片沒有${videoLangName(lang)}字幕${has ? `（有：${has}）` : ''}。可以回清單換個語言重新載入，或${tail}`;
-  }
-  // 後端跑在 Google 機房，YouTube 常把那裡的 IP 當成機器人擋掉（回 LOGIN_REQUIRED）。原始原因留在 console 方便查
-  console.warn('自動抓字幕失敗:', r.reason, r.error);
-  return `YouTube 不讓伺服器自動抓這部影片的字幕。${tail}`;
+  setVpStatus('還沒有字幕。按右上「換字幕檔」加入。');
+  openSubsModal('貼上這部影片的字幕檔就能開始，之後打開會自動載入。', '加入字幕');
 }
 
 function applySubs(id, data) {
   if (vp.videoId !== id) return;
   vp.lines = data.src;
+  vp.linesEstimated = !!data.est;
   vp.zh = data.zh || null;
   vp.ruby = null;
   vp.readings = null;
-  const ms = vp.player && vp.playerReady && vp.player.getCurrentTime ? vp.player.getCurrentTime() * 1000 : (getVideo(id)?.pos || 0) * 1000;
+  const ms = vp.player && vp.playerReady && vp.settled ? vp.player.getCurrentTime() * 1000 : (getVideo(id)?.pos || 0) * 1000;
   vp.cur = findLineIndex(ms);
   vp.lastUserScroll = 0;
   renderVpLines();
@@ -10073,28 +10116,44 @@ function applySubs(id, data) {
   if (isJapaneseVideo(getVideo(id)?.lang)) buildFurigana(id);
 }
 
+let subsSaveQueue = Promise.resolve();
 function storeSubs(id, lang, data) {
   writeSubsCache(id, lang, data);
   if (!getNotionProxyUrl()) return;
-  proxyPost({ action: 'saveSubs', videoId: id, lang, data: JSON.stringify(data) })
+  // 排隊一份一份存：原文和翻譯前後腳送出去，同時存的話舊的可能反而最後寫入
+  const body = JSON.stringify(data);
+  subsSaveQueue = subsSaveQueue
+    .then(() => proxyPost({ action: 'saveSubs', videoId: id, lang, data: body }))
     .then(r => { if (!r || !r.success) console.warn('字幕存雲端失敗:', r && r.error); })
     .catch(e => console.warn('字幕存雲端失敗:', e));
 }
 
-// 沒有中文字幕就用 Google 翻譯逐句翻，翻好存回去，下次不用再翻
-async function ensureZh(id, gen, data) {
-  const v = getVideo(id);
-  if (!v || data.zh || String(v.lang).startsWith('zh')) return;
-  const zh = await translateLines(data.src.map(L => L.t), v.lang, (done, total) => {
+// 沒有中文字幕就用 Google 翻譯逐句翻，翻好存回去，下次不用再翻；上次沒翻到的句子只補那幾句
+async function ensureZh(id, gen, data, lang) {
+  if (String(lang).startsWith('zh')) return;
+  if (data.zh && data.zhKind !== 'google') return;
+  const todo = data.src.map((L, i) => i).filter(i => !data.zh?.[i] && /\p{L}/u.test(data.src[i].t));
+  if (!todo.length) return;
+  const rev = vp.subsRev;
+  const got = await translateLines(todo.map(i => data.src[i].t), lang, (done, total) => {
     if (gen === vp.loadGen) setVpStatus(`翻譯中文中… ${done}/${total}`);
   });
-  if (gen === vp.loadGen) setVpStatus(zh ? '' : '中文翻譯失敗，下次打開會再試');
-  if (!zh) return;
+  // 翻譯途中換了字幕檔：這份是舊字幕的翻譯，不能存回去
+  if (rev !== vp.subsRev) return;
+  const missing = got.filter(t => !t).length;
+  if (gen === vp.loadGen) setVpStatus(missing ? `有 ${missing} 句中文沒翻到，下次打開會再試` : '');
+  if (missing === todo.length) return;
+  const zh = data.src.map((L, i) => data.zh?.[i] || '');
+  todo.forEach((i, k) => { zh[i] = got[k]; });
   data.zh = zh;
   data.zhKind = 'google';
-  v.zh = 'google';
-  touchVideo(v);
-  storeSubs(id, v.lang, data);
+  const v = getVideo(id);
+  if (!v || v.deleted) return;
+  if (v.lang === lang && v.zh !== 'google') {
+    v.zh = 'google';
+    touchVideo(v);
+  }
+  storeSubs(id, lang, data);
   if (gen === vp.loadGen && vp.videoId === id) {
     vp.zh = zh;
     renderVpLines();
@@ -10114,7 +10173,7 @@ async function gtxTranslate(text, sl) {
   }
 }
 
-// 一批用換行接起來送，Google 會照行回來；行數對不上才把那批拆開一句一句送
+// 沒翻到的句子回傳空字串。一批用換行接起來送，Google 會照行回來；行數對不上才把那批拆開一句一句送
 async function translateLines(texts, lang, onProgress) {
   const sl = String(lang || 'auto').split('-')[0];
   const out = new Array(texts.length).fill('');
@@ -10131,7 +10190,7 @@ async function translateLines(texts, lang, onProgress) {
     len += add;
   });
   if (cur.length) batches.push(cur);
-  let done = 0, failed = 0;
+  let done = 0;
   for (const b of batches) {
     const res = await gtxTranslate(b.map(i => texts[i].replace(/\n/g, ' ')).join('\n'), sl);
     const parts = res == null ? null : res.split('\n');
@@ -10140,14 +10199,13 @@ async function translateLines(texts, lang, onProgress) {
     } else {
       for (const i of b) {
         const one = await gtxTranslate(texts[i], sl);
-        if (one == null) failed++;
-        else out[i] = one.trim();
+        if (one != null) out[i] = one.trim();
       }
     }
     done += b.length;
     onProgress?.(done, texts.length);
   }
-  return failed > texts.length / 2 ? null : out;
+  return out;
 }
 
 // 中文字幕的時間跟原文不一定切在同一個地方：每句原文挑重疊最多的那句中文
@@ -10164,6 +10222,126 @@ function alignZhLines(src, zhLines) {
     }
     return best;
   });
+}
+
+// ── 長字幕拆句 ──
+// 字幕檔常把好幾句塞在同一段，跟讀、單句循環、存卡都太長，所以照句號拆開，時間按字數分配（估算）。
+// 存的還是原本那份，讀出來才拆；只有 Google 翻譯是照拆好的句子翻，那份會連同拆好的句子一起存（split＝不用再拆）
+const SPLIT_MIN_CHUNK_MS = 4000;
+const SPLIT_MIN_PIECE_MS = 1200;
+const SENTENCE_ABBR_RE = /(?:^|[\s("'])(?:Mr|Mrs|Ms|Dr|Prof|St|Jr|Sr|vs|etc|No|[A-Za-z](?:\.[A-Za-z])*)\.$/;
+
+function splitSentences(text, lang) {
+  const t = String(text || '').trim();
+  const out = [];
+  if (/^(ja|zh)/.test(String(lang || ''))) {
+    // 引號裡的句號不拆：「行こう。」と言った 要留在同一句。括號沒有成對時就不管括號
+    const open = (t.match(/[「『（(]/g) || []).length;
+    const useDepth = open === (t.match(/[」』）)]/g) || []).length;
+    let depth = 0, from = 0;
+    for (let i = 0; i < t.length; i++) {
+      if (useDepth && /[「『（(]/.test(t[i])) depth++;
+      else if (useDepth && /[」』）)]/.test(t[i])) depth--;
+      if (depth <= 0 && /[。！？!?]/.test(t[i]) && !/[。！？!?」』）)]/.test(t[i + 1] || '')) {
+        out.push(t.slice(from, i + 1));
+        from = i + 1;
+      }
+    }
+    out.push(t.slice(from));
+  } else {
+    let from = 0;
+    for (const m of t.matchAll(/[.!?…]+["'”’)\]]*\s+/g)) {
+      const end = m.index + m[0].length;
+      const before = t.slice(from, end).trim();
+      if (/\p{Ll}/u.test(t[end] || '') || (SENTENCE_ABBR_RE.test(before) && !/\bI\.$/.test(before))) continue;
+      out.push(before);
+      from = end;
+    }
+    out.push(t.slice(from));
+  }
+  return out.map(x => x.trim()).filter(Boolean);
+}
+
+// 唸出來大概多長：漢字一個字通常兩拍，標點幾乎不佔時間
+function speechWeight(text) {
+  let w = 0;
+  for (const ch of String(text || '')) {
+    if (/[\s\p{P}]/u.test(ch)) w += 0.3;
+    else w += VIDEO_KANJI_RE.test(ch) ? 2 : 1;
+  }
+  return w || 1;
+}
+
+// 原文和中文的句數不一定一樣：依長度比例配對，允許幾句併成一組。配不起來就回 null（整段不拆，中文才不會對錯）
+function alignSentences(src, zh) {
+  const share = list => {
+    const w = list.map(speechWeight), sum = w.reduce((a, b) => a + b, 0);
+    return w.map(x => x / sum);
+  };
+  const a = share(src), b = share(zh);
+  const STEPS = [[1, 1, 0], [2, 1, 0.08], [1, 2, 0.08], [3, 1, 0.16], [1, 3, 0.16], [2, 2, 0.4]];
+  const best = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(null));
+  best[0][0] = { cost: 0 };
+  const sum = (list, from, n) => list.slice(from, from + n).reduce((x, y) => x + y, 0);
+  for (let i = 0; i <= a.length; i++) {
+    for (let j = 0; j <= b.length; j++) {
+      if (!best[i][j]) continue;
+      for (const [di, dj, penalty] of STEPS) {
+        if (i + di > a.length || j + dj > b.length) continue;
+        const cost = best[i][j].cost + penalty + Math.abs(sum(a, i, di) - sum(b, j, dj));
+        const cell = best[i + di][j + dj];
+        if (!cell || cost < cell.cost) best[i + di][j + dj] = { cost, i, j };
+      }
+    }
+  }
+  if (!best[a.length][b.length]) return null;
+  const groups = [];
+  for (let i = a.length, j = b.length; i > 0;) {
+    const p = best[i][j];
+    groups.unshift({ src: src.slice(p.i, i), zh: zh.slice(p.j, j) });
+    i = p.i;
+    j = p.j;
+  }
+  return groups;
+}
+
+function splitSubs(data, lang) {
+  if (data.split) return data;
+  const joiner = /^(ja|zh)/.test(String(lang || '')) ? '' : ' ';
+  const src = [], zh = data.zh ? [] : null;
+  let est = false;
+  data.src.forEach((L, i) => {
+    const z = data.zh?.[i] || '';
+    const keep = () => { src.push(L); zh?.push(z); };
+    if (L.e - L.s < SPLIT_MIN_CHUNK_MS) return keep();
+    const parts = splitSentences(L.t, lang);
+    if (parts.length < 2) return keep();
+    const groups = z ? alignSentences(parts, splitSentences(z, 'zh')) : parts.map(p => ({ src: [p], zh: [] }));
+    if (!groups) return keep();
+    // 太短的併到隔壁：估算的時間會有誤差，一秒不到的句子很容易整句錯過
+    const pieces = groups.map(g => ({ t: g.src.join(joiner), z: g.zh.join('') }));
+    const total = pieces.reduce((a, p) => a + speechWeight(p.t), 0);
+    const ms = p => speechWeight(p.t) / total * (L.e - L.s);
+    for (let k = 0; k < pieces.length && pieces.length > 1;) {
+      if (ms(pieces[k]) >= SPLIT_MIN_PIECE_MS) { k++; continue; }
+      const at = k < pieces.length - 1 ? k : k - 1;
+      const [p, q] = pieces.splice(at, 2);
+      pieces.splice(at, 0, { t: p.t + joiner + q.t, z: p.z + q.z });
+      k = at;
+    }
+    if (pieces.length < 2) return keep();
+    est = true;
+    const sum = pieces.reduce((a, p) => a + speechWeight(p.t), 0);
+    let acc = 0, s = L.s;
+    pieces.forEach((p, k) => {
+      acc += speechWeight(p.t);
+      const e = k === pieces.length - 1 ? L.e : Math.round(L.s + acc / sum * (L.e - L.s));
+      src.push({ s, e, t: p.t });
+      zh?.push(p.z);
+      s = e;
+    });
+  });
+  return { ...data, src, zh, split: true, est };
 }
 
 // ── 字幕檔（SRT／VTT）──
@@ -10201,7 +10379,7 @@ function parseSubtitleText(text, lang) {
   return out.sort((a, b) => a.s - b.s);
 }
 
-function openSubsModal(message, title = '這部影片抓不到字幕') {
+function openSubsModal(message, title) {
   $('#vpSubsTitle').textContent = title;
   $('#vpSubsDesc').textContent = message;
   $('#vpSubsModal').hidden = false;
@@ -10239,9 +10417,12 @@ function submitSubsModal() {
   $('#vpSrcText').value = '';
   $('#vpZhText').value = '';
   setVpStatus('');
-  applySubs(v.id, data);
+  vp.subsRev++;
+  vp.loadGen++; // 還在讀的舊字幕、還在翻的舊翻譯都作廢
+  const view = splitSubs(data, v.lang);
+  applySubs(v.id, view);
   storeSubs(v.id, v.lang, data);
-  ensureZh(v.id, vp.loadGen, data);
+  ensureZh(v.id, vp.loadGen, view, v.lang);
 }
 
 // ── 假名注音（kuromoji）──
@@ -10312,30 +10493,56 @@ async function buildFurigana(id) {
 }
 
 // ── 書籤＝存成卡片 ──
+// 這張卡是不是還跟剛存的時候一樣。有任何一點不確定就當成改過
+function isUntouchedVideoCard(card, v, i) {
+  const L = vp.lines[i];
+  return !card.level && !card.reviewCount
+    && card.word === L.t
+    && card.category === '影片'
+    && !card.imageUrl
+    && card.meaning === ((vp.zh && vp.zh[i]) || '')
+    && (!card.pronunciation || card.pronunciation === vp.readings?.[i])
+    && String(card.example || '').endsWith(`・${formatSecondsAsTime(Math.floor(L.s / 1000))}`);
+}
+
 async function toggleVideoBookmark() {
   const v = getVideo(vp.videoId);
   const i = vp.cur >= 0 ? vp.cur : 0;
   const L = vp.lines[i];
   if (!v || !L) return;
-  v.marks = v.marks || [];
-  const existing = v.marks.find(m => m.s === L.s);
+  const redraw = () => {
+    renderVpLines();
+    renderVpCurrent();
+    renderVpMarks();
+  };
+  const existing = activeMarks(v).find(m => m.s === L.s);
   if (existing) {
-    v.marks = v.marks.filter(m => m !== existing);
-    touchVideo(v);
     const card = cards.find(c => c.id === existing.cardId);
-    if (card) {
+    // 複習過或改過的卡片留著，只拿掉書籤：刪掉就連學習進度一起沒了
+    const untouched = card && isUntouchedVideoCard(card, v, i);
+    setVideoMark(v, { s: L.s, cardId: existing.cardId, deleted: true });
+    touchVideo(v);
+    if (untouched) {
       cards = cards.filter(c => c.id !== card.id);
       saveCardsToLocal();
       if (isCardHabitLinked(card.id)) setCardHabitLink(card, false);
       deleteCardFromNotion(card.id);
     }
-    showToast('已移除書籤，卡片也一併刪除');
-    renderVpLines();
-    renderVpCurrent();
-    renderVpMarks();
+    showToast(!card ? '已移除書籤' : untouched ? '已移除書籤，卡片也一併刪除' : '已移除書籤；這張卡片複習過或改過，留在知識庫');
+    redraw();
     return;
   }
   const sec = Math.floor(L.s / 1000);
+  const audioUrl = withAudioStart(`https://www.youtube.com/watch?v=${v.id}`, sec);
+  // 之前移除書籤時留下來的卡片：接回去就好，不要再做一張一樣的
+  const kept = cards.find(c => c.word === L.t && c.audioUrl === audioUrl);
+  if (kept) {
+    setVideoMark(v, { s: L.s, cardId: kept.id });
+    touchVideo(v);
+    redraw();
+    showToast('已加書籤，接回知識庫原本那張卡片');
+    return;
+  }
   const card = {
     id: generateId(),
     word: L.t,
@@ -10343,7 +10550,7 @@ async function toggleVideoBookmark() {
     meaning: (vp.zh && vp.zh[i]) || '',
     example: `${v.title || 'YouTube 影片'}・${formatSecondsAsTime(sec)}`,
     category: '影片',
-    audioUrl: withAudioStart(`https://www.youtube.com/watch?v=${v.id}`, sec),
+    audioUrl,
     imageUrl: '',
     lang: v.lang,
     level: 0,
@@ -10353,21 +10560,20 @@ async function toggleVideoBookmark() {
   };
   cards.push(card);
   saveCardsToLocal();
-  v.marks.push({ s: L.s, cardId: card.id });
+  setVideoMark(v, { s: L.s, cardId: card.id });
   touchVideo(v, { push: false });
-  renderVpLines();
-  renderVpCurrent();
-  renderVpMarks();
+  redraw();
   const ok = await saveCardToNotion(card, { silent: true });
   if (!ok) {
     // 雲端是正本，本機留著也會在下次同步被蓋掉，書籤就會指到不存在的卡片，所以整個撤回
     cards = cards.filter(c => c.id !== card.id);
     saveCardsToLocal();
-    v.marks = v.marks.filter(m => m.cardId !== card.id);
-    touchVideo(v, { push: false });
-    renderVpLines();
-    renderVpCurrent();
-    renderVpMarks();
+    const now = getVideo(v.id); // 等待期間同步可能換過物件，要重新拿
+    if (now) {
+      setVideoMark(now, { s: L.s, cardId: card.id, deleted: true });
+      touchVideo(now, { push: false });
+    }
+    redraw();
     showToast('存卡片失敗，請確認連線後再按一次');
     return;
   }

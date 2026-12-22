@@ -32,7 +32,7 @@
     <link
         href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Noto+Sans+TC:wght@300;400;500;700&display=swap"
         rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=2.35">
+    <link rel="stylesheet" href="styles.css?v=2.36">
     <!-- 主題早期初始化：防止 Safari 快取舊 app.js 導致閃白 -->
     <script>
     (function() {
@@ -843,7 +843,7 @@
                     </select>
                     <button type="submit" class="video-load-btn" id="videoLoadBtn">載入影片</button>
                 </div>
-                <p class="video-hint">先自動抓影片的字幕（有中文字幕會一起抓）；抓不到時會請你貼字幕檔。</p>
+                <p class="video-hint">第一次開要貼字幕檔（SRT／VTT），之後會自動載入。一段有好幾句的字幕會自動拆成一句一句。</p>
             </form>
             <div class="video-recent-header">
                 <h2>最近看的影片</h2>
@@ -895,6 +895,7 @@
                     <div class="vp-modes">
                         <button type="button" class="vp-pill" id="vpShadowBtn" aria-pressed="false" title="每句播完自動停下來，讓你跟著說一遍再接下一句">跟讀模式</button>
                         <button type="button" class="vp-pill" id="vpHideBtn" aria-pressed="false" title="還沒播到的字幕先模糊，點上方大字幕可以偷看">遮字幕</button>
+                        <button type="button" class="vp-pill vp-marks-btn" id="vpMarksBtn" aria-pressed="false">書籤 0</button>
                         <span class="vp-shadow-hint" id="vpShadowHint"></span>
                     </div>
                     <p class="vp-status" id="vpStatus" role="status"></p>
@@ -911,7 +912,7 @@
             <!-- 抓不到字幕／換字幕檔 -->
             <div class="vp-modal" id="vpSubsModal" hidden>
                 <form class="vp-modal-card" id="vpSubsForm">
-                    <h2 id="vpSubsTitle">這部影片抓不到字幕</h2>
+                    <h2 id="vpSubsTitle">加入字幕</h2>
                     <p class="vp-modal-desc" id="vpSubsDesc"></p>
                     <label class="form-label" for="vpSrcText"><span id="vpSrcLabel">原文字幕</span> <span class="vp-required">（必填）</span></label>
                     <div class="vp-file-row">
@@ -1720,8 +1721,8 @@
         </div>
     </div>
 
-    <script src="vendor/wanakana-5.3.1.min.js?v=2.35"></script>
-    <script src="app.js?v=2.35"></script>
+    <script src="vendor/wanakana-5.3.1.min.js?v=2.36"></script>
+    <script src="app.js?v=2.36"></script>
 
     <!-- OCR Result Overlay -->
     <div id="ocrOverlay"
