@@ -23,7 +23,8 @@ button:focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
 #panel { position: fixed; left: 0; right: 0; bottom: 0; margin: 0 auto; max-width: 640px; background: var(--canvas); padding: 14px 16px calc(16px + env(safe-area-inset-bottom, 0px)); border-radius: 18px 18px 0 0; max-height: 68%; overflow-y: auto; }
 #top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; }
 #who { font-weight: 600; color: var(--blue); }
-#tools { display: flex; gap: 6px; }
+#tools { display: flex; gap: 6px; flex: none; }
+#play > #top { touch-action: none; } /* 往下滑收起、往上滑展開 */
 #tools button { padding: 0 12px; border-radius: 10px; font-size: 14px; background: #fff8; }
 #tools button[aria-pressed=true] { background: var(--ink); color: #fff; }
 .jp { font-family: "Klee One", "Hiragino Maru Gothic ProN", "Yu Gothic", sans-serif; font-weight: 600; }
@@ -51,6 +52,12 @@ rt { font-size: 12px; font-weight: 400; color: var(--soft); }
 .long #acts > button:not(.go) { font-size: 16px; line-height: 1.5; }
 .dye { display: flex; align-items: center; gap: 14px; }
 .dye i { width: 58px; height: 30px; border-radius: 15px 9px 17px 7px; box-shadow: 0 0 0 1px #1b235055; }
+/* 收起對話框看畫：只留名字、再聽一次、展開；「繼續」和點畫面的提示也留著，不用展開就能往下玩 */
+.fold { padding-top: 8px; padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
+.fold :is(#kana, #trans, #cap, #text, #gloss, #zh, #hint, #words), .fold #acts > :not(.go:only-child) { display: none; }
+.fold #play:has(+ #acts:empty) #hint:not([hidden]) { display: block; margin-top: 4px; }
+.fold #acts { margin-top: 0; }
+.fold #acts > .go { margin-top: 8px; }
 #credit { font-size: 12px; opacity: .75; }
 #mute { margin: 8px 0 0; font-size: 14px; color: var(--bad); }
 #acts h2 { margin: 6px 0 0; font-size: 16px; }
@@ -64,6 +71,7 @@ h1 { font-size: 34px; line-height: 1.15; margin: 4px 0 2px; }
 .spot::before { content: ""; position: absolute; inset: 11px; border-radius: 50%; background: var(--sun); border: 4px solid #fff; box-shadow: 0 0 0 2px var(--ink); animation: pulse 1.6s infinite ease-in-out; }
 .spot.no::before { background: #8b8b8b; animation: none; }
 @keyframes pulse { 50% { transform: scale(.8); } }
+@media (max-width: 360px) { #tools { gap: 4px; } #tools button { padding: 0 8px; } }
 @media (max-height: 480px) { #text { font-size: 19px; } #panel { max-height: 74%; } }
 @media (prefers-reduced-motion: reduce) { .spot::before { animation: none; } }
 </style>
@@ -83,6 +91,7 @@ h1 { font-size: 34px; line-height: 1.15; margin: 4px 0 2px; }
       <button type="button" id="again">再聽一次</button>
       <button type="button" id="kana" aria-pressed="true">假名</button>
       <button type="button" id="trans" aria-pressed="false">中文</button>
+      <button type="button" id="fold" aria-expanded="true">收起</button>
     </div></div>
     <button type="button" id="cap" hidden>顯示字幕</button>
     <p id="text" class="jp" lang="ja" aria-live="polite"></p>
@@ -93,7 +102,7 @@ h1 { font-size: 34px; line-height: 1.15; margin: 4px 0 2px; }
     <ul id="words" hidden></ul>
   </div>
   <div id="acts"></div>
-  <p id="credit">語音：VOICEVOX:四国めたん、VOICEVOX:剣崎雌雄、VOICEVOX:黒沢冴白、VOICEVOX:離途、VOICEVOX:冥鳴ひまり、VOICEVOX:春日部つむぎ、VOICEVOX:夜語トバリ、VOICEVOX:ちび式じい、VOICEVOX:麒ヶ島宗麟、VOICEVOX:九州そら、VOICEVOX:東北イタコ、VOICEVOX:満別花丸、VOICEVOX:栗田まろん、VOICEVOX:後鬼、VOICEVOX:波音リツ</p>
+  <p id="credit">語音：VOICEVOX:四国めたん、VOICEVOX:剣崎雌雄、VOICEVOX:黒沢冴白、VOICEVOX:離途、VOICEVOX:冥鳴ひまり、VOICEVOX:春日部つむぎ、VOICEVOX:夜語トバリ、VOICEVOX:麒ヶ島宗麟、VOICEVOX:九州そら、VOICEVOX:東北イタコ、VOICEVOX:満別花丸、VOICEVOX:栗田まろん、VOICEVOX:後鬼、VOICEVOX:波音リツ</p>
 </main>
 <script>
 {
@@ -1139,6 +1148,14 @@ function showLine(who, jp, zh, open, tell) {
   $('#panel').scrollTop = 0;
   if (jp) say(jp, who);
 }
+// 收起或展開對話框。出現要作答的題目時自動展開，不然會不知道要做什麼
+const fold = on => { $('#panel').classList.toggle('fold', on); $('#fold').textContent = on ? '展開' : '收起'; $('#fold').setAttribute('aria-expanded', !on); $('#panel').scrollTop = 0; };
+$('#fold').onclick = () => fold(!$('#panel').classList.contains('fold'));
+new MutationObserver(() => { if (acts.children.length > 1) fold(false); }).observe(acts, { childList: true });
+let pull = null;
+$('#top').addEventListener('pointerdown', e => { pull = e.clientY; });
+addEventListener('pointerup', e => { if (pull !== null && Math.abs(e.clientY - pull) > 30) fold(e.clientY > pull); pull = null; });
+addEventListener('pointercancel', () => { pull = null; });
 const button = (label, fn, cls = '') => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.innerHTML = label; b.onclick = () => fn(b); return b; };
 const line = (who, jp, zh, next = '繼續', tell) => new Promise(ok => { showLine(who, jp, zh, false, tell); acts.replaceChildren(button(next, () => { acts.replaceChildren(); ok(); }, 'go')); });
 const wait = s => new Promise(ok => setTimeout(ok, calm ? 300 : s * 1000));
@@ -1899,7 +1916,7 @@ const NIGHTS = [
     set: from => { state.vis = [1, 1, from > 3 ? 0 : 1, from > 3 ? 1 : 0, 0]; state.actor = [[0, 0, 0, 0], [0, 0, 0, 0], [-3.6, .06, -6.5, .5], [3.1, 0, -.9, 0], [3.1, 0, -.9, 0]]; waiter(from >= 3); }, last: () => { waiter(false); state.visTo[2] = 0; } },
   { series: 0, bye: ['[続《つづ》く|待續]。また[明日《あした》|明天]の[夜《よる》|晚上]。', '待續，明天晚上見。'], paint: ['#ffd23f', '#e08a2e', '#3f64b8', '#5f9a48', '#2f6cc4', '#fff0a0'],
     charm: { name: '水燈', unit: '盞', from: [-3.4, -.95, -.6, .3], at: [.3, -.95, .5, .1], away: [5.5, -.95, -9, .8] },
-    name: '第二夜', place: '河上的橋', voice: { dir: 'bridge', narr: 2, pool: [42, 53, 21] }, key: 'crystal_game_bridge_step', steps: steps2, words: WORDS2, end: V2.end, next: '第三夜：黃色的房子。',
+    name: '第二夜', place: '河上的橋', voice: { dir: 'bridge', narr: 2, pool: [53, 21] }, key: 'crystal_game_bridge_step', steps: steps2, words: WORDS2, end: V2.end, next: '第三夜：黃色的房子。',
     set: () => { state.vis = [1, 1, 0, 0, 0]; state.actor = [[0, 0, 0, 0], [-.95, 0, 5.6, .15], [4.4, -.02, -3.5, .5], [-3.4, -.95, -.6, 0], [-.85, 1.1, 6.05, .12]]; dealDeck(5); }, last: () => { state.visTo[4] = 0; } },
   { series: 1, bye: ['[続《つづ》く|待續]。[明日《あした》|明天]、[清水寺《きよみずでら》|清水寺]で。', '待續，明天清水寺見。'], paint: ['#f2603c', '#b9cf5a', '#5fb4be', '#f6a9c0', '#93d0cf', '#3f7f8a'],
     charm: { name: '花苞', unit: '枝', from: [2.6, 3.6, -8.4, .5], at: [1.5, 1.85, -8, .5], away: [3.6, 5, -13, .4] },
@@ -1935,7 +1952,7 @@ async function play(n, from) {
   for (let i = from; i < 6; i++) { save(n, i); await N.steps[i](); }
   save(n, 0); try { localStorage.setItem(`${N.key}_done`, Date.now()); } catch { /* 不能存就不記 */ }
   N.last(); fly(...N.end, 3.5);
-  showLine('', ...N.bye);
+  fold(false); showLine('', ...N.bye);
   $('#who').textContent = N.name + '，完成';
   const kept = reviewed.length && source === 'due';
   setHint(`這幅畫的顏色全部回來了。對話 ${total} 題，${firstTry} 題第一次就答對${reviewed.length ? `；${charm.name} ${reviewed.length} ${charm.unit}，${reviewed.filter(c => c.ok).length} ${charm.unit}第一次就想起來` : ''}。${kept ? '到期卡的結果，打開 Crystal Learning 同步後會記進複習。' : ''}${N.next}`);
@@ -1948,7 +1965,7 @@ const home = () => { if (!/\/game\.html$/.test(location.pathname)) return; const
 // 從主 App 的畫廊點某一幅進來（game.html#cafe）：先只給那一幅。不自動開始，iPhone 要使用者點過才有聲音
 const picked = () => NIGHTS.findIndex(N => N.key === `crystal_game_${location.hash.slice(1)}_step`);
 function menu(all) {
-  reviewed = []; $('#play').hidden = true; $('#start').hidden = $('#credit').hidden = false;
+  reviewed = []; fold(false); $('#play').hidden = true; $('#start').hidden = $('#credit').hidden = false;
   const p = all === true ? -1 : picked();
   if (p >= 0) {
     const N = NIGHTS[p], at = load(p);
