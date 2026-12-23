@@ -49,6 +49,7 @@ rt { font-size: 12px; font-weight: 400; color: var(--soft); }
 .long { max-height: 80%; }
 .long #text { font-size: 18px; line-height: 1.6; }
 .long #acts > button:not(.go) { font-size: 16px; line-height: 1.5; }
+#credit { font-size: 12px; opacity: .75; }
 #mute { margin: 8px 0 0; font-size: 14px; color: var(--bad); }
 #acts h2 { margin: 6px 0 0; font-size: 16px; }
 #acts h2 span { font: 14px -apple-system, "PingFang TC", sans-serif; color: var(--soft); }
@@ -90,6 +91,7 @@ h1 { font-size: 34px; line-height: 1.15; margin: 4px 0 2px; }
     <ul id="words" hidden></ul>
   </div>
   <div id="acts"></div>
+  <p id="credit">第一夜的語音：VOICEVOX:四国めたん、VOICEVOX:剣崎雌雄、VOICEVOX:黒沢冴白、VOICEVOX:離途、VOICEVOX:冥鳴ひまり、VOICEVOX:春日部つむぎ、VOICEVOX:夜語トバリ</p>
 </main>
 <script>
 {
@@ -952,11 +954,52 @@ let voice = null, sayNo = 0, talking = false;
 // iPhone 會列出還沒下載的語音，指定到就完全沒聲音也不報錯，所以只給語言、不指定語音
 const findVoice = () => { if (IOS || !synth) return; const v = synth.getVoices().filter(x => /^ja/i.test(x.lang)); voice = v.find(x => /kyoko|o-ren|google|nanami/i.test(x.name)) || v[0] || null; };
 if (synth) { findVoice(); synth.addEventListener?.('voiceschanged', findVoice); }
-const canHear = () => !!synth && (IOS || !!voice);
+const canHear = jp => !!clips[plain(jp || '')] || !!synth && (IOS || !!voice);
+/* 錄好的語音（VOICEVOX）：固定台詞先查這裡，沒有的（卡片、還沒錄的畫）才用手機語音。
+   音檔包是 voice/{畫}-{聲音 id}.json，內容 {台詞: mp3 的 base64}，用 painting skill 的 voice.py 產生 */
+const SILENT = 'data:audio/wav;base64,' + btoa('RIFF\x44\x03\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x40\x1f\0\0\x01\0\x08\0data\x20\x03\0\0' + '\x80'.repeat(800));
+const player = new Audio();
+let clips = {}, packing = null;
+// 一定要在點擊當下叫一次：先播一小段無聲，iPhone 之後才放行
+function loadVoices(N, from) {
+  clips = {}; packing = null; if (!N.voice) return;
+  player.src = SILENT; player.play().catch(() => {});
+  const mine = clips, get = id => fetch(`voice/${N.voice.dir}-${id}.json`).then(x => { if (!x.ok) throw 0; return x.json(); }).then(d => Object.assign(mine, d));
+  const job = packing = Promise.all([get(N.voice.narr), get(castVoice(N, from))]).catch(() => {}).then(() => { if (packing === job) packing = null; });
+}
+// 從頭玩就換一個聲音（不跟上次一樣），接著玩就沿用
+function castVoice(N, from) {
+  const key = N.key.replace('_step', '_voice'), ids = N.voice.pool; let old = 0;
+  try { old = Number(localStorage.getItem(key)); } catch { /* 讀不到就重抽 */ }
+  if (from && ids.includes(old)) return old;
+  const left = ids.filter(x => x !== old), id = left[Math.floor(Math.random() * left.length)];
+  try { localStorage.setItem(key, id); } catch { /* 存不了就算了 */ }
+  return id;
+}
+const hush = () => { player.onplaying = player.onended = player.onerror = null; player.pause(); };
+function sayClip(jp, id, fail) {
+  let started = false, over = false;
+  const lose = () => { if (over || id !== sayNo) return; over = true; hush(); fail(); };
+  hush(); talking = true;
+  player.onplaying = () => { started = true; mute(''); };
+  player.onended = () => { over = true; if (id === sayNo) talking = false; };
+  player.onerror = lose;
+  if (player.dataset.url) URL.revokeObjectURL(player.dataset.url);
+  player.src = player.dataset.url = URL.createObjectURL(new Blob([Uint8Array.from(atob(clips[jp]), c => c.charCodeAt(0))], { type: 'audio/mpeg' }));
+  player.play().catch(lose); setTimeout(() => { if (!started) lose(); }, 3000);
+}
 const mute = t => { $('#mute').textContent = t; $('#mute').hidden = !t; };
 const NO_SOUND = '沒有聲音嗎？按「再聽一次」；還是沒有，就檢查靜音開關和音量，或把 App 完全關掉再打開。';
 function say(s) {
-  if (!synth) { mute('這個瀏覽器不支援日文發音，請用 Safari 或 Chrome 開。'); return; }
+  const jp = plain(s), id = ++sayNo; if (!packing) hush();
+  if (synth && (synth.speaking || synth.pending) && (packing || clips[jp])) synth.cancel();
+  if (clips[jp]) { sayClip(jp, id, () => sayPhone(s)); return; }
+  if (!packing) { sayPhone(s); return; }
+  talking = true; // 音檔還在下載，最多等 4 秒
+  Promise.race([packing, new Promise(ok => setTimeout(ok, 4000))]).then(() => { if (id !== sayNo) return; if (clips[jp]) sayClip(jp, id, () => sayPhone(s)); else sayPhone(s); });
+}
+function sayPhone(s) {
+  if (!synth) { talking = false; mute('這個瀏覽器不支援日文發音，請用 Safari 或 Chrome 開。'); return; }
   findVoice();
   const busy = synth.speaking || synth.pending, id = ++sayNo;
   if (busy) synth.cancel(); // 沒在念時呼叫 cancel，下一句有時會被吃掉
@@ -984,7 +1027,7 @@ function showLine(who, jp, zh, open, tell) {
   $('#who').textContent = who || '旁白';
   $('#text').className = who ? 'jp' : 'jp narr';
   $('#text').innerHTML = html(jp); $('#zh').textContent = zh; captionZh = !!tell;
-  $('#cap').textContent = canHear() ? '顯示字幕' : '這台裝置沒有日文語音，顯示字幕';
+  $('#cap').textContent = canHear(jp) || packing ? '顯示字幕' : '這台裝置沒有日文語音，顯示字幕';
   caption(!!open || !jp); $('#gloss').hidden = true; setHint('');
   $('#panel').scrollTop = 0;
   if (jp) say(jp);
@@ -1074,7 +1117,7 @@ function speak(q) {
       setHint(`${said ? `聽到的是「${said}」。` : '沒有聽到聲音。'}${miss > 1 ? '按「聽聽看怎麼說」，跟著說一次。' : `再試一次。${q.hint}`}`);
     };
     const listen = () => {
-      sayNo++; talking = false; if (synth && (synth.speaking || synth.pending)) synth.cancel(); // 自己的聲音不要被錄進去
+      sayNo++; talking = false; hush(); if (synth && (synth.speaking || synth.pending)) synth.cancel(); // 自己的聲音不要被錄進去
       const r = rec = new Recog(); let heard = '';
       r.lang = 'ja-JP'; r.interimResults = true; r.maxAlternatives = 3;
       const done = said => {
@@ -1636,7 +1679,7 @@ const WORDS5 = [['駅《えき》', '車站'], ['初《はじ》めて', '第一
 // 加一幅時，app.js 的 GAME_PAINTINGS 也要加一筆，主 App 的畫廊才看得到
 const NIGHTS = [
   { series: 0, bye: ['[続《つづ》く|待續]。また[明日《あした》|明天]の[夜《よる》|晚上]。', '待續，明天晚上見。'], paint: ['#ffd23f', '#e08a2e', '#3f64b8', '#5f9a48', '#2f6cc4', '#fff0a0'],
-    name: '第一夜', place: '夜晚的咖啡館', key: 'crystal_game_cafe_step', steps, words: WORDS, end: V.end, next: '下一夜：橋上。',
+    name: '第一夜', place: '夜晚的咖啡館', voice: { dir: 'cafe', narr: 2, pool: [21, 100, 99, 14, 8, 118] }, key: 'crystal_game_cafe_step', steps, words: WORDS, end: V.end, next: '下一夜：橋上。',
     set: from => { state.vis = [1, 1, from > 3 ? 0 : 1, from > 3 ? 1 : 0, 0]; state.actor = [[0, 0, 0, 0], [0, 0, 0, 0], [-3.6, .06, -6.5, .5], [3.1, 0, -.9, 0], [3.1, 0, -.9, 0]]; waiter(from >= 3); }, last: () => { waiter(false); state.visTo[2] = 0; } },
   { series: 0, bye: ['[続《つづ》く|待續]。また[明日《あした》|明天]の[夜《よる》|晚上]。', '待續，明天晚上見。'], paint: ['#ffd23f', '#e08a2e', '#3f64b8', '#5f9a48', '#2f6cc4', '#fff0a0'],
     charm: { name: '水燈', unit: '盞', from: [-3.4, -.95, -.6, .3], at: [.3, -.95, .5, .1], away: [5.5, -.95, -9, .8] },
@@ -1666,8 +1709,9 @@ async function play(n, from) {
   firstTry = total = 0; state.move = null;
   for (let i = 1; i < 8; i++) state.rev[i] = state.revTo[i] = i <= from ? 1 : 0;
   PAINT = N.paint; charm = N.charm; N.set(from); state.visTo = [...state.vis]; paints();
-  $('#start').hidden = true; $('#play').hidden = false; $('#words').hidden = true;
-  if (from) say('はい'); // 接著玩時，第一句在鏡頭移動之後才念，先在點擊當下出聲
+  $('#start').hidden = $('#credit').hidden = true; $('#play').hidden = false; $('#words').hidden = true;
+  loadVoices(N, from);
+  if (from && !N.voice) say('はい'); // 接著玩時，第一句在鏡頭移動之後才念，先在點擊當下出聲
   for (let i = from; i < 6; i++) { save(n, i); await N.steps[i](); }
   save(n, 0); try { localStorage.setItem(`${N.key}_done`, Date.now()); } catch { /* 不能存就不記 */ }
   N.last(); fly(...N.end, 3.5);
@@ -1684,7 +1728,7 @@ const home = () => { if (!/\/game\.html$/.test(location.pathname)) return; const
 // 從主 App 的畫廊點某一幅進來（game.html#cafe）：先只給那一幅。不自動開始，iPhone 要使用者點過才有聲音
 const picked = () => NIGHTS.findIndex(N => N.key === `crystal_game_${location.hash.slice(1)}_step`);
 function menu(all) {
-  reviewed = []; $('#play').hidden = true; $('#start').hidden = false;
+  reviewed = []; $('#play').hidden = true; $('#start').hidden = $('#credit').hidden = false;
   const p = all === true ? -1 : picked();
   if (p >= 0) {
     const N = NIGHTS[p], at = load(p);
