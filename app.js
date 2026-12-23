@@ -11494,6 +11494,8 @@ const GAME_PAINTINGS = [
   { id: 'house', art: 'artHouse', name: '第三夜', place: '黃色的房子', fresh: '亮著燈的房間裡，沒有人', mid: '房間裡還有紙條沒找到' },
   { id: 'station', art: 'artStation', name: '第四夜', place: '夜車車站', fresh: '口袋裡有兩張票，另一張是誰的？', mid: '火車九點就要開了' },
   { id: 'field', art: 'artField', name: '第五夜', place: '早上的麥田', fresh: '樹下的畫裡，有一個沒有顏色的人', mid: '畫裡的那張臉，好像在哪裡見過' },
+  { id: 'again', art: 'artAgain', name: '第六夜', place: '再一次，咖啡館', fresh: '這次換你點兩杯咖啡，等一個人', mid: '紅外套的客人，還沒有臉' },
+  { id: 'kyoto2', art: 'artTemple', name: '京都の春', place: '清水寺', fresh: '五十年前，有人在這裡等她', mid: '舞台上的繪馬，字還沒回來' },
 ];
 
 // done：整幅玩完過；at：這次玩到第幾段（0 起算）
