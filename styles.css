@@ -6656,6 +6656,18 @@ select.form-input {
   font-size: 1.2rem;
 }
 
+.game-series {
+  margin-top: 1.25rem;
+  font-size: 1rem;
+}
+
+.game-series small {
+  margin-left: 0.35rem;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+
 .game-row {
   display: flex;
   gap: 1rem;

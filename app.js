@@ -11634,20 +11634,25 @@ function storyCoverHtml(story) {
 }
 
 // ── 遊戲（game.html）的畫 ──
-// 順序照推出先後；game.html 的 NIGHTS 加一幅時，這裡也要加一筆，圖畫在 index.html 的 .art-defs
+// 同一系列照劇情順序排；game.html 的 NIGHTS 加一幅時，這裡也要加一筆，圖畫在 index.html 的 .art-defs
 const GAME_PARTS = 6;
+// 系列名稱跟 game.html 的 SERIES 一樣
+const GAME_SERIES = [
+  { title: '二杯目のコーヒー', zh: '第二杯咖啡，N5' },
+  { title: '京都の春', zh: '京都的春天，N5' },
+];
 const GAME_PAINTINGS = [
-  { id: 'cafe', art: 'artCafe', name: '第一夜', place: '夜晚的咖啡館', fresh: '有人請你喝第二杯咖啡，是誰？', mid: '第二杯咖啡是誰請的？' },
-  { id: 'bridge', art: 'artBridge', name: '第二夜', place: '河上的橋', fresh: '字條約你今晚在橋上見', mid: '橋上的船夫還在等你' },
-  { id: 'kyoto1', art: 'artKyoto', name: '京都の春', place: '櫻花水路', fresh: '長椅上有一本沒有顏色的素描本', mid: '素描本的主人還沒找到' },
-  { id: 'house', art: 'artHouse', name: '第三夜', place: '黃色的房子', fresh: '亮著燈的房間裡，沒有人', mid: '房間裡還有紙條沒找到' },
-  { id: 'station', art: 'artStation', name: '第四夜', place: '夜車車站', fresh: '口袋裡有兩張票，另一張是誰的？', mid: '火車九點就要開了' },
-  { id: 'field', art: 'artField', name: '第五夜', place: '早上的麥田', fresh: '樹下的畫裡，有一個沒有顏色的人', mid: '畫裡的那張臉，好像在哪裡見過' },
-  { id: 'again', art: 'artAgain', name: '第六夜', place: '再一次，咖啡館', fresh: '這次換你點兩杯咖啡，等一個人', mid: '紅外套的客人，還沒有臉' },
-  { id: 'kyoto2', art: 'artTemple', name: '京都の春', place: '清水寺', fresh: '五十年前，有人在這裡等她', mid: '舞台上的繪馬，字還沒回來' },
-  { id: 'kyoto3', art: 'artStation3', name: '京都の春', place: '京都車站', fresh: '九點的電車，健要回東京了', mid: '最後一頁的櫻花，還沒有顏色' },
-  { id: 'kyoto4', art: 'artInari', name: '京都の春', place: '伏見稻荷', fresh: '紅色的鳥居下，有人在等三個人', mid: '狐狸面具還沒有臉' },
-  { id: 'kyoto5', art: 'artArashi', name: '京都の春', place: '嵐山', fresh: '傍晚的橋上，奶奶在等你', mid: '橋上的燈籠還沒有亮' },
+  { series: 0, id: 'cafe', art: 'artCafe', name: '第一夜', place: '夜晚的咖啡館', fresh: '有人請你喝第二杯咖啡，是誰？', mid: '第二杯咖啡是誰請的？' },
+  { series: 0, id: 'bridge', art: 'artBridge', name: '第二夜', place: '河上的橋', fresh: '字條約你今晚在橋上見', mid: '橋上的船夫還在等你' },
+  { series: 0, id: 'house', art: 'artHouse', name: '第三夜', place: '黃色的房子', fresh: '亮著燈的房間裡，沒有人', mid: '房間裡還有紙條沒找到' },
+  { series: 0, id: 'station', art: 'artStation', name: '第四夜', place: '夜車車站', fresh: '口袋裡有兩張票，另一張是誰的？', mid: '火車九點就要開了' },
+  { series: 0, id: 'field', art: 'artField', name: '第五夜', place: '早上的麥田', fresh: '樹下的畫裡，有一個沒有顏色的人', mid: '畫裡的那張臉，好像在哪裡見過' },
+  { series: 0, id: 'again', art: 'artAgain', name: '第六夜', place: '再一次，咖啡館', fresh: '這次換你點兩杯咖啡，等一個人', mid: '紅外套的客人，還沒有臉' },
+  { series: 1, id: 'kyoto1', art: 'artKyoto', name: '第一幅', place: '櫻花水路', fresh: '長椅上有一本沒有顏色的素描本', mid: '素描本的主人還沒找到' },
+  { series: 1, id: 'kyoto2', art: 'artTemple', name: '第二幅', place: '清水寺', fresh: '五十年前，有人在這裡等她', mid: '舞台上的繪馬，字還沒回來' },
+  { series: 1, id: 'kyoto3', art: 'artStation3', name: '第三幅', place: '京都車站', fresh: '九點的電車，健要回東京了', mid: '最後一頁的櫻花，還沒有顏色' },
+  { series: 1, id: 'kyoto4', art: 'artInari', name: '第四幅', place: '伏見稻荷', fresh: '紅色的鳥居下，有人在等三個人', mid: '狐狸面具還沒有臉' },
+  { series: 1, id: 'kyoto5', art: 'artArashi', name: '第五幅', place: '嵐山', fresh: '傍晚的橋上，奶奶在等你', mid: '橋上的燈籠還沒有亮' },
 ];
 
 // done：整幅玩完過；at：這次玩到第幾段（0 起算）
@@ -11667,12 +11672,10 @@ function renderGameGallery() {
   box.hidden = !gameInScope();
   if (box.hidden) return;
   const list = GAME_PAINTINGS.map(p => ({ p, ...gameProgress(p) }));
-  // 玩到一半的排最前面，再來是還沒玩的，玩完的在後面
-  const rank = x => x.at ? 0 : x.done ? 2 : 1;
-  list.sort((a, b) => rank(a) - rank(b));
   box.innerHTML = `<h2>走進畫裡</h2>
     <p class="story-hint">畫褪色了。跟畫裡的人說日文，顏色就會一塊一塊回來。一幅約 5 分鐘。</p>
-    <div class="game-row">${list.map(({ p, at, done }) => {
+    ${GAME_SERIES.map((series, i) => `<h3 class="game-series"><span lang="ja">${series.title}</span> <small>${series.zh}</small></h3>
+    <div class="game-row">${list.filter(x => x.p.series === i).map(({ p, at, done }) => {
       const color = done ? 100 : Math.round(at / GAME_PARTS * 100);
       const state = at ? `玩到第 ${at + 1} 段，共 ${GAME_PARTS} 段` : done ? '顏色全部回來了' : '還沒玩';
       return `<a class="game-card story-art" href="game.html#${p.id}">
@@ -11682,13 +11685,20 @@ function renderGameGallery() {
         </span>
         <span class="game-card-body"><span>${p.name}</span><strong>${p.place}</strong><span>${state}</span></span>
       </a>`;
-    }).join('')}</div>`;
+    }).join('')}</div>`).join('')}`;
+  // 前面的玩完了，就直接捲到玩到一半或下一幅還沒玩的
+  box.querySelectorAll('.game-row').forEach((row, i) => {
+    const group = list.filter(x => x.p.series === i);
+    const mid = group.findIndex(x => x.at);
+    const next = mid >= 0 ? mid : group.findIndex(x => !x.done);
+    if (next > 0) row.scrollLeft = row.children[next].offsetLeft - row.children[0].offsetLeft;
+  });
 }
 
 // ── 儀表板「今天的一幕」 ──
 function gameScene(p, at) {
   return { type: 'game', p, label: at ? '接著玩' : '走進畫裡玩日文', title: at ? p.mid : p.fresh,
-    meta: `${p.name}・${p.place}，${at ? `玩到第 ${at + 1} 段` : '約 5 分鐘'}`, go: at ? '回到畫裡' : '走進畫裡', link: `玩遊戲：${p.place}` };
+    meta: `${GAME_SERIES[p.series].title}・${p.name}・${p.place}，${at ? `玩到第 ${at + 1} 段` : '約 5 分鐘'}`, go: at ? '回到畫裡' : '走進畫裡', link: `玩遊戲：${p.place}` };
 }
 
 function storyScene(s) {
@@ -11709,7 +11719,8 @@ function renderTodayScene() {
   const midGame = paints.find(x => x.at);
   const midStory = lastReadStory();
   const newStory = daily(storiesInScope().filter(s => s.eps.length && !storyStats(s).started));
-  const freshGames = paints.filter(x => !x.done);
+  // 每個系列只推下一幅，才不會跳過前面的劇情
+  const freshGames = GAME_SERIES.map((_, i) => paints.find(x => x.p.series === i && !x.done)).filter(Boolean);
   const anyGame = midGame || daily(freshGames.length ? freshGames : paints);
   const game = anyGame && gameScene(anyGame.p, anyGame.at);
   const story = (midStory || newStory) && storyScene(midStory || newStory);
