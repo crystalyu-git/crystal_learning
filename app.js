@@ -2643,12 +2643,27 @@ function loadTtsVoices() {
 // 同一個語音的名稱會變（O-Ren 有時是「O-Ren (Japanese (Japan))」），全名找不到就比括號前面
 function findVoiceByName(voices, name) {
   if (!name) return null;
+  // 同名的有好幾個（O-Ren 的精簡版和 Enhanced 在 Chrome 裡名稱一模一樣），第二個起存成「名稱##2」
+  const nth = name.match(/^(.*)##(\d+)$/);
+  if (nth) {
+    const same = voices.filter(v => v.name === nth[1]);
+    if (same[nth[2] - 1]) return same[nth[2] - 1];
+    name = nth[1];
+  }
   const base = (n) => n.split(' (')[0];
   return voices.find(v => v.name === name) || voices.find(v => base(v.name) === base(name)) || null;
 }
 
+// 語速：放慢會讓系統語音聽起來跟 Mac 上的不一樣，所以電腦預設原速，想慢一點可以在設定裡選；iPhone 維持 0.85
+const TTS_RATE_KEY = 'crystal_tts_rate';
+
+function loadTtsRate() {
+  if (IS_IOS) return 0.85;
+  return Number(localStorage.getItem(TTS_RATE_KEY)) || 1;
+}
+
 // voiceName：設定頁試聽用，不給就用存好的選擇，空字串是自動挑
-function speakText(text, lang = 'en-US', btnElement = null, voiceName = loadTtsVoices()[lang]) {
+function speakText(text, lang = 'en-US', btnElement = null, voiceName = loadTtsVoices()[lang], rate = loadTtsRate()) {
   if (!text || !window.speechSynthesis) return;
 
   // 正在播或正在下載的音檔先停掉，下載到一半的那個回來後也不會再播
@@ -2667,7 +2682,7 @@ function speakText(text, lang = 'en-US', btnElement = null, voiceName = loadTtsV
   window.__ttsUtterances.push(utterance);
   if (window.__ttsUtterances.length > 20) window.__ttsUtterances.shift();
   utterance.lang = lang;
-  utterance.rate = 0.85;
+  utterance.rate = rate;
   utterance.pitch = 1;
   utterance.volume = 1;
 
@@ -7402,24 +7417,33 @@ function renderTtsVoiceSettings() {
   $('#ttsVoiceRows').innerHTML = langs.map(lang => {
     const base = lang.split('-')[0].toLowerCase();
     const list = voices.filter(v => v.lang.toLowerCase().startsWith(base));
-    const names = [...new Set(list.map(v => v.name))].sort((a, b) => a.localeCompare(b));
+    const count = {}, seen = {};
+    list.forEach(v => { count[v.name] = (count[v.name] || 0) + 1; });
+    const options = list.map(v => {
+      const n = seen[v.name] = (seen[v.name] || 0) + 1;
+      return { voice: v, value: n > 1 ? `${v.name}##${n}` : v.name, label: count[v.name] > 1 ? `${v.name}（${n}）` : v.name };
+    }).sort((a, b) => a.label.localeCompare(b.label));
     const chosen = saved[lang] || '';
-    const current = findVoiceByName(list, chosen)?.name || chosen;
+    const found = findVoiceByName(list, chosen);
+    const current = options.find(o => o.voice === found)?.value || chosen;
     // 存過但現在找不到的也留著，免得按儲存就把選擇洗掉
-    if (current && !names.includes(current)) names.unshift(current);
+    if (current && !options.some(o => o.value === current)) options.unshift({ value: current, label: current.replace(/##(\d+)$/, '（$1）') });
     const label = lang === 'zh-TW' ? '中文' : (LANG_LABELS[lang] || lang);
     return `<div class="tts-voice-row">
       <span class="tts-voice-lang">${escapeHtml(label)}</span>
       <select class="form-input" data-lang="${escapeHtml(lang)}" aria-label="${escapeHtml(label)}的聲音">
         <option value="">自動</option>
-        ${names.map(n => `<option value="${escapeHtml(n)}"${n === current ? ' selected' : ''}>${escapeHtml(n)}</option>`).join('')}
+        ${options.map(o => `<option value="${escapeHtml(o.value)}"${o.value === current ? ' selected' : ''}>${escapeHtml(o.label)}</option>`).join('')}
       </select>
       <button type="button" class="modal-btn secondary" data-say="${escapeHtml(lang)}">試聽</button>
     </div>`;
   }).join('');
+  $('#ttsRateSelect').value = String(loadTtsRate());
 }
 
 function saveTtsVoiceSettings() {
+  if (IS_IOS) return;
+  localStorage.setItem(TTS_RATE_KEY, $('#ttsRateSelect').value || '1');
   const picked = loadTtsVoices();
   $$('#ttsVoiceRows select').forEach(el => {
     if (el.value) picked[el.dataset.lang] = el.value;
@@ -7436,7 +7460,7 @@ function initSettings() {
     if (!btn) return;
     const lang = btn.dataset.say;
     const select = btn.parentElement.querySelector('select');
-    speakText(TTS_SAMPLES[lang.split('-')[0]] || TTS_SAMPLES.en, lang, btn, select.value);
+    speakText(TTS_SAMPLES[lang.split('-')[0]] || TTS_SAMPLES.en, lang, btn, select.value, Number($('#ttsRateSelect').value) || 1);
   });
 
   // Open settings
