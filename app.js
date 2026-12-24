@@ -11867,6 +11867,7 @@ const GAME_PAINTINGS = [
   { series: 1, id: 'kyoto4', art: 'artInari', name: '第四幅', place: '伏見稻荷', fresh: '紅色的鳥居下，有人在等三個人', mid: '狐狸面具還沒有臉' },
   { series: 1, id: 'kyoto5', art: 'artArashi', name: '第五幅', place: '嵐山', fresh: '傍晚的橋上，奶奶在等你', mid: '橋上的燈籠還沒有亮' },
   { series: 2, id: 'snow1', art: 'artSnow', name: '第一幅', place: '雪地小車站', fresh: '電車停在不認識的車站，旅館名簿上卻有你的名字', mid: '雪燈籠還沒有亮' },
+  { series: 2, id: 'snow2', art: 'artInn', name: '第二幅', place: '旅館玄關', fresh: '名簿上每年都有你的名字，可是你沒有來過', mid: '雪兔還沒有眼睛和耳朵' },
 ];
 
 // done：整幅玩完過；at：這次玩到第幾段（0 起算）
