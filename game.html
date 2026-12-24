@@ -36,6 +36,14 @@ rt { font-size: 12px; font-weight: 400; color: var(--soft); }
 .g { min-height: 0; padding: 0; font: inherit; display: inline; border-bottom: 2px dotted #2546a688; }
 #zh, #gloss { margin: 4px 0 0; color: var(--soft); font-size: 15px; }
 #gloss { color: var(--blue); font-weight: 600; }
+#text .on { background: #f6bf2c66; border-radius: 3px; }
+#keep, #pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 8px; font-size: 14px; color: var(--soft); }
+#keep button, #pick button, #words button { padding: 0 14px; border-radius: 10px; background: #fff; box-shadow: inset 0 0 0 1px var(--line); color: var(--blue); font-size: 14px; font-weight: 600; }
+:is(#keep, #pick, #words) button[aria-pressed=true] { background: var(--ink); color: #fff; box-shadow: none; }
+:is(#keep, #pick, #words) button:disabled { background: none; box-shadow: none; color: var(--soft); cursor: default; }
+#pick { padding: 8px 12px; border-radius: 12px; background: #fff8; }
+#pick .jp { font-size: 19px; color: var(--ink); }
+#pick input { flex: 1 1 120px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); font-size: 16px; }
 #hint { margin: 10px 0 0; font-size: 15px; font-weight: 600; }
 #acts { display: grid; gap: 8px; margin-top: 12px; }
 #acts > button { padding: 8px 16px; border-radius: 12px; background: #fff; box-shadow: inset 0 0 0 1px var(--line); font-size: 19px; line-height: 1.7; text-align: left; }
@@ -76,7 +84,7 @@ rt { font-size: 12px; font-weight: 400; color: var(--soft); }
 .dye i { width: 58px; height: 30px; border-radius: 15px 9px 17px 7px; box-shadow: 0 0 0 1px #1b235055; }
 /* 收起對話框看畫：只留名字、再聽一次、展開；「繼續」和點畫面的提示也留著，不用展開就能往下玩 */
 .fold { padding-top: 8px; padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
-.fold :is(#kana, #trans, #cap, #text, #gloss, #zh, #hint, #words), .fold #acts > :not(.go:only-child) { display: none; }
+.fold :is(#kana, #trans, #cap, #text, #gloss, #zh, #keep, #pick, #hint, #words), .fold #acts > :not(.go:only-child) { display: none; }
 .fold #play:has(+ #acts:empty) #hint:not([hidden]) { display: block; margin-top: 4px; }
 .fold #acts { margin-top: 0; }
 .fold #acts > .go { margin-top: 8px; }
@@ -123,7 +131,9 @@ h1 { font-size: 34px; line-height: 1.15; margin: 4px 0 2px; }
     <button type="button" id="cap" hidden>顯示字幕</button>
     <p id="text" class="jp" lang="ja" aria-live="polite"></p>
     <p id="gloss" hidden></p>
+    <div id="pick" aria-live="polite" hidden></div>
     <p id="zh" hidden></p>
+    <div id="keep" hidden><button type="button" id="keepLine">＋ 存這句</button><span>點上面的字可以查意思、存起來</span></div>
     <p id="hint" hidden></p>
     <p id="mute" hidden></p>
     <ul id="words" hidden></ul>
@@ -1643,6 +1653,92 @@ function sayPhone(s) {
   if (busy) setTimeout(speak, 200); else speak(); // 第一次一定要在點擊當下直接念，iPhone 才放行
 }
 
+/* ───────── 存字、存句 ─────────
+   只放進 crystal_game_picks，由主 App 同步完再變成卡片（applyGamePicks），這裡不直接改卡片。
+   獨立開的試玩版沒有主 App 可以收，就不出現 */
+const PICKS = 'crystal_game_picks', canKeep = /\/game\.html$/.test(location.pathname);
+let ownCard = false, wrongLine = false, picking = 0; // ownCard：考到期卡，點字等於看答案
+const readPicks = () => { try { const a = JSON.parse(localStorage.getItem(PICKS) || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
+let owned = null; // 知識庫已經有的日文
+const has = w => {
+  if (!owned) { owned = new Set(); try { for (const c of JSON.parse(localStorage.getItem('crystal_learning_cards') || '[]') || []) if (/^(ja(-JP)?|日本語|日文)$/i.test(c?.lang || '')) owned.add(tidy(c.word)); } catch { /* 讀不到就當沒有 */ } }
+  return owned.has(w);
+};
+const queued = w => readPicks().some(x => x.w === w);
+function togglePick(x) {
+  const list = readPicks(), left = list.filter(y => y.w !== x.w);
+  if (left.length === list.length) left.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 11), at: Date.now(), from: NIGHTS[scene].place, ...x });
+  try { localStorage.setItem(PICKS, JSON.stringify(left)); } catch { mute('這台裝置的空間滿了，存不進去。'); }
+}
+const paintPick = (b, w, label) => { const on = queued(w); b.disabled = has(w); b.textContent = has(w) ? '知識庫已有' : on ? '已存，再點取消' : label; b.setAttribute('aria-pressed', on); };
+const kana = s => s.replace(/\[([^|\]]+)\|[^\]]*\]/g, '$1').replace(/[一-鿿々]+《([^》]+)》/g, '$1');
+const noQuote = s => plain(s).replace(/^「(.*)」$/, '$1');
+const lineOf = () => ({ jp: plain(current), r: kana(current), zh: $('#zh').textContent });
+const paintKeep = () => paintPick($('#keepLine'), noQuote(current), '＋ 存這句');
+$('#keepLine').onclick = () => { const L = lineOf(); togglePick({ kind: 'line', w: noQuote(current), r: L.r.replace(/[「」『』（）]/g, ''), m: L.zh }); paintKeep(); };
+const closePick = () => { picking++; $('#pick').hidden = true; $('#pick').replaceChildren(); };
+// 每個字包一層，才知道點到第幾個字
+function splitChars() {
+  let at = 0;
+  const walk = document.createTreeWalker($('#text'), NodeFilter.SHOW_TEXT, n => n.parentNode.closest('rt') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT), nodes = [];
+  while (walk.nextNode()) nodes.push(walk.currentNode);
+  for (const n of nodes) n.replaceWith(...[...n.data].map(c => { const e = document.createElement('span'); e.dataset.at = at; e.textContent = c; at += c.length; return e; }));
+}
+// 斷詞字典跟主 App 共用，第一次點字才下載
+let dict = null;
+const loadDict = () => dict ||= new Promise((ok, no) => {
+  const go = () => kuromoji.builder({ dicPath: 'vendor/kuromoji/dict/' }).build((e, t) => e ? no(e) : ok(t));
+  const el = document.createElement('script'); el.src = 'vendor/kuromoji/kuromoji-0.1.2.js'; el.onload = go; el.onerror = no; document.head.append(el);
+}).catch(e => { dict = null; throw e; });
+const hira = t => t.replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 96));
+const reading = (t, w) => t.tokenize(w).map(x => /[一-鿿々]/.test(x.surface_form) && x.reading && x.reading !== '*' ? hira(x.reading) : x.surface_form).join('');
+const isTail = x => /^(助動詞|助詞|記号)$/.test(x.pos) || x.pos === '動詞' && x.pos_detail_1 !== '自立';
+// 有標意思的一段 → 字典形：着きました → 着く、静かな → 静か
+function baseOf(t, w) {
+  if (/^(誰|何|どこ|いつ)[もか]$/.test(w)) return w;
+  const k = t.tokenize(w); let n = k.length; while (n > 1 && isTail(k[n - 1])) n--;
+  const l = k[n - 1]; if (!l || l.basic_form === '*' || isTail(l)) return w;
+  const turn = l.pos === '形容詞' || l.pos === '動詞' && k.length > n; // 單獨一個「おわり」是名詞，不要變成「おわる」
+  return k.slice(0, n - 1).map(x => x.surface_form).join('') + (turn ? l.basic_form : l.surface_form);
+}
+// 沒標意思的地方：找出點到的那個字 → { w 字典形, from, to }，助詞、語尾回 null
+function wordAt(t, text, at) {
+  const k = t.tokenize(text); let p = 0; const pos = k.map(x => { const q = p; p += x.surface_form.length; return q; });
+  let i = pos.findLastIndex(q => q <= at), j = i;
+  const tail = x => x && x.pos === '名詞' && x.pos_detail_1 === '接尾' && x.pos_detail_2 !== '人名';
+  while (i > 0 && tail(k[i]) && k[i - 1].pos === '名詞') i--;
+  while (tail(k[j + 1]) && k[j].pos === '名詞') j++;
+  if (isTail(k[i])) return null;
+  const s = k.slice(i, j + 1).map(x => x.surface_form).join('');
+  return { w: i === j && /^(動詞|形容詞)$/.test(k[i].pos) && k[i].basic_form !== '*' ? k[i].basic_form : s, from: pos[i], to: pos[i] + s.length };
+}
+async function translate(w) {
+  try { const x = await (await fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=ja&tl=zh-TW&dt=t&q=${encodeURIComponent(w)}`)).json(); return x[0].map(y => y[0] || '').join('').trim(); } catch { return ''; }
+}
+async function pickWord(at, gloss) {
+  closePick();
+  const id = picking, box = $('#pick'), L = lineOf(), live = () => id === picking, spans = [...$('#text').querySelectorAll('[data-at]')];
+  const mark = (a, b) => spans.forEach(e => e.classList.toggle('on', +e.dataset.at >= a && +e.dataset.at < b));
+  mark(0, 0); box.hidden = false; box.textContent = '查字典中…（第一次要下載約 17MB）';
+  let t = null; try { t = await loadDict(); } catch { /* 下面處理 */ }
+  if (!live()) return;
+  if (!t && !gloss) { box.textContent = '字典下載失敗，請確認連線後再點一次。'; return; }
+  let w = gloss?.w;
+  if (gloss) { if (t) w = baseOf(t, gloss.w); mark(gloss.at, gloss.at + gloss.w.length); }
+  else { const x = wordAt(t, L.jp, at); if (!x) { box.textContent = '這是助詞或語尾，沒有單獨的意思。'; return; } w = x.w; mark(x.from, x.to); }
+  const same = gloss && w === gloss.w, r = same ? gloss.r : t ? reading(t, w) : '';
+  const name = document.createElement('span'), input = document.createElement('input'), b = button('', () => {
+    const m = input.value.trim(); if (!m && !queued(w)) { input.placeholder = '請先填中文意思'; input.focus(); return; }
+    togglePick({ kind: 'word', w, r: r === w ? '' : r, m, ex: [L.jp, L.r, L.zh].filter(Boolean).join('\n') }); paintPick(b, w, '＋ 存這個字');
+  });
+  name.innerHTML = `<b class="jp" lang="ja">${esc(w)}</b>${r && r !== w ? ` ${esc(r)}` : ''}`;
+  input.setAttribute('aria-label', '中文意思'); input.value = same ? gloss.m : ''; input.placeholder = '查詢中…';
+  paintPick(b, w, '＋ 存這個字'); box.replaceChildren(name, input, b);
+  if (same) return;
+  const zh = await translate(w); if (!live()) return; // 活用過的字，標的意思是「不去」這種，字典形要另外查
+  if (!input.value) input.value = zh; input.placeholder = zh ? '中文意思' : '查不到，請自己填';
+}
+
 /* ───────── 對話框 ───────── */
 let current = '', speaker = '', firstTry = 0, total = 0;
 const acts = $('#acts');
@@ -1651,15 +1747,16 @@ const setHint = t => { $('#hint').textContent = t || ''; $('#hint').hidden = !t;
 let captionZh = false;
 const caption = on => {
   $('#text').hidden = !on; $('#cap').hidden = on; $('#trans').disabled = !on;
+  $('#keep').hidden = !on || !canKeep || ownCard || wrongLine;
   $('#zh').hidden = !on || !$('#zh').textContent || !captionZh && $('#trans').getAttribute('aria-pressed') !== 'true';
 };
 function showLine(who, jp, zh, open, tell) {
-  current = jp; speaker = who;
+  current = jp; speaker = who; ownCard = !jp || who === charm?.name; wrongLine = false; closePick();
   $('#who').textContent = who || '旁白';
   $('#text').className = who ? 'jp' : 'jp narr';
-  $('#text').innerHTML = html(jp); $('#zh').textContent = zh; captionZh = !!tell;
+  $('#text').innerHTML = html(jp); if (canKeep && !ownCard) splitChars(); $('#zh').textContent = zh; captionZh = !!tell;
   $('#cap').textContent = canHear(jp, who) || packs.some(Boolean) ? '顯示字幕' : '這台裝置沒有日文語音，顯示字幕';
-  caption(!!open || !jp); $('#gloss').hidden = true; setHint('');
+  paintKeep(); caption(!!open || !jp); $('#gloss').hidden = true; setHint('');
   $('#panel').scrollTop = 0;
   if (jp) say(jp, who);
 }
@@ -1840,7 +1937,7 @@ function fix({ who, jp, zh, hint, parts, bad, swap }) {
   total++;
   return new Promise(ok => {
     let miss = 0;
-    showLine(who, jp, zh); setHint(hint);
+    showLine(who, jp, zh); wrongLine = true; $('#keep').hidden = true; setHint(hint); // 說錯的句子不能存
     const ja = (t, fn, cls = 'jp') => { const b = button(ruby(esc(t)), fn, cls); b.lang = 'ja'; return b; };
     const tip = document.createElement('p'), row = document.createElement('div');
     tip.className = 'tip'; tip.textContent = '哪裡說錯了？點那個地方'; row.className = 'tiles parts';
@@ -3265,6 +3362,11 @@ async function play(n, from) {
   const kept = reviewed.length && source === 'due';
   setHint(`這幅畫的顏色全部回來了。對話 ${total} 題，${firstTry} 題第一次就答對${reviewed.length ? `；${charm.name} ${reviewed.length} ${charm.unit}，${reviewed.filter(c => c.ok).length} ${charm.unit}第一次就想起來` : ''}。${kept ? '到期卡的結果，打開 Crystal Learning 同步後會記進複習。' : ''}${N.next}`);
   $('#words').innerHTML = [...(source === 'demo' ? [] : reviewed.map(c => [esc(c.w), esc(c.m)])), ...N.words].map(([w, m]) => `<li><span class="jp" lang="ja">${ruby(w)}</span> ${m}</li>`).join(''); $('#words').hidden = false;
+  if (canKeep) {
+    const own = $('#words').children.length - N.words.length;
+    N.words.forEach(([w, m], i) => { const b = button('', () => { togglePick({ kind: 'word', w: plain(w), r: kana(w) === plain(w) ? '' : kana(w), m }); paintPick(b, plain(w), '＋ 存'); }); paintPick(b, plain(w), '＋ 存'); $('#words').children[own + i].append(' ', b); });
+    const n = readPicks().length; if (n) $('#hint').textContent += `已存 ${n} 個字句，打開 Crystal Learning 同步後會變成卡片。`;
+  }
   acts.replaceChildren(button('選其他畫', () => menu(true), 'go'));
   home();
 }
@@ -3295,7 +3397,12 @@ toggle('#kana', on => document.body.classList.toggle('nokana', !on));
 toggle('#trans', () => { captionZh = false; caption(true); });
 $('#cap').onclick = () => caption(true);
 $('#again').onclick = () => say(current, speaker);
-$('#text').onclick = e => { const b = e.target.closest('.g'); if (!b) return; $('#gloss').textContent = `${b.querySelector('rt') ? [...b.childNodes].map(n => n.querySelector?.('rt')?.textContent ?? n.textContent).join('') + '：' : ''}${b.dataset.m}`; $('#gloss').hidden = false; };
+$('#text').onclick = e => {
+  const b = e.target.closest('.g'), c = e.target.closest('[data-at]');
+  const r = b && (b.querySelector('rt') ? [...b.childNodes].map(n => n.querySelector?.('rt')?.textContent ?? n.textContent).join('') : '');
+  $('#gloss').hidden = !b; if (b) $('#gloss').textContent = `${r ? r + '：' : ''}${b.dataset.m}`;
+  if (c) pickWord(+c.dataset.at, b && { w: [...b.querySelectorAll('[data-at]')].map(x => x.textContent).join(''), at: +b.querySelector('[data-at]').dataset.at, r, m: b.dataset.m });
+};
 
 if (!gl) { $('#startActs').textContent = '這個瀏覽器不支援 WebGL2，畫面畫不出來。請換新版的 Safari 或 Chrome。'; home(); }
 else { $('#startActs').remove(); menu(); requestAnimationFrame(draw); }

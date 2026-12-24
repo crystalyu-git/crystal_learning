@@ -640,6 +640,8 @@ async function initApp() {
     applyGameResults();
     updateDashboard();
   }
+  // 有後端時等同步成功才收，免得拿舊資料比對
+  if (!getNotionProxyUrl()) applyGamePicks();
 
   initAutoRefresh();
 }
@@ -872,6 +874,7 @@ async function syncFromNotion() {
       repushStories();
     }
     applyGameResults();
+    applyGamePicks(); // 一張一張寫雲端，不必等
     beliefCloudChecked = true; // 這輪已看過雲端有無金鑰卡片，解鎖畫面才敢放行建立
     updateSyncStatus('connected');
     updateDashboard();
@@ -935,7 +938,7 @@ function initAutoRefresh() {
   const maybeRefresh = () => {
     if (document.visibilityState !== 'visible') return;
     // 從遊戲回來、有結果要記時，不受更新間隔限制
-    if (Date.now() - lastSyncAt < AUTO_REFRESH_MIN_GAP && !readGameResults().length) return;
+    if (Date.now() - lastSyncAt < AUTO_REFRESH_MIN_GAP && !readGameResults().length && !readGamePicks().length) return;
     refreshFromCloud({ silent: true }); // 背景靜默更新，不跳提示
   };
   document.addEventListener('visibilitychange', maybeRefresh);
@@ -6380,6 +6383,52 @@ function applyGameResults() {
   showToast(`已把遊戲裡的 ${changed.length} 張到期卡記進複習`);
 }
 
+// ── 在遊戲裡存的字和句子 ──
+// 雲端是正本，所以先寫雲端，成功才進本機、從待收清單拿掉；失敗就留著，下次同步再試
+const GAME_PICKS_KEY = 'crystal_game_picks';
+const GAME_CARD_TAG = '遊戲';
+let gamePicksBusy = false;
+
+function readGamePicks() {
+  try {
+    const list = JSON.parse(localStorage.getItem(GAME_PICKS_KEY) || '[]');
+    return Array.isArray(list) ? list : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+async function applyGamePicks() {
+  if (gamePicksBusy) return;
+  gamePicksBusy = true;
+  let added = 0, failed = 0;
+  try {
+    for (const x of readGamePicks()) {
+      const isOwned = () => cards.some(c => c.id === x.id || (isJapaneseLang(c.lang) && normalizeForCompare(c.word) === normalizeForCompare(x.w)));
+      if (x.w && !isOwned()) {
+        const card = {
+          id: x.id, word: x.w, pronunciation: x.r || '', meaning: x.m || await gtxTranslate(x.w, 'ja') || '',
+          example: `${x.ex || ''}\n\n出自遊戲「${x.from || ''}」`.trim(),
+          category: GAME_CARD_TAG, audioUrl: '', imageUrl: '', lang: 'ja-JP',
+          level: 0, nextReview: getToday(), createdAt: x.at || Date.now(), reviewCount: 0,
+        };
+        if (!await saveCardToNotion(card, { silent: true })) { failed++; continue; }
+        if (!isOwned()) cards.push(card); // 等待期間可能剛好同步過，已經拿到這張了
+        saveCardsToLocal();
+        added++;
+      }
+      localStorage.setItem(GAME_PICKS_KEY, JSON.stringify(readGamePicks().filter(y => y.id !== x.id)));
+    }
+  } finally {
+    gamePicksBusy = false;
+  }
+  if (added) {
+    updateDashboard();
+    if ($('#libraryView')?.classList.contains('active')) renderLibrary();
+  }
+  if (added || failed) showToast(`${added ? `遊戲裡存的 ${added} 個字句已加入知識庫` : ''}${added && failed ? '，' : ''}${failed ? `${failed} 個存不進雲端，下次同步再試` : ''}`);
+}
+
 function handleRating(rating) {
   const card = reviewQueue[currentReviewIndex];
   const originalCard = cards.find(c => c.id === card.id);
@@ -11553,7 +11602,7 @@ function findKnownCard(w, lang) {
     storyKnownCache.pools.set(code, pool);
   }
   const target = normalizeForCompare(w.w);
-  // 故事書籤存的句子不算「學過」：不然一加書籤，那句的新字全部變成已有
+  // 從故事、遊戲存的句子不算「學過」：不然一加書籤，那句的新字全部變成已有
   const hit = (pool.find(x => x.norm === target)
     || pool.find(x => !x.mark && storySurfaces(w).some(f => findStoryWord(String(x.c.word), f, lang) >= 0)))?.c || null;
   storyKnownCache.byWord.set(key, hit);
@@ -12137,7 +12186,8 @@ function storySource(s, epIdx) {
 }
 
 function isStorySentenceCard(c) {
-  return String(c.example || '').startsWith('出自故事「') && getCardTags(c).includes(STORY_CARD_TAG);
+  const example = String(c.example || ''), tags = getCardTags(c);
+  return (example.startsWith('出自故事「') && tags.includes(STORY_CARD_TAG)) || (example.startsWith('出自遊戲「') && tags.includes(GAME_CARD_TAG));
 }
 
 function storyLineCard(s, L) {
