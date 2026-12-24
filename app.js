@@ -11828,6 +11828,7 @@ const GAME_PARTS = 6;
 const GAME_SERIES = [
   { title: '二杯目のコーヒー', zh: '第二杯咖啡，N5' },
   { title: '京都の春', zh: '京都的春天，N5' },
+  { title: '雪の宿', zh: '雪之宿，N4' },
 ];
 const GAME_PAINTINGS = [
   { series: 0, id: 'cafe', art: 'artCafe', name: '第一夜', place: '夜晚的咖啡館', fresh: '有人請你喝第二杯咖啡，是誰？', mid: '第二杯咖啡是誰請的？' },
@@ -11841,6 +11842,7 @@ const GAME_PAINTINGS = [
   { series: 1, id: 'kyoto3', art: 'artStation3', name: '第三幅', place: '京都車站', fresh: '九點的電車，健要回東京了', mid: '最後一頁的櫻花，還沒有顏色' },
   { series: 1, id: 'kyoto4', art: 'artInari', name: '第四幅', place: '伏見稻荷', fresh: '紅色的鳥居下，有人在等三個人', mid: '狐狸面具還沒有臉' },
   { series: 1, id: 'kyoto5', art: 'artArashi', name: '第五幅', place: '嵐山', fresh: '傍晚的橋上，奶奶在等你', mid: '橋上的燈籠還沒有亮' },
+  { series: 2, id: 'snow1', art: 'artSnow', name: '第一幅', place: '雪地小車站', fresh: '電車停在不認識的車站，旅館名簿上卻有你的名字', mid: '雪燈籠還沒有亮' },
 ];
 
 // done：整幅玩完過；at：這次玩到第幾段（0 起算）
