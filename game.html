@@ -1649,7 +1649,10 @@ function sayPhone(s) {
   let started = false; talking = true;
   const quiet = () => { if (id === sayNo) talking = false; };
   u.onstart = () => { started = true; mute(''); }; u.onend = u.onerror = quiet;
-  const speak = () => { if (id !== sayNo) return; if (synth.paused) synth.resume(); synth.speak(u); setTimeout(() => { if (!started && id === sayNo) { quiet(); mute(NO_SOUND); } }, 3000); };
+  const speak = () => { if (id !== sayNo) return; if (synth.paused) synth.resume(); synth.speak(u);
+    // 電腦版 Chrome 的發音佇列有時會卡住，暫停一下再繼續就會接著念（跟 app.js 的 watchStart 同一招）；iPhone 不做
+    if (!/iPhone|iPad|iPod/.test(navigator.userAgent) && !(navigator.maxTouchPoints > 1)) setTimeout(() => { if (!started && id === sayNo) { synth.pause(); setTimeout(() => synth.resume(), 300); } }, 1200);
+    setTimeout(() => { if (!started && id === sayNo) { quiet(); mute(NO_SOUND); } }, 3000); };
   if (busy) setTimeout(speak, 200); else speak(); // 第一次一定要在點擊當下直接念，iPhone 才放行
 }
 

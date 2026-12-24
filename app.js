@@ -2744,6 +2744,16 @@ function playUtterance(utterance, text, btnElement, wasSpeaking) {
   // onstart／onend／onerror 都不來，不只這個網站，所有網頁都唸不出來，只有完全關掉瀏覽器重開才會好。
   // 指定的語音（例如線上的 Google 語音連不上）先換系統預設再試一次，還是不動就告訴使用者
   const watchStart = (u) => {
+    // 電腦版 Chrome 的發音佇列有時會卡在暫停狀態（speechSynthesis.paused 卻是 false），
+    // 重開機也沒用；實測暫停一下再繼續就會接著唸，所以先自己解一次，不行才走下面的重試
+    if (!IS_IOS) {
+      setTimeout(() => {
+        if (u.__started || lastTtsUtterance !== u) return;
+        console.warn('[TTS] 還沒開始唸，暫停再繼續一次來解開佇列');
+        window.speechSynthesis.pause();
+        setTimeout(() => window.speechSynthesis.resume(), 300);
+      }, TTS_UNSTICK_MS);
+    }
     setTimeout(() => {
       if (u.__started || lastTtsUtterance !== u) return; // 已經開始唸，或已經換播別的了
       window.speechSynthesis.cancel();
@@ -2784,6 +2794,7 @@ function playUtterance(utterance, text, btnElement, wasSpeaking) {
 
 // 線上語音第一次要連網，給寬一點；正常情況幾百毫秒內就會開始
 const TTS_START_TIMEOUT_MS = 3000;
+const TTS_UNSTICK_MS = 1200;
 
 // Preload voices (some browsers load them async)
 if (window.speechSynthesis) {
