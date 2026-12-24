@@ -3419,6 +3419,35 @@ select.form-input {
   min-height: 2.6rem;
 }
 
+/* 發音聲音：語言、選單、試聽同一列 */
+.tts-voice-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.4rem;
+}
+
+.tts-voice-lang {
+  flex: 0 0 6.5rem;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.settings-section .tts-voice-row .form-input {
+  flex: 1;
+  min-width: 0;
+  margin-top: 0;
+}
+
+.tts-voice-row .modal-btn {
+  flex: 0 0 auto;
+  border: 1px solid var(--border-light);
+  background: var(--bg-glass);
+  color: var(--text-accent);
+  padding: 0.5rem 0.8rem;
+  font-size: 0.8rem;
+}
+
 /* 測試連線：按鈕與結果訊息同一列 */
 .settings-conn-row {
   display: flex;

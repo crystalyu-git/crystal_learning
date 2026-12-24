@@ -2627,7 +2627,28 @@ function updateLanguageContextText() {
 // Keep utterances globally to prevent aggressive Chrome Garbage Collection
 window.__ttsUtterances = window.__ttsUtterances || [];
 
-function speakText(text, lang = 'en-US', btnElement = null) {
+// 使用者在設定裡替各語言選的聲音：{ 'ja-JP': 語音名稱 }，只存這台裝置（每台裝的語音不一樣）。
+// 網頁讀不到 Mac「朗讀內容」裡各語言選的聲音，只看得到哪個是系統語言的預設，所以要另外選
+const TTS_VOICES_KEY = 'crystal_tts_voices';
+
+function loadTtsVoices() {
+  try {
+    const v = JSON.parse(localStorage.getItem(TTS_VOICES_KEY) || '{}');
+    return v && typeof v === 'object' ? v : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+// 同一個語音的名稱會變（O-Ren 有時是「O-Ren (Japanese (Japan))」），全名找不到就比括號前面
+function findVoiceByName(voices, name) {
+  if (!name) return null;
+  const base = (n) => n.split(' (')[0];
+  return voices.find(v => v.name === name) || voices.find(v => base(v.name) === base(name)) || null;
+}
+
+// voiceName：設定頁試聽用，不給就用存好的選擇，空字串是自動挑
+function speakText(text, lang = 'en-US', btnElement = null, voiceName = loadTtsVoices()[lang]) {
   if (!text || !window.speechSynthesis) return;
 
   // 正在播或正在下載的音檔先停掉，下載到一半的那個回來後也不會再播
@@ -2685,13 +2706,13 @@ function speakText(text, lang = 'en-US', btnElement = null) {
 
       // Exact locale match gets a boost
       if (v.lang.toLowerCase() === lang.toLowerCase()) score += 3;
-      // Default voice fallback
-      if (v.default) score += 1;
+      // Mac 上 default 就是使用者在系統設定選的聲音，要贏過 Google 語音；其他系統只當加分
+      if (v.default) score += /^Mac/.test(navigator.platform) ? 20 : 1;
       return score;
     };
 
     availableVoices.sort((a, b) => getScore(b) - getScore(a));
-    utterance.voice = availableVoices[0];
+    utterance.voice = findVoiceByName(availableVoices, voiceName) || availableVoices[0];
     console.log("Selected TTS Voice:", utterance.voice.name);
   } else {
     console.warn("No TTS voice found for language:", lang);
@@ -6969,12 +6990,12 @@ function renderLibrary() {
               : card.pronunciation ? `<div class="library-card-pronunciation">${escapeHtml(card.pronunciation)}</div>` : ''}
           </div>
           <div class="library-card-actions">
-            ${similarIds.length ? `<button class="card-action-btn similar" title="相似卡片（${similarIds.length}）" data-id="${escapeHtml(card.id)}">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>${similarIds.length > 1 ? `<span class="similar-count">${similarIds.length}</span>` : ''}
-            </button>` : ''}
             <button class="library-speak-btn${speakSrc ? ' has-src' : ''}" title="播放發音" data-id="${escapeHtml(card.id)}">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>${speakSrc ? `<span class="speak-src">${speakSrc}</span>` : ''}
             </button>
+            ${similarIds.length ? `<button class="card-action-btn similar" title="相似卡片（${similarIds.length}）" data-id="${escapeHtml(card.id)}">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>${similarIds.length > 1 ? `<span class="similar-count">${similarIds.length}</span>` : ''}
+            </button>` : ''}
             <button class="card-action-btn edit" title="編輯" data-id="${card.id}">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
             </button>
@@ -7364,8 +7385,59 @@ function renderAppVersion() {
   el.textContent = v ? `Crystal Learning v${v}` : 'Crystal Learning';
 }
 
+// 設定頁「發音聲音」：列出卡片用到的語言，各自選聲音、可以試聽，按「儲存設定」才生效
+const TTS_SAMPLES = {
+  en: 'Nice to meet you.', ja: 'はじめまして。よろしくお願いします。', zh: '很高興認識你。', ko: '만나서 반갑습니다.',
+  fr: 'Enchanté de vous rencontrer.', de: 'Freut mich, Sie kennenzulernen.', es: 'Mucho gusto en conocerte.',
+  it: 'Piacere di conoscerti.', pt: 'Prazer em conhecer você.', th: 'ยินดีที่ได้รู้จัก', vi: 'Rất vui được gặp bạn.',
+};
+
+function renderTtsVoiceSettings() {
+  const section = $('#ttsVoiceSection');
+  // iPhone 指定語音會完全沒聲音，只能跟系統設定走
+  if (IS_IOS || !window.speechSynthesis) { section.hidden = true; return; }
+  const saved = loadTtsVoices();
+  const voices = window.speechSynthesis.getVoices();
+  const langs = [...new Set([...cards.map(c => getLangCode(c.lang)).filter(Boolean), 'zh-TW'])];
+  $('#ttsVoiceRows').innerHTML = langs.map(lang => {
+    const base = lang.split('-')[0].toLowerCase();
+    const list = voices.filter(v => v.lang.toLowerCase().startsWith(base));
+    const names = [...new Set(list.map(v => v.name))].sort((a, b) => a.localeCompare(b));
+    const chosen = saved[lang] || '';
+    const current = findVoiceByName(list, chosen)?.name || chosen;
+    // 存過但現在找不到的也留著，免得按儲存就把選擇洗掉
+    if (current && !names.includes(current)) names.unshift(current);
+    const label = lang === 'zh-TW' ? '中文' : (LANG_LABELS[lang] || lang);
+    return `<div class="tts-voice-row">
+      <span class="tts-voice-lang">${escapeHtml(label)}</span>
+      <select class="form-input" data-lang="${escapeHtml(lang)}" aria-label="${escapeHtml(label)}的聲音">
+        <option value="">自動</option>
+        ${names.map(n => `<option value="${escapeHtml(n)}"${n === current ? ' selected' : ''}>${escapeHtml(n)}</option>`).join('')}
+      </select>
+      <button type="button" class="modal-btn secondary" data-say="${escapeHtml(lang)}">試聽</button>
+    </div>`;
+  }).join('');
+}
+
+function saveTtsVoiceSettings() {
+  const picked = loadTtsVoices();
+  $$('#ttsVoiceRows select').forEach(el => {
+    if (el.value) picked[el.dataset.lang] = el.value;
+    else delete picked[el.dataset.lang];
+  });
+  localStorage.setItem(TTS_VOICES_KEY, JSON.stringify(picked));
+}
+
 function initSettings() {
   const modal = $('#settingsModal');
+
+  $('#ttsVoiceRows').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-say]');
+    if (!btn) return;
+    const lang = btn.dataset.say;
+    const select = btn.parentElement.querySelector('select');
+    speakText(TTS_SAMPLES[lang.split('-')[0]] || TTS_SAMPLES.en, lang, btn, select.value);
+  });
 
   // Open settings
   $('#settingsBtn').addEventListener('click', () => {
@@ -7374,6 +7446,7 @@ function initSettings() {
     $('#appSecretInput').value = getAppSecret();
     $('#testConnResult').textContent = '';
     $('#testConnResult').className = 'settings-conn-result';
+    renderTtsVoiceSettings();
 
     // Refresh color pickers from saved theme
     const savedTheme = localStorage.getItem('crystal_learning_theme');
@@ -7591,6 +7664,8 @@ function initSettings() {
     if (secret) localStorage.setItem(PROXY_SECRET_KEY, secret);
     else localStorage.removeItem(PROXY_SECRET_KEY);
 
+    saveTtsVoiceSettings();
+
     // Save Theme Configuration（保留 preset 的文字色等額外屬性）
     const existingSaved = (() => {
       try { return JSON.parse(localStorage.getItem('crystal_learning_theme') || '{}'); } catch(e) { return {}; }
@@ -7613,6 +7688,7 @@ function initSettings() {
 
   // Click sync status to open settings
   $('#syncStatusBtn').addEventListener('click', () => {
+    renderTtsVoiceSettings();
     modal.classList.add('active');
   });
 

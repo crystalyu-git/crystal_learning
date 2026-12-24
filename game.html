@@ -1566,7 +1566,7 @@ const synth = window.speechSynthesis;
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 let voice = null, sayNo = 0, talking = false;
 // iPhone 會列出還沒下載的語音，指定到就完全沒聲音也不報錯，所以只給語言、不指定語音
-const findVoice = () => { if (IOS || !synth) return; const v = synth.getVoices().filter(x => /^ja/i.test(x.lang)); voice = v.find(x => /kyoko|o-ren|google|nanami/i.test(x.name)) || v[0] || null; };
+const findVoice = () => { if (IOS || !synth) return; const v = synth.getVoices().filter(x => /^ja/i.test(x.lang)); let mine = ''; try { mine = JSON.parse(localStorage.getItem('crystal_tts_voices') || '{}')?.['ja-JP'] || ''; } catch { /* 沒選過就自動挑 */ } const base = n => n.split(' (')[0]; voice = (mine && (v.find(x => x.name === mine) || v.find(x => base(x.name) === base(mine)))) || v.find(x => /kyoko|o-ren|google|nanami/i.test(x.name)) || v[0] || null; };
 if (synth) { findVoice(); synth.addEventListener?.('voiceschanged', findVoice); }
 const canHear = (jp, who) => !!findClip(plain(jp || ''), who) || !!synth && (IOS || !!voice);
 /* 錄好的語音（VOICEVOX）：固定台詞先查這裡，沒有的（卡片、還沒錄的畫）才用手機語音。
