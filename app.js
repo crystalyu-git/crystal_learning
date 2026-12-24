@@ -7921,6 +7921,12 @@ async function speakAndWait(text, lang, alive) {
 // ── 跟讀：錄自己的聲音、和原音對比、語音辨識比對 ──
 const SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition || null;
 const SHADOW_MAX_MS = 20000;
+/* iOS 27 的錯誤（WebKit 326069、321436）：語音辨識會把同時進行的錄音弄成靜音；而且辨識只要被 stop()／abort()
+   打斷過，之後每次麥克風都開著卻收不到聲音，也不報錯，要把 App 整個關掉才會好。
+   所以 iPhone 上錄音只管錄音，打分另外按一顆。有人試成功的避法：每次辨識前先用手機語音念一句、念完馬上開始、
+   continuous 用 false、讓它自己結束。還是收不到就用鍵盤的聽寫，那不受影響。遊戲（game.html 的 speak）用同一套 */
+const SHADOW_SPLIT = IS_IOS && !!SpeechRecognitionCtor;
+const SHADOW_CUE = { ja: 'どうぞ。', zh: '請說。', ko: '네.', fr: 'Oui.', es: 'Sí.', de: 'Ja.', it: 'Sì.', pt: 'Sim.' };
 
 const shadow = {
   cardId: null, recorder: null, stream: null, chunks: [], blobUrl: null, stopTimer: null,
@@ -7929,6 +7935,9 @@ const shadow = {
   discard: false, playToken: 0,
   take: 0, // 第幾次錄：重錄之後，上一次還沒跑完的辨識和比對要作廢
   opening: false, // 正在等麥克風
+  listening: null, // iPhone 的「說一次打分」：{ phase: 'wait'|'on', cancel }
+  deaf: false, // iPhone 辨識收不到聲音，改給輸入框
+  silent: false, // 這一張剛剛沒收到聲音，要顯示說明
 };
 
 // 錄過就改叫「重錄」，讓人知道可以直接再錄一次
@@ -7936,6 +7945,13 @@ function renderShadowRecBtn() {
   const on = !!shadow.recorder && shadow.recorder.state === 'recording';
   $('#shadowRecBtn').classList.toggle('recording', on);
   $('#shadowRecLabel').textContent = on ? '停止' : shadow.opening ? '開啟麥克風…' : shadow.blobUrl ? '重錄' : '跟讀錄音';
+  // iPhone 錄音和辨識不能同時用，一個在用時另一個先停用
+  $('#shadowRecBtn').disabled = !!shadow.listening;
+  $('#shadowMineBtn').disabled = $('#shadowCompareBtn').disabled = on || !shadow.blobUrl || !!shadow.listening;
+  const say = $('#shadowSayBtn');
+  say.disabled = on || shadow.opening || !!shadow.listening;
+  say.textContent = !shadow.listening ? '說一次打分' : shadow.listening.phase === 'on' ? '正在聽，請說…' : '等一下…';
+  say.classList.toggle('recording', shadow.listening?.phase === 'on');
 }
 
 function currentReviewCard() {
@@ -7961,6 +7977,21 @@ function initShadowBar() {
     e.stopPropagation();
     playShadowCompare();
   });
+  $('#shadowSayBtn').hidden = !SHADOW_SPLIT;
+  $('#shadowSayBtn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    startShadowListen();
+  });
+  $('#shadowTyped').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = $('#shadowTypedInput');
+    const said = input.value.trim();
+    const card = currentShadowCard();
+    if (!said || !card || shadow.listening) return;
+    input.value = '';
+    input.blur();
+    scoreShadowText(card, said);
+  });
 }
 
 // 換卡、離開複習頁時呼叫：錄到一半的丟掉，上一張的錄音和比對結果清掉
@@ -7975,6 +8006,7 @@ function resetShadowBar() {
   shadow.finalText = '';
   shadow.interimText = '';
   shadow.recogError = '';
+  shadow.silent = false;
   shadow.cardId = currentShadowCard()?.id || null;
   renderShadowRecBtn();
   $('#shadowMineBtn').disabled = true;
@@ -8029,6 +8061,7 @@ async function startShadowRecording() {
   shadow.finalText = '';
   shadow.interimText = '';
   shadow.recogError = '';
+  shadow.silent = false;
   shadow.result = null;
   shadow.evaluating = false;
   $('#shadowMineBtn').disabled = true;
@@ -8075,7 +8108,7 @@ async function startShadowRecording() {
     recorder.start();
   } catch (e) { failed(); return; }
 
-  startShadowRecognition(card);
+  if (!SHADOW_SPLIT) startShadowRecognition(card);
 
   renderShadowRecBtn();
   clearTimeout(shadow.stopTimer);
@@ -8112,9 +8145,7 @@ function startShadowRecognition(card) {
   recog.onerror = (e) => {
     if (shadow.recog !== recog) return;
     if (e.error === 'no-speech' || e.error === 'aborted') return;
-    shadow.recogError = e.error === 'not-allowed' || e.error === 'service-not-allowed'
-      ? '語音辨識沒有權限（iPhone 要在「設定 › 一般 › 鍵盤」打開聽寫）'
-      : e.error === 'network' ? '語音辨識要連網' : `語音辨識失敗（${e.error}）`;
+    shadow.recogError = shadowRecogErrorText(e.error);
     renderShadowResult();
   };
   recog.onend = () => {
@@ -8131,7 +8162,117 @@ function startShadowRecognition(card) {
   }
 }
 
+// 直接拿一段文字去比對打分（辨識結果，或用鍵盤聽寫、打字的內容）
+function scoreShadowText(card, said) {
+  shadow.take++;
+  shadow.cardId = card.id;
+  shadow.result = null;
+  shadow.recogError = '';
+  shadow.silent = false;
+  shadow.finalText = said;
+  shadow.interimText = '';
+  evaluateShadow(card);
+}
+
+// iPhone 的「說一次打分」，跟錄音分開
+function startShadowListen() {
+  const card = currentShadowCard();
+  const lang = card && getLangCode(card.lang || 'en-US');
+  if (!lang || shadow.listening || shadow.opening || shadow.recorder) return;
+  playbackGen++;
+  stopAudioPlayback();
+  stopSpeechPlayback();
+  shadow.playToken++;
+  holdVpForShadow();
+  shadow.take++;
+  shadow.cardId = card.id;
+  shadow.result = null;
+  shadow.evaluating = false;
+  shadow.recogError = '';
+  shadow.silent = false;
+  shadow.finalText = '';
+  shadow.interimText = '';
+
+  let recog = null, timer = null, over = false;
+  const me = { phase: 'wait', cancel: null };
+  const finish = (fn) => {
+    if (over) return;
+    over = true;
+    clearTimeout(timer);
+    if (shadow.listening === me) shadow.listening = null;
+    renderShadowRecBtn();
+    if (fn) fn();
+    renderShadowResult();
+  };
+  const judge = () => {
+    const said = (shadow.finalText || shadow.interimText).trim();
+    shadow.deaf = shadow.silent = !said;
+    if (said) scoreShadowText(card, said);
+  };
+  const kill = () => { try { recog?.abort(); } catch (e) { /* 已經停了 */ } };
+  // 只有等太久才打斷
+  const limit = (ms) => { clearTimeout(timer); timer = setTimeout(() => { if (over) return; finish(judge); kill(); }, ms); };
+  // 換卡、離開頁面：結果不要了，但先讓辨識自己結束，6 秒還沒結束才打斷
+  me.cancel = () => {
+    finish(null);
+    if (!recog) return;
+    const late = setTimeout(kill, 6000);
+    recog.onend = () => clearTimeout(late);
+  };
+  shadow.listening = me;
+  renderShadowRecBtn();
+  renderShadowResult();
+
+  const listen = () => {
+    if (over) return;
+    recog = window.__shadowRecog = new SpeechRecognitionCtor(); // 掛在 window，免得還沒結束就被回收
+    recog.lang = lang;
+    recog.continuous = false;
+    recog.interimResults = true;
+    recog.maxAlternatives = 1;
+    recog.onspeechstart = () => { if (!over) limit(SHADOW_MAX_MS); };
+    recog.onresult = (e) => {
+      if (over) return;
+      let fin = '', interim = '';
+      for (const r of e.results) { if (r.isFinal) fin += r[0].transcript; else interim += r[0].transcript; }
+      shadow.finalText = fin + interim;
+      renderShadowResult();
+      limit(5000);
+    };
+    recog.onerror = (e) => {
+      if (over || e.error === 'no-speech' || e.error === 'aborted') return; // 接著會有 end
+      finish(() => { shadow.deaf = true; shadow.recogError = shadowRecogErrorText(e.error); });
+    };
+    recog.onend = () => finish(judge);
+    try {
+      recog.start();
+    } catch (e) {
+      finish(() => { shadow.deaf = shadow.silent = true; });
+      return;
+    }
+    me.phase = 'on';
+    renderShadowRecBtn();
+    renderShadowResult();
+    limit(8000);
+  };
+  if (!window.speechSynthesis) { listen(); return; }
+  let gone = false;
+  const go = () => { if (!gone) { gone = true; listen(); } };
+  const cue = window.__shadowCue = new SpeechSynthesisUtterance(SHADOW_CUE[lang.slice(0, 2).toLowerCase()] || 'OK.');
+  cue.lang = lang; // iPhone 不可以指定 voice，會完全沒聲音
+  cue.onend = cue.onerror = go;
+  speechSynthesis.speak(cue);
+  setTimeout(go, 3000);
+}
+
+function shadowRecogErrorText(code) {
+  return code === 'not-allowed' || code === 'service-not-allowed'
+    ? '語音辨識沒有權限（iPhone 要在「設定 › 一般 › 鍵盤」打開聽寫）'
+    : code === 'network' ? '語音辨識要連網' : `語音辨識失敗（${code}）`;
+}
+
 function stopShadowRecording(discard) {
+  if (discard) shadow.listening?.cancel();
   clearTimeout(shadow.stopTimer);
   if (discard) shadow.discard = true;
   const rec = shadow.recorder;
@@ -8253,6 +8394,9 @@ function renderShadowResult() {
   if (recording) {
     const live = (shadow.finalText + shadow.interimText).trim();
     rows.push(`<p class="shadow-live">${live ? escapeHtml(live) : '錄音中… 說完按「停止」'}</p>`);
+  } else if (shadow.listening) {
+    const live = shadow.finalText.trim();
+    rows.push(`<p class="shadow-live">${live ? escapeHtml(live) : shadow.listening.phase === 'on' ? '請說，說完會自動打分' : '等一下，聽到提示聲之後再說'}</p>`);
   } else if (shadow.evaluating) {
     rows.push(`<p class="shadow-note">${shadow.loadingDict ? '載入讀音字典中…（第一次約 17MB）' : '比對中…'}</p>`);
   } else if (shadow.result) {
@@ -8263,13 +8407,18 @@ function renderShadowResult() {
     if (shadowAnswerVisible()) rows.push(`<p class="shadow-diff">對照（紅色是沒唸到或唸錯的）：${r.diffHtml}</p>`);
     else rows.push('<p class="shadow-note">翻面後會顯示逐字對照</p>');
     if (r.note) rows.push(`<p class="shadow-note">${escapeHtml(r.note)}</p>`);
+  } else if (SHADOW_SPLIT && shadow.silent) {
+    rows.push('<p class="shadow-note">沒有收到你的聲音，這是 iPhone 系統的問題。可以再按一次「說一次打分」，或點下面的輸入框，用鍵盤的麥克風說</p>');
+  } else if (SHADOW_SPLIT && shadow.blobUrl) {
+    rows.push('<p class="shadow-note">錄好了，按「▶ 我的」聽聽看。要看像不像，按「說一次打分」再說一次</p>');
   } else if (shadow.blobUrl) {
     rows.push(`<p class="shadow-note">${SpeechRecognitionCtor ? '沒有辨識到聲音，可以按「▶ 我的」聽聽看有沒有錄到' : '這個瀏覽器不支援語音辨識，只能錄音和原音對比'}</p>`);
   }
-  if (!recording && shadow.blobUrl && sr.auto && storyShadowCard()) rows.push('<p class="shadow-note">先停在這句。可以重錄，或按「下一句」繼續</p>');
+  if (!recording && (shadow.blobUrl || shadow.result) && sr.auto && storyShadowCard()) rows.push('<p class="shadow-note">先停在這句。可以重錄，或按「下一句」繼續</p>');
   if (shadow.recogError) rows.push(`<p class="shadow-note">${escapeHtml(shadow.recogError)}</p>`);
   box.innerHTML = rows.join('');
   box.hidden = rows.length === 0;
+  $('#shadowTyped').hidden = !(SHADOW_SPLIT && shadow.deaf) || recording || !!shadow.listening;
 }
 
 function playShadowMine(btn) {
@@ -10004,7 +10153,7 @@ function updateVpShadowHint() {
   if (!el) return;
   let text = '';
   if (vp.shadowTimer) text = `換你說… ${Math.max(1, Math.ceil((vp.shadowWaitUntil - Date.now()) / 1000))}`;
-  else if (vp.shadow) text = shadow.blobUrl ? '按播放接下一句' : '每句播完會停下來讓你跟著說';
+  else if (vp.shadow) text = shadow.blobUrl || shadow.result ? '按播放接下一句' : '每句播完會停下來讓你跟著說';
   if (el.textContent !== text) el.textContent = text;
   el.classList.toggle('waiting', !!vp.shadowTimer);
 }
@@ -10210,7 +10359,7 @@ async function setupVideoPlayer(id, startSec) {
         // 跟讀等待中使用者自己按了播放（或拖了進度）：不等了，直接接著播
         if (e.data === 1 && vp.shadowTimer) cancelVpShadowWait();
         // 錄到一半按了播放：影片聲音會錄進去，這次錄音不要了
-        if (e.data === 1 && !vp.comparing && shadow.recorder && isVideoPlayerActive()) resetShadowBar();
+        if (e.data === 1 && !vp.comparing && (shadow.recorder || shadow.listening) && isVideoPlayerActive()) resetShadowBar();
         $('#vpPlay').classList.toggle('playing', e.data === 1 || e.data === 3);
         $('#vpPlay').setAttribute('aria-label', e.data === 1 ? '暫停' : '播放');
         if (e.data === 2 || e.data === 0) saveVpPosition(true);
@@ -11496,6 +11645,7 @@ const GAME_PAINTINGS = [
   { id: 'field', art: 'artField', name: '第五夜', place: '早上的麥田', fresh: '樹下的畫裡，有一個沒有顏色的人', mid: '畫裡的那張臉，好像在哪裡見過' },
   { id: 'again', art: 'artAgain', name: '第六夜', place: '再一次，咖啡館', fresh: '這次換你點兩杯咖啡，等一個人', mid: '紅外套的客人，還沒有臉' },
   { id: 'kyoto2', art: 'artTemple', name: '京都の春', place: '清水寺', fresh: '五十年前，有人在這裡等她', mid: '舞台上的繪馬，字還沒回來' },
+  { id: 'kyoto3', art: 'artStation3', name: '京都の春', place: '京都車站', fresh: '九點的電車，健要回東京了', mid: '最後一頁的櫻花，還沒有顏色' },
 ];
 
 // done：整幅玩完過；at：這次玩到第幾段（0 起算）
@@ -11935,9 +12085,9 @@ async function goStoryShadow(i) {
   if (!alive() || !sr.auto) return;
   // 留跟說的時間；正在錄音就等他錄完
   await sleepWhile(2000 + text.length * 180, alive);
-  while (alive() && (shadow.recorder || shadow.opening)) await sleepWhile(500, alive);
+  while (alive() && (shadow.recorder || shadow.opening || shadow.listening || shadow.evaluating)) await sleepWhile(500, alive);
   // 這句錄過音就停在這裡：要聽自己的、看分數、重錄，跳下一句會把錄音清掉。按「下一句」再接著自動播
-  if (shadow.blobUrl) return;
+  if (shadow.blobUrl || shadow.result) return;
   if (alive() && sr.auto && sr.cur + 1 < ep.lines.length) goStoryShadow(sr.cur + 1);
 }
 

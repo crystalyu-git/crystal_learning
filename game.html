@@ -52,6 +52,10 @@ rt { font-size: 12px; font-weight: 400; color: var(--soft); }
 .coin:active { transform: scale(.94); }
 .c500 { background: #e6c765; box-shadow: inset 0 0 0 3px #a88428, inset 0 0 0 7px #f3dc8e; }
 .c10 { background: #d39a6a; box-shadow: inset 0 0 0 3px #96582c, inset 0 0 0 7px #e5b78f; }
+#acts .train { display: grid; grid-template-columns: 4.2em 1fr auto; align-items: center; gap: 8px; min-height: 52px; padding: 4px 16px; border-radius: 10px; background: #1c1f2b; color: #ffb648; text-align: left; font-variant-numeric: tabular-nums; }
+#acts .train b { color: #fff; font-size: 19px; } #acts .train .jp { color: #ffb648; font-size: 19px; } #acts .train rt { color: #d8c49a; } #acts .train i { font-style: normal; font-size: 15px; color: #9fe08a; }
+#acts > button.train:disabled { opacity: .5; background: #1c1f2b; color: #ffb648; }
+#acts .train em { display: inline-block; min-width: 1.9em; padding: 2px 6px; margin-right: 4px; border-radius: 5px; background: #000; color: #fff; font: 700 24px/1.3 inherit; font-size: 24px; text-align: center; box-shadow: inset 0 0 0 1px #5a5f70; }
 .tip { margin: 0; font-weight: 600; }
 .now { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -1058,6 +1062,103 @@ function buildEma() {
     for (let i = 0; i < 9; i++) P(.22 + rr(-.01, .01), -.2 + i * .02, .06, .022, '#6a4238', 1.57, .035); for (let i = 0; i < 70; i++) { const a = rnd() * 6.2832, q = Math.sqrt(rnd()) * .15; P(.22 + Math.cos(a) * q, .05 + Math.sin(a) * q * .75, .055, .026, ['#f07a98', '#ffc2d0', '#fff4f0'][i % 3], rnd() * 3, .045); }
   });
 }
+/* ───────── 京都第三幅：京都車站 ─────────
+   1 站前、2 大廳、3 剪票口與樓梯、4 月台、5 天空、6 櫻花與街道、7 素描本裡掉出來的那一頁
+   group：1 婆婆、2 健、3 掉出來的頁、4 大櫻花樹的花、5 站員（和貓，貓放在正下方 40 的地方，兩個不會同時看到）、6 電車。
+   月台在大廳後面的樓上，先蓋在原點附近再搬到 PF，筆觸才夠細 */
+const PF = [0, 5, -20], onPF = (x, z, a = 0) => [x + PF[0], PF[1], z + PF[2], a], EIGHT = ['#4a9acb', '#7cbbdc', '#aed8e4', '#dcebdc', '#fdf0d4'].map(hex);
+const regroup = (make, g, reg, dy = 0) => { const a = strokes.length, b = tris.length; make(); for (let i = a; i < strokes.length; i++) { const q = strokes[i]; q[7] = g; if (reg !== undefined) q[6] = reg; q[0] = add(q[0], [0, dy, 0]); } for (let i = b; i < tris.length; i++) { const q = tris[i]; q[3] = g; if (reg !== undefined) q[2] = reg; q[0] = add(q[0], [0, dy, 0]); } };
+const DIGIT = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc' }, SEGMENT = { a: [0, 1, 1], b: [.5, .5, 0], c: [.5, -.5, 0], d: [0, -1, 1], e: [-.5, -.5, 0], f: [-.5, .5, 0], g: [0, 0, 1] };
+const digits = (text, x, y, z, h, col, o) => [...text].forEach((d, i, all) => { for (const k of DIGIT[d]) { const [u, v, flat] = SEGMENT[k]; for (let j = 0; j < 2; j++) stroke([x + ((i - (all.length - 1) / 2) * .78 + u * .5) * h, y + v * h * .5, z + j * .004], flat ? [1, 0, 0] : [0, 1, 0], [0, 0, 1], h * (flat ? .6 : .58), h * .17, hex(col), o); } });
+function person(x, y, z, c, o) { lathe([x, y, z], .17, .2, .8, M('#2a3050', '#66708e', { ...o, len: .24, wid: .07 })); lathe([x, y + .72, z], .24, .2, .68, M('#4a3a4a', c, { ...o, len: .22, wid: .07, k: .62 })); ball([x, y + 1.58, z], [.13, .16, .13], M('#a8704a', '#f0c49a', { ...o, len: .1, wid: .04, k: .7 })); ball([x, y + 1.66, z - .02], [.15, .13, .15], M('#1f1a24', '#5a4448', { ...o, len: .13, wid: .04, k: .4 })); }
+function buildEki() {
+  const ground = M('#8f8a94', '#efe4cc', { region: 1, len: .5, wid: .17, dir: p => Math.sin(p[0] * .9 + p[2]) * .3 }), steel = M('#4a5a74', '#b4c4d2', { region: 1, len: .4, wid: .09 }), glass = i => M(['#2f6a94', '#3f86ac', '#4f9ab4'][i % 3], ['#8cc4dc', '#bfe2e6', '#e6f2e4'][(i * 7) % 3], { region: 1, len: .5, wid: .15, k: rr(.35, .8), dir: () => .9 });
+  quad([-16, 0, 18], [32, 0, 0], [0, 0, -16.2], ground);
+  // 站前：玻璃牆、大門、時鐘
+  for (let i = -6; i < 6; i++) for (let j = 0; j < 4; j++) if (j > 1 || i < -1 || i > 0) quad([i * 1.9 + .04, j * 2.2 + .04, 2], [1.82, 0, 0], [0, 2.12, 0], glass(i * 3 + j * 5 + 40));
+  for (let i = -6; i <= 6; i++) box(i * 1.9, i ? 0 : 4.4, 2.05, .11, i ? 8.8 : 4.4, .14, steel); for (let j = 2; j < 5; j++) box(0, j * 2.2 - .05, 2.05, 22.8, .1, .14, steel);
+  box(0, 8.7, 1.9, 23.4, .5, .8, M('#5a6478', '#dce0e0', { region: 1, len: .6, wid: .14 })); box(0, 4, 3, 5.6, .22, 2.2, M('#a83a2a', '#f0744a', { region: 1, len: .45, wid: .12 })); quad([-2.8, 4, 4.1], [0, 0, -2.2], [5.6, 0, 0], M('#5a3a3a', '#c07a5a', { region: 1, len: .4, wid: .12 }));
+  for (const x of [-2.6, 2.6]) lathe([x, 0, 3.9], .1, .1, 4, steel);
+  turnX([0, 5.95, 2.16], () => { lathe([0, 0, 0], 1.02, 1.02, .08, M('#2a3450', '#6a7c98', { region: 0, len: .2, wid: .06 })); disc([0, .085, 0], 1, M('#2a3450', '#5a6c88', { region: 0, k: .5, capLen: .2 })); disc([0, .1, 0], .88, M('#e8dcb8', '#fffdf4', { region: 0, k: .88, capLen: .2 })); });
+  for (let i = 0; i < 12; i++) { const a = i / 12 * 6.2832; stroke([Math.sin(a) * .74, 5.95 + Math.cos(a) * .74, 2.3], [Math.sin(a), Math.cos(a), 0], [0, 0, 1], i % 3 ? .1 : .2, i % 3 ? .035 : .06, hex('#1b2350'), {}); }
+  for (const [a, l, w] of [[Math.PI, .62, .06], [8.5 / 12 * 6.2832, .42, .09]]) for (let i = 0; i < 4; i++) stroke([Math.sin(a) * l * .5, 5.95 + Math.cos(a) * l * .5, 2.32 + i * .005], [Math.sin(a), Math.cos(a), 0], [0, 0, 1], l, w, hex('#1b2350'), {});
+  // 花圃、路燈
+  for (const x of [-4.4, 4.4]) { box(x, 0, 5.4, 2.6, .42, 1.1, M('#7a6a6a', '#d8c4a8', { region: 1, len: .3, wid: .1 })); for (let i = 0; i < 14; i++) ball([x + rr(-1.1, 1.1), .52, 5.4 + rr(-.4, .4)], [.2, .16, .2], M(...[['#3f7a3a', '#9cc45a'], ['#c8402a', '#ff8a5a'], ['#d89a1c', '#ffe070']][i % 3], { region: 1, len: .12, wid: .05 })); lathe([x * .72, 0, 6.6], .07, .05, 3.1, steel); ball([x * .72, 3.2, 6.6], [.18, .22, .18], M('#e8b83a', '#fff6c8', { region: 1, k: .85, len: .14, wid: .05 })); }
+  // 大廳
+  const hall = { region: 2 }, floor = M('#a89a8c', '#f6ead0', { ...hall, len: .55, wid: .19, k: .68, dir: p => Math.sin(p[2]) * .2 }), wall = M('#8a7a74', '#f0dcb8', { ...hall, len: .55, wid: .19, k: .66 });
+  quad([-5, 0, 1.8], [10, 0, 0], [0, 0, -14.4], floor); quad([-5, 4.6, -12.6], [10, 0, 0], [0, 0, 14.4], M('#6a707e', '#c8ccc8', { ...hall, len: .7, wid: .22, k: .6 })); quad([-5, 0, 1.8], [0, 0, -14.4], [0, 4.6, 0], wall); quad([5, 0, -12.6], [0, 0, 14.4], [0, 4.6, 0], wall); quad([-5, 0, -12.6], [10, 0, 0], [0, 4.6, 0], M('#7a7078', '#d4c4b0', { region: 3, len: .55, wid: .19, k: .6 }));
+  for (let i = 0; i < 6; i++) for (const x of [-1.9, 1.9]) quad([x - .5, 4.57, -1.4 - i * 1.8], [1, 0, 0], [0, 0, .9], M('#f6dc8a', '#fffbe0', { ...hall, len: .3, wid: .11, k: .85 }));
+  for (const [k, z, c] of [[-1, -.6, 0], [-1, -3.4, 1], [1, -.8, 2], [1, -3.8, 0]]) { const C = [['#a8322a', '#f0664a'], ['#2f6a3a', '#8cc05a'], ['#24508e', '#5a94d4']][c]; box(k * 4.5, 0, z, 1, .95, 2.3, M('#7a5236', '#d8a46a', { ...hall, len: .3, wid: .1 })); box(k * 4.5, 2.3, z, 1.2, .55, 2.5, M(...C, { ...hall, len: .3, wid: .1, k: .65 })); for (let i = 0; i < 5; i++) for (let j = 0; j < 2; j++) box(k * (4.2 + j * .3), .95 + j * .14, z - .85 + i * .42, .22, .2, .3, M(...[['#c8402a', '#ffb27a'], ['#d89a1c', '#ffe89a'], ['#3f7a6a', '#a4dcc4']][(i + j) % 3], { ...hall, len: .12, wid: .05, k: .7 })); }
+  person(3.1, 0, -2.4, '#f0a04a', hall); person(3.5, 0, -5.4, '#7ab0c8', hall); person(-3.3, 0, -1.9, '#d87a94', hall);
+  // 時刻表
+  box(0, 3.15, -5, 3.7, 1.2, .16, M('#11141f', '#2c3248', { region: 0, len: .4, wid: .12, k: .4 })); for (const x of [-1.5, 1.5]) box(x, 4.3, -5, .06, .32, .06, steel);
+  for (let j = 0; j < 4; j++) for (const [x, n, c] of [[-1.62, 3, '#ffffff'], [-.72, 5, '#ffb648'], [.95, 2, '#9fe08a']]) for (let i = 0; i < n; i++) stroke([x + i * .2, 4.12 - j * .27, -4.9], [1, rr(-.3, .3), 0], [0, 0, 1], .16, .075, hex(j ? c : '#9aa4b8'), {});
+  // 剪票口、窗口、樓梯
+  const G3 = { region: 3 }, metal = M('#5a6a84', '#e0e6e8', { ...G3, len: .24, wid: .08 });
+  for (const x of [-1.65, -.55, .55, 1.65]) { box(x, 0, -7, .32, 1, 1.4, metal); quad([x - .16, 1.005, -6.3], [.32, 0, 0], [0, 0, -.6], M('#1f5a9a', '#6ab0e8', { ...G3, len: .16, wid: .06, k: .7 })); mark([x, .7, -6.28], [0, 1, 0], .22, .09, '#4fae5a', G3); }
+  for (const x of [-1.1, 0, 1.1]) for (const k of [-1, 1]) quad([x + (k > 0 ? .04 : -.37), .35, -7], [.33, 0, 0], [0, .42, 0], M('#d86a3a', '#ffc08a', { ...G3, len: .14, wid: .06, k: .7 }));
+  box(-3.5, 0, -6.6, 2.1, 1, .5, M('#24508e', '#5a94d4', { ...G3, len: .3, wid: .1 })); box(-3.5, 1, -6.6, 2.2, .06, .62, metal); box(-3.5, 2.5, -6.7, 2.3, .4, .5, M('#24508e', '#5a94d4', { ...G3, len: .3, wid: .1, k: .7 })); for (const x of [-4.55, -2.45]) box(x, 1, -6.7, .09, 1.5, .12, metal);
+  for (const s of [-1, 1]) {
+    const x = s * 2.75; for (let i = 0; i < 10; i++) { const z = -8.9 - i * .36, y = i * .44; quad([x - 1.15, y, z], [2.3, 0, 0], [0, .44, 0], M('#4a4458', '#7a7482', { ...G3, len: .4, wid: .1 })); quad([x - 1.15, y + .44, z], [2.3, 0, 0], [0, 0, -.37], M('#c8b49a', '#fff6de', { ...G3, len: .45, wid: .1, k: .85 })); }
+    for (const e of [-1.2, 1.2]) for (let i = 0; i < 16; i++) stroke([x + e, .95 + i * .27, -8.9 - i * .22], [0, .77, -.63], [-e, 0, .3], .42, .08, mix(hex('#c8902a'), hex('#ffe08a'), rnd()), G3);
+    box(x, 2.62, -8.75, 2.1, .56, .1, M('#143a7a', '#2f66b4', { region: 0, len: .3, wid: .1, k: .55 })); digits(s > 0 ? '11' : '13', x - .55, 2.9, -8.68, .34, '#ffffff', {}); digits(s > 0 ? '12' : '14', x + .45, 2.9, -8.68, .34, '#ffffff', {}); 
+  }
+  box(0, 0, -10.6, 2.9, 4.6, 3.6, M('#8a7a74', '#e6d2b4', { ...G3, len: .42, wid: .13, k: .62 })); quad([-.8, 1.2, -8.76], [1.6, 0, 0], [0, 1.9, 0], M('#5a94b4', '#f6c2d0', { ...G3, len: .3, wid: .1, k: .6 })); // 觀光海報
+  moved(buildPlatform, p => add(p, PF), p => p);
+}
+function buildPlatform() {
+  const o = { region: 4 }, white = M('#7c8a94', '#eef0e8', { ...o, len: .32, wid: .08 }), stone = M('#8a8490', '#eee2ca', { ...o, len: .42, wid: .14, dir: p => Math.sin(p[2] * .8) * .25 });
+  quad([-3, 0, 6], [6, 0, 0], [0, 0, -32], stone);
+  for (const s of [-1, 1]) { quad([s * 2.45 - .16, .012, 6], [.32, 0, 0], [0, 0, -32], M('#d89a1c', '#ffe26a', { ...o, len: .3, wid: .1, k: .75 })); if (s > 0) quad([3, -1, 6], [0, 0, -32], [0, 1, 0], M('#5a5464', '#a89c98', { ...o, len: .5, wid: .14 })); else quad([-3, -1, -26], [0, 0, 32], [0, 1, 0], M('#5a5464', '#a89c98', { ...o, len: .5, wid: .14 })); }
+  quad([-16, -1, 6], [32, 0, 0], [0, 0, -34], M('#6a5c5c', '#c4ac94', { ...o, len: .6, wid: .2, cover: 1.3 }));
+  for (const x of [-5.4, -3.9, 3.9, 5.4]) box(x, -.98, -10, .09, .1, 32, M('#5a6a84', '#e8ecf0', { ...o, len: .8, wid: .05, k: .7 }));
+  // 屋頂和柱子
+  quad([-3.3, 3.5, 1], [0, 0, -27], [6.6, 0, 0], M('#5a6a74', '#c4ccc4', { ...o, len: .6, wid: .17, k: .55 })); for (const s of [-1, 1]) box(s * 3.3, 3.45, -12.5, .14, .24, 27, white);
+  for (let i = 0; i < 6; i++) { const z = -1.5 - i * 4.6; for (const x of [-1.75, 1.75]) { lathe([x, 0, z], .085, .08, 3.5, M('#2f6a5a', '#8cc4a0', { ...o, len: .32, wid: .06 })); } box(0, 3.3, z, 6.4, .14, .14, white); }
+  // 月台號碼：左 11、右 12
+  for (const [s, n] of [[-1, '11'], [1, '12']]) { box(s * 1.42, 2.42, -3.4, 1.25, .62, .1, M('#143a7a', '#2f66b4', { region: 0, len: .24, wid: .09, k: .55 })); digits(n, s * 1.42 - s * .12, 2.73, -3.33, .4, '#ffffff', {}); for (const k of [1, -1]) stroke([s * 1.42 + s * .42, 2.73 + k * .055, -3.33], [s, -k, 0], [0, 0, 1], .2, .05, hex('#ffd23f'), {}); for (const x of [-.4, .4]) box(s * 1.42 + x, 3.04, -3.4, .04, .46, .04, white); }
+  // 長椅，上面立著素描本
+  const bench = M('#2f5a8a', '#7ab0dc', { ...o, len: .28, wid: .07 }); box(-1.25, .42, -4.6, 1.6, .08, .5, bench); box(-1.25, .6, -4.86, 1.6, .42, .07, bench); for (const x of [-1.9, -.6]) box(x, 0, -4.6, .08, .42, .42, white);
+  person(1.7, 0, -14, '#e0a04a', o); person(-1.5, 0, -12, '#7aa0c8', o); box(-2, 0, -12, .34, .5, .24, M('#8a2a2a', '#e0604a', { ...o, len: .16, wid: .06 }));
+  box(.2, 0, -17, 1.6, 2.2, 1.6, M('#7a5236', '#e0b47c', { ...o, len: .32, wid: .1 }));
+  // 街道、京都塔、櫻花、遠山
+  const town = [['#8a5a4a', '#e8b890'], ['#5a6a84', '#b8c8d4'], ['#8a7a5a', '#f0dca4'], ['#6a5a6a', '#ccb0b4']];
+  for (let i = 0; i < 15; i++) { const x = -21 + i * 3, h = 2.4 + (i * 53 % 7) * .42; box(x, -1, -29 - i % 3, 2.8, h, 2, M(...town[i % 4], { region: 6, len: .8, wid: .28 })); for (let j = 0; j < 4; j++) stroke([x - .8 + j * .55, h - 1.9, -27.9 - i % 3], [0, 1, 0], [0, 0, 1], .5, .22, hex('#4a6a8a'), { region: 6 }); }
+  lathe([-6.2, -1, -26], 1.1, .5, 2.6, M('#8a8a94', '#e8e0d0', { region: 6, len: .6, wid: .2 })); lathe([-6.2, 1.6, -26], .42, .34, 6.4, M('#b8b8c0', '#fffaf0', { region: 6, len: .7, wid: .18, k: .75 })); lathe([-6.2, 7.6, -26], .55, 1.1, .7, M('#a8322a', '#f2683c', { region: 6, len: .4, wid: .14, tilt: 1.57 })); lathe([-6.2, 8.3, -26], 1.1, .7, .5, M('#b8b8c0', '#fffaf0', { region: 6, len: .4, wid: .14, k: .75, cap: 1, tilt: 1.57 })); lathe([-6.2, 8.8, -26], .26, .05, 2.6, M('#a8322a', '#f2683c', { region: 6, len: .5, wid: .1 }));
+  for (const [x, z, h, w] of [[-7.4, -3, 1.9, 1.3], [-8.2, -8.5, 2.1, 1.5], [-7.6, -14, 2, 1.4], [-10.6, -19, 2.4, 1.9], [9, -20, 2.2, 1.7]]) sakura(x, -1, z, h, w);
+  for (let i = 0; i < 9; i++) ball([-32 + i * 8, -2, -35], [7.5, 6 + (i * 37 % 4), 3], M('#4a7f7a', '#a8c89a', { region: 6, cover: 1.5, len: 2.4, wid: .7, k: .45, tilt: .6 }));
+  for (let i = 0; i < 90; i++) stroke([rr(-7, 3), rr(.4, 4.5), rr(-20, 4)], norm([1, rr(-.6, .6), rr(-.5, .5)]), norm([rr(-.4, .4), .4, 1]), .1, .055, mix(hex('#f6a9c0'), hex('#ffffff'), rnd()), { region: 6, flow: 3 });
+}
+/* 電車：從原點往 -z 排，車尾朝著我們。開走時往 -z 走 */
+const TRAIN = [4.75, 4.15, -18.4, 0];
+function buildBullet() {
+  const T = { region: 5, group: 6 }, body = M('#a4b0bc', '#fffdf4', { ...T, len: .8, wid: .2, k: .8 }), blue = M('#1a3f8a', '#4a86d8', { ...T, len: .8, wid: .13, k: .6 }), L = 31;
+  quad([-1.4, .35, -L], [0, 0, L - 2], [0, 2.75, 0], body); quad([-1.43, 1.05, -L], [0, 0, L - 2], [0, .26, 0], blue); quad([-1.4, 3.1, -L], [0, 0, L - 2], [1.4, .45, 0], M('#8a98a8', '#e8eef0', { ...T, len: .8, wid: .2 })); quad([-1.35, 0, -L], [0, 0, L - 2], [0, .4, 0], M('#2a3040', '#5a6478', { ...T, len: .6, wid: .14 }));
+  for (let i = 0; i < 26; i++) { const z = -3.6 - i * 1.02; if (Math.abs(z + 8.6) < .9 || Math.abs(z + 20.6) < .9) continue; quad([-1.44, 1.62, z - .32], [0, 0, .64], [0, .66, 0], M('#22344e', '#6a94b4', { ...T, len: .24, wid: .1, k: .5 })); }
+  for (const z of [-8.6, -20.6]) { quad([-1.45, .8, z - .5], [0, 0, 1], [0, 2.05, 0], M('#d8a23a', '#fff3b8', { ...T, len: .34, wid: .12, k: .8 })); for (const e of [-.55, .55]) quad([-1.47, .8, z + e - .06], [0, 0, .12], [0, 2.1, 0], blue); }
+  ball([0, 1.55, -2.2], [1.4, 1.6, 3.4], { ...body, len: .5, wid: .14, cover: 3, tilt: .2 });
+  for (let i = 0; i < 60; i++) { const a = rr(-.75, .75), t = rr(0, .45); stroke([Math.sin(a) * 1.05, 2.45 + t * .7, .55 - t * 1.6 - Math.abs(a) * .35], [Math.cos(a), 0, -Math.sin(a) * .5], norm([Math.sin(a) * .5, .6, .8]), .34, .12, mix(hex('#1c2c44'), hex('#5a84a8'), rnd()), T); }
+  for (let i = 0; i < 40; i++) { const a = rr(-1.2, 1.2); stroke([Math.sin(a) * 1.36, 1.2 + rr(-.08, .08), -2.2 + Math.cos(a) * 3.32], norm([Math.cos(a), 0, -Math.sin(a) * 2]), norm([Math.sin(a), .1, Math.cos(a)]), .5, .1, mix(hex('#1a3f8a'), hex('#4a86d8'), rnd()), T); }
+  for (const x of [-.72, .72]) ball([x, 1.45, .8], [.16, .1, .12], M('#e0402a', '#ffb08a', { ...T, region: 0, len: .1, wid: .05, k: .8 }));
+}
+/* 掉出來的那一頁：畫著水路和橋 */
+function buildPage() {
+  const o = { region: 0, group: 3 }, n = { region: 7, group: 3 }, P = (x, y, l, w, c, t = 0) => stroke([x, y, .03 + rnd() * .006], [Math.cos(t), Math.sin(t), 0], [0, 0, 1], l, w, hex(c), n);
+  quad([-.44, -.31, 0], [.88, 0, 0], [0, .62, 0], M('#e2d6bc', '#fffdf4', { ...o, k: .85, len: .16, wid: .05, cover: 3 })); quad([.44, -.31, -.01], [-.88, 0, 0], [0, .62, 0], M('#e2d6bc', '#fffaf0', { ...o, k: .75, len: .2, wid: .07 }));
+  for (let i = 0; i < 90; i++) P(rr(-.36, .36), rr(.03, .25), .1, .03, i % 2 ? '#8cc8dc' : '#c8e6ea', rr(-.2, .2)); for (let i = 0; i < 70; i++) P(rr(-.36, .36), rr(-.25, -.08), .11, .028, i % 2 ? '#2f7f96' : '#6fbcc4');
+  for (let i = 0; i < 30; i++) { const x = -.3 + i * .0207; P(x, -.06 + Math.sin((x + .3) / .6 * 3.14) * .1, .06, .035, '#d8482f', Math.cos((x + .3) / .6 * 3.14) * .5); } for (let i = 0; i < 40; i++) { const a = rnd() * 6.3, q = Math.sqrt(rnd()) * .1; P(-.24 + Math.cos(a) * q, .14 + Math.sin(a) * q * .8, .05, .026, i % 2 ? '#f07a98' : '#ffd2dc', rnd() * 3); }
+}
+/* 立在長椅上的素描本，最後一頁的大櫻花樹；花是 group 4，塗上去才出現 */
+const LASTPAGE = [-1.25, 5.93, -24.5, 0];
+function buildLastPage() {
+  const o = { region: 0 }, at = LASTPAGE.slice(0, 3), P = (x, y, l, w, c, t = 0, q = o, z = .03) => stroke(add(q.group ? [0, 0, 0] : at, [x, y, z + rnd() * .006]), [Math.cos(t), Math.sin(t), 0], [0, 0, 1], l, w, hex(c), q), b = add(at, [0, 0, 0]);
+  moved(() => { quad([-.62, -.44, -.02], [1.24, 0, 0], [0, .9, 0], M('#24508e', '#4a86c8', { ...o, k: .6, len: .16, wid: .05 })); quad([-.57, -.4, 0], [1.14, 0, 0], [0, .82, 0], M('#e2d6bc', '#fffdf4', { ...o, k: .86, len: .16, wid: .05, cover: 3 })); }, p => add(p, b), p => p);
+  for (let i = 0; i < 16; i++) P(rr(-.02, .02), -.3 + i * .02, .08, .035, i % 2 ? '#6a6a72' : '#8c8c92', 1.57); for (const [t, x] of [[2.3, -.1], [.8, .1], [2.7, -.17], [.4, .18]]) for (let i = 0; i < 3; i++) P(x, .06, .22, .02, '#77777e', t);
+  for (let i = 0; i < 46; i++) { const a = i / 46 * 6.2832; P(Math.cos(a) * .38, .13 + Math.sin(a) * .21, .05, .01, '#a4a4aa', a + 1.57); } for (let i = 0; i < 20; i++) P(rr(-.46, .46), -.32, .1, .012, '#a4a4aa');
+  const n = { region: 0, group: 4 }; for (let i = 0; i < 260; i++) P(rr(-.5, .5), rr(-.27, .38), .11, .036, ['#6fb0dc', '#8cc4e4', '#a4d0de', '#5a9cd0'][i % 4], rr(-.35, .35), n, .036); for (let i = 0; i < 330; i++) { const a = rnd() * 6.2832, q = Math.sqrt(rnd()); P(Math.cos(a) * q * .39, .13 + Math.sin(a) * q * .215, .07, .034, ['#ffffff', '#fff6ee', '#e4eaf2', '#fbe8ea', '#d4dcea'][i % 5], rnd() * 3, n, .05); }
+  for (let i = 0; i < 8; i++) P(rr(-.02, .02), -.29 + i * .03, .08, .04, '#6a4238', 1.57, n, .046);
+  for (let i = 0; i < 90; i++) P(rr(-.5, .5), rr(-.37, -.31), .09, .025, i % 2 ? '#7fb04a' : '#b9cf5a', rr(-.3, .3), n, .045); for (let i = 0; i < 14; i++) P(rr(-.45, .45), rr(-.28, -.1), .035, .02, '#ffffff', rnd() * 3, n, .045);
+}
 const SCENES = [
   () => { buildCafe(); buildSky(STARS); buildWaiter(); buildGuest(); buildCups(); },
   () => {
@@ -1071,6 +1172,7 @@ const SCENES = [
   () => { sun = norm([.4, .75, .55]); buildField(); buildSky([[-.18, .42, .13]], MORNING); buildFarmer(); buildEasel(); buildSheaf(); buildBack(); },
   () => { buildCafe(); buildSky(NIGHT6); buildAgain(); buildWaiter(); buildRed(); buildCandle(); cup(0, 0, { group: 5 }); cup(0, 0, { group: 6 }); },
   () => { sun = norm([-.35, .75, .55]); buildTemple(); { const c = Math.cos(.6), k = Math.sin(.6), t = p => [c * p[0] - k * p[2], p[1], k * p[0] + c * p[2]]; moved(() => buildSky([[-.1, .68, .13]], TEMPLE), t); } buildGranny(); buildKen(); buildTicket(); buildEma(); },
+  () => { sun = norm([-.4, .7, .6]); buildEki(); buildSky([[-.3, .66, .13]], EIGHT); buildGranny(); buildKen(); buildPage(); buildLastPage(); regroup(buildClerk, 5, 3); regroup(buildCat, 5, 0, -40); buildBullet(); },
 ];
 const build = n => {
   seed = 7 + n; strokes.length = tris.length = 0; lamps = [LAMP]; sun = null;
@@ -1133,7 +1235,7 @@ const state = {
   vis: [1, 1, 0, 0, 0], visTo: [1, 1, 0, 0, 0],
   actor: [[0, 0, 0, 0], [-.95, 0, 5.6, .15], [-3.6, .06, -6.5, .5], [3.1, 0, -.9, 0], [3.1, 0, -.9, 0]],
 };
-const NEWEST = 7; // 選單背景用最新的一幅
+const NEWEST = 8; // 選單背景用最新的一幅
 let scene = NEWEST;
 let draw = () => {}, upload = () => {}, P0 = 1, P5 = 1, shift = 0;
 const cam = { pos: [.9, 2.4, 12.5], at: [0, 3.2, 0], yaw: 0, pitch: 0, from: null, to: null, t: 1, dur: 1 };
@@ -1242,22 +1344,22 @@ const canHear = (jp, who) => !!findClip(plain(jp || ''), who) || !!synth && (IOS
    音檔包是 voice/{畫}-{聲音 id}.json，內容 {台詞: mp3 的 base64}，用 painting skill 的 voice.py 產生 */
 const SILENT = 'data:audio/wav;base64,' + btoa('RIFF\x44\x03\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x40\x1f\0\0\x01\0\x08\0data\x20\x03\0\0' + '\x80'.repeat(800));
 const player = new Audio();
-let clips = [{}, {}, {}], packs = [null, null, null], second = ''; // [旁白（你也是）, 這一幅的角色, 第二個角色]；packs 是還在下載的；second 是第二個角色的名字
+let clips = [{}, {}, {}, {}], packs = [null, null, null, null], second = '', third = ''; // [旁白（你也是）, 這一幅的角色, 第二個, 第三個]；packs 是還在下載的；second、third 是角色的名字
 const pack = id => fetch(`voice/${id}.json`).then(x => { if (!x.ok) throw 0; return x.json(); });
 // 每一幅的開場第一句，打開遊戲就先下載，點進去馬上有聲音
 let first = {}; pack('first').then(d => { first = d; }).catch(() => { /* 沒有就等整包 */ });
 // 兩個人會說一樣的話（こんばんは），所以要看是誰說的；那個人的還在下載時，不拿別人的聲音代替
-const whose = who => !who || who === '你' ? 0 : who === second ? 2 : 1;
-const findClip = (jp, who) => { const i = whose(who); return clips[i][jp] || !packs[i] && (clips[0][jp] || clips[1][jp] || clips[2][jp]); };
+const whose = who => !who || who === '你' ? 0 : who === second ? 2 : who === third ? 3 : 1;
+const findClip = (jp, who) => { const i = whose(who); return clips[i][jp] || !packs[i] && (clips[0][jp] || clips[1][jp] || clips[2][jp] || clips[3][jp]); };
 // 一定要在點擊當下叫一次：先播一小段無聲，iPhone 之後才放行
 function loadVoices(N, from) {
-  clips = [{}, {}, {}]; packs = [null, null, null]; second = N.voice?.second || ''; if (!N.voice) return;
+  clips = [{}, {}, {}, {}]; packs = [null, null, null, null]; second = N.voice?.second || ''; third = N.voice?.third || ''; if (!N.voice) return;
   player.src = SILENT; player.play().catch(() => {});
   // 卡片用手機語音，會在鏡頭移動之後才念，所以在點擊當下先出一次聲（空白，聽不到）
   if (N.charm && synth) { const u = window.__say = new SpeechSynthesisUtterance(' '); u.lang = 'ja-JP'; u.volume = 0; synth.speak(u); }
   clips[0] = { ...first[N.voice.dir] };
   const mine = clips, jobs = packs;
-  [N.voice.narr, castVoice(N, from), ...(second ? [castVoice(N, from, '2')] : [])].forEach((id, i) => {
+  [N.voice.narr, castVoice(N, from), ...(second ? [castVoice(N, from, '2')] : []), ...(third ? [castVoice(N, from, '3')] : [])].forEach((id, i) => {
     const get = () => pack(`${N.voice.dir}-${id}`);
     jobs[i] = get().catch(get).then(d => { mine[i] = d; }).catch(() => { /* 下載不到就用手機語音 */ }).then(() => { jobs[i] = null; });
   });
@@ -1299,7 +1401,7 @@ async function say(s, who) {
   talking = true;
   // 不用等的時候不可以 await：手機語音要在點擊當下直接念
   if (micOff) { await micOff; if (id !== sayNo) return; }
-  for (const k of [i, ...[0, 1, 2].filter(x => x !== i)]) {
+  for (const k of [i, ...[0, 1, 2, 3].filter(x => x !== i)]) {
     if (findClip(jp, who) || !packs[k]) continue;
     const slow = setTimeout(() => { if (id === sayNo) mute('聲音下載中…'); }, 1200);
     await Promise.race([packs[k], new Promise(ok => setTimeout(ok, 8000))]);
@@ -1555,6 +1657,29 @@ function pay({ who, jp, zh, hint, need, low, high }) {
       if (sum === need) { if (!miss) firstTry++; acts.replaceChildren(); ok(); return; }
       const no = sum < need ? low : high; miss++; showLine(who, no[0], no[1], false, true); setHint(sum < need ? '錢不夠，再聽聽看。' : '拿太多了，再聽聽看。');
     }, 'go')); show();
+  });
+}
+/* 車站的時刻表。rows 是聽完選哪一班車；need 是聽廣播把月台號碼翻到對的，row 是那一班車，start 是一開始的號碼 */
+function board({ who, jp, zh, hint, rows, row, need, start, no }) {
+  total++;
+  return new Promise(ok => {
+    let miss = 0, now = start;
+    showLine(who, jp, zh); setHint(hint);
+    const line = (x, pf) => `<b>${x.h}</b><span class="jp" lang="ja">${ruby(esc(x.to))}</span><i>${pf}</i>`;
+    if (rows) {
+      acts.replaceChildren(...rows.map(x => button(line(x, x.pf), b => {
+        if (!x.no) { if (!miss) firstTry++; acts.replaceChildren(); ok(); return; }
+        miss++; b.disabled = true; showLine(who, x.no[0], x.no[1], false, true); setHint(`不是這一班，再聽聽看。${hint}`);
+      }, 'train')));
+      return;
+    }
+    const sign = document.createElement('div'), pair = document.createElement('div'); sign.className = 'train flap'; sign.dataset.need = need; sign.setAttribute('aria-live', 'polite'); pair.className = 'pair';
+    const turn = d => { now = (now + d + 13) % 14 + 1; sign.dataset.now = now; sign.innerHTML = line(row, `<em>${now}</em>`); };
+    pair.append(button('號碼 −1', () => turn(-1)), button('號碼 ＋1', () => turn(1))); turn(0);
+    acts.replaceChildren(sign, pair, button('就是這個月台', () => {
+      if (now === need) { if (!miss) firstTry++; acts.replaceChildren(); ok(); return; }
+      miss++; showLine(who, no[0], no[1], false, true); setHint(`不是 ${now} 號月台，再聽聽看。`);
+    }, 'go'));
   });
 }
 /* ───────── 到期的卡片 ─────────
@@ -2404,6 +2529,132 @@ const steps8 = [
   },
 ];
 const WORDS8 = [['午後《ごご》二時半《にじはん》', '下午兩點半'], ['あと三十分《さんじゅっぷん》', '還有三十分鐘'], ['三百六十円《さんびゃくろくじゅうえん》', '360 圓'], ['二本《にほん》／二枚《にまい》', '兩串／兩張'], ['大人《おとな》', '大人'], ['毎年《まいとし》', '每年'], ['階段《かいだん》', '樓梯'], ['休《やす》みましょう', '休息吧'], ['絵馬《えま》', '繪馬'], ['今年《ことし》', '今年'], ['傘《かさ》の横《よこ》', '傘的旁邊'], ['東京《とうきょう》へ帰《かえ》ります', '回東京']];
+/* ───────── 京都第三幅 ───────── */
+const V9 = {
+  wide: [[.3, 1.9, 13.6], [-.1, 3.5, 2]], ask: [[.9, 1.7, 11.2], [-.25, 3.5, 3]], talk: [[-.1, 1.5, 8.3], [-.95, 1.25, 4.6]], front: [[1.6, 2, 12], [-.4, 4.2, 2]],
+  hall: [[.1, 1.85, 1.2], [0, 2.3, -8]], board: [[.1, 2.1, -.6], [0, 3, -5]], desk: [[-2.7, 1.72, -3.9], [-3.45, 1.42, -7.5]], gate: [[0, 1.9, -2.6], [0, 1.95, -9]], stairs: [[1.9, 1.9, -3.4], [2.6, 2.35, -10]],
+  pf: [[.15, 6.75, -14.6], [.1, 6.45, -24]], page: [[.1, 6.5, -18], [.1, 6.12, -19.8]], signs: [[0, 6.7, -17.4], [0, 6.75, -24]], left: [[.8, 6.8, -16], [-4.2, 6.6, -30]],
+  last: [[-1.2, 6.2, -22.5], [-1.25, 5.72, -24.6]], grand: [[-.1, 6.4, -21.4], [-.75, 6.05, -24.4]], train: [[-1.5, 6.9, -15.2], [2.6, 6.2, -26]], ken: [[1.3, 6.45, -22], [2.35, 5.95, -27]],
+  meet: [[.85, 6.45, -20.6], [.9, 5.95, -24.6]], leave: [[-.6, 6.9, -17], [3, 6.2, -28]], cat: [[.95, 5.9, -21.4], [.95, 5.42, -23.3]], sky: [[1.6, 6.6, -16.5], [-3.6, 8.2, -34]], end: [[.4, 2.1, 14.2], [0, 4, 2]],
+};
+const EKI = '站員', KEN = '健', FRONT = [-.95, 0, 4.6, .25], INHALL = [-1.05, 0, -2.2, .2], BYGATE = [-1.2, 0, -5.4, .3], ONPLAT = [-.95, 5, -19.6, .3], BYBENCH = [-.35, 5, -24.4, .1], MEET = [.35, 5, -24.6, .3], CLERK = [-3.5, 0, -7.45, .1], CATSPOT = [.95, 45, -23.3, 0], PAGE = [.1, 6.12, -19.8, 0];
+const steps9 = [
+  async () => { // 1 站前
+    fly(...V9.wide, .1);
+    await tap({ jp: '[四月《しがつ》|四月][七日《なのか》|七號]、[朝《あさ》|早上]です。[京都駅《きょうとえき》|京都車站]の[前《まえ》|前面]に[来《き》ました|來了]。', zh: '四月七號，早上。你來到京都車站前面。', hint: '婆婆已經在門口等你，點她走過去', places: [{ p: [-.95, 1.2, 4.6], name: '婆婆' }] });
+    fly(...V9.ask, 2.4); await wait(2);
+    await ask({ who: GRAN, jp: 'おはようございます。けんさんの[電車《でんしゃ》|電車]は、[九時《くじ》|九點]です。[間《ま》に合《あ》いますか|來得及嗎]。', zh: '早安。健的電車是九點。來得及嗎？', hint: '看看車站的大時鐘，再回答她', choices: [
+      { t: 'はい。今《いま》、八時半《はちじはん》です。' },
+      { t: 'いいえ。今《いま》、九時半《くじはん》です。', no: ['えっ、もう[九時半《くじはん》|九點半]ですか。…いいえ、[時計《とけい》|時鐘]を[見《み》て|看]ください。まだ、[八時《はちじ》|八點]ですよ。', '咦，已經九點半了？……不對，你看時鐘。現在還是八點多喔。'] },
+      { t: 'はい。今《いま》、六時《ろくじ》です。', no: ['[六時《ろくじ》|六點]？ [時計《とけい》|時鐘]の[短《みじか》い|短的]ほうは、[八《はち》|八]と[九《きゅう》|九]の[間《あいだ》|之間]ですよ。', '六點？時鐘短的那根，在八和九之間喔。'] },
+    ] });
+    fly(...V9.talk, 1.6);
+    await line(GRAN, 'ああ、よかった。[スケッチブック|素描本]を、[持《も》って|帶]来《き》ました。', '啊，太好了。我把素描本帶來了。', '翻到最後一頁');
+    showLine(GRAN, '[最後《さいご》|最後]の[絵《え》|畫]だけ、[色《いろ》|顏色]が[ありません|沒有]。', '只有最後一張畫沒有顏色。');
+    await restore(1, ...V9.front);
+  },
+  async () => { // 2 大廳：看時刻表
+    state.actor[1] = INHALL; fly(...V9.hall, .1); await wait(.8);
+    await line('', '[人《ひと》|人]が、[たくさん|很多]います。[上《うえ》|上面]に、[電車《でんしゃ》|電車]の[時間《じかん》|時間]が[出《で》て|顯示]います。', '有很多人。上面顯示著電車的時間。', '看時刻表');
+    fly(...V9.board, 1.8); await wait(1);
+    await board({ who: GRAN, jp: 'けんさんは、[九時《くじ》|九點]の[電車《でんしゃ》|電車]で、[東京《とうきょう》|東京]へ[行《い》きます|去]。', zh: '健要搭九點的電車去東京。', hint: '健坐的是哪一班車？', rows: [
+      { h: '9:00', to: '大阪《おおさか》', pf: '5 番線', no: ['それは、[大阪《おおさか》|大阪]へ行《い》きます。けんさんは、[東京《とうきょう》|東京]です。', '那班是去大阪的。健要去東京。'] },
+      { h: '9:00', to: '東京《とうきょう》', pf: '？番線' },
+      { h: '9:20', to: '東京《とうきょう》', pf: '？番線', no: ['それは、[九時《くじ》|九點][二十分《にじゅっぷん》|二十分]です。けんさんのは、[九時《くじ》|九點]ですよ。', '那班是九點二十分。健的是九點喔。'] },
+    ] });
+    await board({ who: EKI, jp: '[お知《し》らせします|（廣播）通知各位]。[九時《くじ》|九點]の[東京《とうきょう》|東京][行《い》き|往〜]は、[十一番線《じゅういちばんせん》|十一號月台]です。', zh: '各位旅客請注意。九點往東京的電車，在十一號月台。', hint: '月台號碼還沒出來。聽廣播，把號碼翻到對的', row: { h: '9:00', to: '東京《とうきょう》' }, need: 11, start: 8, no: ['[十一番線《じゅういちばんせん》|十一號月台]です。[十《じゅう》|十]と、[一《いち》|一]です。', '是十一號月台。十和一。'] });
+    await ask({ who: EKI, listen: 1, jp: '[電車《でんしゃ》|電車]に[乗《の》らない|不搭乘的][人《ひと》|人]は、[入場券《にゅうじょうけん》|月台票]を[買《か》って|買]ください。', zh: '不搭電車的人，請買月台票。', hint: '你和婆婆只是要去月台找人，該怎麼辦？', choices: [
+      { t: '買月台票', sys: 1 },
+      { t: '買去東京的票', sys: 1, no: ['[東京《とうきょう》|東京]へ、[行《い》きません|不去]よね。[乗《の》らない|不搭乘的]人《ひと》は、[入場券《にゅうじょうけん》|月台票]です。', '你們沒有要去東京吧？不搭車的人買月台票就好。'] },
+      { t: '不能進去，在外面等', sys: 1, no: ['いいえ、[入《はい》る|進去]ことができます。[入場券《にゅうじょうけん》|月台票]を、[買《か》って|買]ください。', '不，可以進去的。請買月台票。'] },
+    ] });
+    showLine(GRAN, '[入場券《にゅうじょうけん》|月台票]ですね。[二人《ふたり》|兩個人]で、[行《い》きましょう|走吧]。', '月台票是吧。我們兩個一起去。');
+    await restore(2, ...V9.hall);
+  },
+  async () => { // 3 窗口、樓梯
+    state.actor[1] = BYGATE; fly(...V9.desk); await wait(1.8);
+    await speak({ who: EKI, jp: 'おはようございます。[どちら|哪裡（禮貌的說法）]まで[行《い》きますか|要去嗎]。', zh: '早安。請問要去哪裡？', hint: '跟他說你要買兩張月台票（月台票是 入場券）', best: '入場券《にゅうじょうけん》を二枚《にまい》、ください。', good: /(入場券|入場|にゅうじょう).*([二2２ニ]|に)(枚|まい)/, want: /入場|にゅうじょう|([二2２ニ]|に)(枚|まい)/, choices: [
+      { t: '入場券《にゅうじょうけん》を二枚《にまい》、ください。' },
+      { t: '入場券《にゅうじょうけん》を二人《ふたり》、ください。', no: ['[二人《ふたり》|兩個人]は、[人《ひと》|人]です。[切符《きっぷ》|票]は、[一枚《いちまい》|一張]、[二枚《にまい》|兩張]ですよ。', '「二人」是數人的。票要數一張、兩張喔。'] },
+      { t: '東京《とうきょう》まで二枚《にまい》、ください。', no: ['[東京《とうきょう》|東京]へ、[行《い》きますか|要去嗎]。[人《ひと》|人]に[会《あ》う|見面]だけなら、[入場券《にゅうじょうけん》|月台票]ですよ。', '你們要去東京嗎？如果只是要見人，買月台票就好喔。'] },
+    ] });
+    await line(EKI, 'はい、[どうぞ|請拿]。[十一番線《じゅういちばんせん》|十一號月台]は、[右《みぎ》|右邊]の[階段《かいだん》|樓梯]です。[左《ひだり》|左邊]は、[十三番線《じゅうさんばんせん》|十三號月台]ですよ。', '好的，請拿。十一號月台走右邊的樓梯。左邊是十三號月台喔。', '進剪票口');
+    fly(...V9.gate, 2); await wait(1.4);
+    await tap({ who: GRAN, jp: '[どの|哪一個][階段《かいだん》|樓梯]ですか。', zh: '是哪一個樓梯？', hint: '站員說十一號月台要走哪裡？點那個樓梯', places: [
+      { p: [2.6, 1.9, -9.6], name: '右邊的樓梯' },
+      { p: [-2.6, 1.9, -9.6], name: '左邊的樓梯', no: ['そこは、[十三番線《じゅうさんばんせん》|十三號月台]です。[十一番線《じゅういちばんせん》|十一號月台]は、[右《みぎ》|右邊]ですよ。', '那邊是十三號月台。十一號月台在右邊喔。'] },
+      { p: [0, 1.2, -6.4], name: '剪票口', no: ['そこは、[改札《かいさつ》|剪票口]です。[階段《かいだん》|樓梯]は、[向《む》こう|對面、那邊]ですよ。', '那裡是剪票口。樓梯在更裡面喔。'] },
+    ] });
+    showLine(GRAN, '[今日《きょう》|今天]は、[休《やす》みません|不休息]。[早《はや》く|快點]、[行《い》きましょう|走吧]。', '今天我不休息。我們快走吧。');
+    await restore(3, ...V9.stairs);
+  },
+  async () => { // 4 月台：風、頁、換月台
+    state.actor[1] = ONPLAT; fly(...V9.pf, .1); await wait(.8);
+    await line('', '[十一番線《じゅういちばんせん》|十一號月台]に、[来《き》ました|來了]。でも、けんさんが、[いません|不在]。', '來到十一號月台了。可是，健不在。', '找找看');
+    await line(GRAN, 'あっ、[風《かぜ》|風]が…！ [絵《え》|畫]が、[飛《と》びました|飛走了]！', '啊，風……！畫飛走了！', '去撿畫');
+    fly(...V9.page, 1.6); await line('', '[言葉《ことば》|詞語]を[思《おも》い出《だ》す|想起來]と、[絵《え》|畫]の[色《いろ》|顏色]が[戻《もど》ります|回來]。', '想起詞語的話，畫的顏色就會回來。', '撿起來', true);
+    await lanterns(3, false);
+    fly(...V9.signs, 1.6); await wait(1);
+    await tap({ who: EKI, jp: '[お知《し》らせします|（廣播）通知各位]。[九時《くじ》|九點]の[東京《とうきょう》|東京][行《い》き|往〜]は、[十一番線《じゅういちばんせん》|十一號月台]から、[十二番線《じゅうにばんせん》|十二號月台]に、[変《か》わりました|改了、變了]。', zh: '各位旅客請注意。九點往東京的電車，從十一號月台改到十二號月台。', hint: '又有廣播了。健會在哪一邊？點那邊的牌子', places: [
+      { p: [1.42, 7.12, -23.3], name: '十二號月台' },
+      { p: [-1.42, 7.12, -23.3], name: '十一號月台', no: ['[十一番線《じゅういちばんせん》|十一號月台]じゃありません。[十二番線《じゅうにばんせん》|十二號月台]に、[変《か》わりました|改了]。', '不是十一號月台，改到十二號月台了。'] },
+    ] });
+    showLine(GRAN, '[十二番線《じゅうにばんせん》|十二號月台]…。[後《うし》ろ|後面]の電車《でんしゃ》ですね。', '十二號月台……就是後面那班電車吧。');
+    await restore(4, ...V9.left);
+  },
+  async () => { // 5 最後一頁
+    fly(...V9.page, .1); await lanterns(2, true);
+    state.actor[1] = BYBENCH; fly(...V9.grand, .1); await wait(1);
+    await line(GRAN, '[最後《さいご》|最後]のページです。[大《おお》きい|大的][桜《さくら》|櫻花]の[木《き》|樹]です。[色《いろ》|顏色]を、[塗《ぬ》って|塗]くれませんか。', '這是最後一頁，是那棵大櫻花樹。可以請你幫它塗上顏色嗎？', '拿起顏料');
+    fly(...V9.last, 1.6); await wait(1);
+    await dye({ who: GRAN, jp: 'あの[日《ひ》|日子、那天]の[桜《さくら》|櫻花]は、[ピンク|粉紅色]じゃありませんでした。[雪《ゆき》|雪]のように、[白《しろ》かった|（那時）是白的]です。', zh: '那天的櫻花不是粉紅色的。像雪一樣，是白色的。', hint: '花要塗什麼顏色？', put: 4, places: [
+      { c: '#ffffff', name: '白色' },
+      { c: '#f39ab4', name: '粉紅色', no: ['ピンクじゃ[ありませんでした|（那時）不是]。[雪《ゆき》|雪]の[色《いろ》|顏色]です。', '那時候不是粉紅色，是雪的顏色。'] },
+      { c: '#f2c62c', name: '黃色', no: ['[黄色《きいろ》|黃色]い[桜《さくら》|櫻花]は、ありませんよ。[雪《ゆき》|雪]の[色《いろ》|顏色]です。', '沒有黃色的櫻花喔。是雪的顏色。'] },
+    ] });
+    fly(...V9.grand, 1.8); await wait(1);
+    await ask({ who: GRAN, listen: 1, jp: 'ああ、この[木《き》|樹]です。この木《き》の[下《した》|下面]で、けんさんと、[初《はじ》めて|第一次][会《あ》いました|見面了]。', zh: '啊，就是這棵樹。我和健，第一次就是在這棵樹下見面的。', hint: '這棵樹下，發生過什麼事？', choices: [
+      { t: '她和健第一次見面', sys: 1 },
+      { t: '她和健最後一次見面', sys: 1, no: ['[最後《さいご》|最後]じゃありません。[初《はじ》めて|第一次]です。', '不是最後一次，是第一次。'] },
+      { t: '她一個人在這裡等健', sys: 1, no: ['[一人《ひとり》|一個人]じゃありません。けんさんに、[会《あ》いました|見面了]。', '不是一個人，我見到健了。'] },
+    ] });
+    showLine(GRAN, 'この[絵《え》|畫]を、けんさんに、[見《み》せたい|想給他看]です。', '我想讓健看看這幅畫。');
+    await restore(5, ...V9.train);
+  },
+  async () => { // 6 重逢，和另一封信
+    state.visTo[2] = 1; fly(...V9.ken); await wait(1.8);
+    await line(EKI, '[まもなく|馬上就要]、[十二番線《じゅうにばんせん》|十二號月台]から、[東京《とうきょう》|東京][行《い》き|往〜]が[出《で》ます|出發]。', '十二號月台往東京的電車，馬上就要出發了。', '看看車門邊');
+    await speak({ who: GRAN, jp: 'あの[帽子《ぼうし》|帽子]！ けんさんです！ でも、[私《わたし》|我]は、[声《こえ》|聲音]が[小《ちい》さい|小]です。[呼《よ》んで|叫（他）]ください！', zh: '那頂帽子！是健！可是我的聲音太小了，請你叫住他！', hint: '大聲叫住健，請他等一下', best: 'けんさん、待《ま》ってください！', good: /(待って|まって)/, want: /けん|健|ケン|犬|県|剣|賢|待|まつ|まち/, choices: [
+      { t: 'けんさん、待《ま》ってください！' },
+      { t: 'けんさん、待《ま》っています！', no: ['「[待《ま》っています|（我）正在等]」は、[私《わたし》|我]が[待《ま》ちます|等]。けんさんに、「[待《ま》って|等一下]ください」です。', '「待っています」是我在等。要請健等，是「待ってください」。'] },
+      { t: 'けんさん、行《い》ってください！', no: ['えっ、「[行《い》って|去]ください」？ けんさんが、[行《い》きます|走掉]よ！', '咦，叫他「請走」？這樣健會走掉的！'] },
+    ] });
+    state.actor[1] = MEET; drift(2, [1.5, 5, -24.8, -.35], 2.6); fly(...V9.meet, 2.6); await wait(2.6);
+    await line(KEN, 'はなさん…ですか。', '你是……はな嗎？', '看婆婆');
+    await line(GRAN, 'はい。…[五十年《ごじゅうねん》|五十年]、[遅《おく》れました|遲到了]。[すみません|對不起]。', '是的。……我遲到了五十年，對不起。', '看健');
+    await line(KEN, 'いいえ。[私《わたし》も|我也]、[今《いま》|現在]、[来《き》ました|來了]。', '不會。我也剛到。（約會時對方遲到，日本人常這樣說，讓對方不用在意）', '電車要開了');
+    fly(...V9.leave, 1.8); drift(6, [4.75, 4.15, -72, 0], 5); await wait(1); showLine('', '電車《でんしゃ》は、[行《い》きました|走了]。でも、けんさんは、[乗《の》りませんでした|沒有搭]。', '電車開走了。但是，健沒有上車。'); await spoken(4.2, '電車は、行きました。でも、けんさんは、乗りませんでした。'); state.visTo[6] = 0;
+    fly(...V9.meet, 1.8); await wait(1);
+    await line(GRAN, 'けんさんの[手紙《てがみ》|信]を、[おととい|前天]、[読《よ》みました|讀了]。', '你的信，我前天讀到了。', '健歪著頭');
+    await ask({ who: KEN, listen: 1, jp: '[手紙《てがみ》|信]？ …[私《わたし》|我]は、手紙《てがみ》を、[書《か》いて|寫]いません。私《わたし》も、[はなさんから|從はな那裡]、手紙《てがみ》を[もらいました|收到了]。', zh: '信？……我沒有寫信。我也收到了はな寄來的信。', hint: '健說了什麼？', choices: [
+      { t: '他沒寫信，他也收到了一封', sys: 1 },
+      { t: '他寫了信，但沒有收到回信', sys: 1, no: ['いいえ、[書《か》いて|寫]いません。手紙《てがみ》を、[もらいました|收到了]。', '不，我沒有寫。我是收到了信。'] },
+      { t: '他沒寫信，也沒收到信', sys: 1, no: ['[書《か》いて|寫]いません。でも、手紙《てがみ》を、[もらいました|收到了]。', '我沒有寫。但是，我收到了信。'] },
+    ] });
+    await line(GRAN, 'えっ。私《わたし》も、[書《か》いて|寫]いませんよ…。', '咦，我也沒有寫啊……。', '有什麼東西過來了');
+    state.actor[5] = CATSPOT; state.visTo[5] = 1; fly(...V9.cat, 1.8); await wait(1.4);
+    await line('', '[三毛猫《みけねこ》|三花貓]のタマです。[首《くび》|脖子]に、[新《あたら》しい|新的][手紙《てがみ》|信]があります。', '是三花貓タマ。牠的脖子上，有一封新的信。', '打開信');
+    await ask({ who: '手紙', listen: 1, jp: '[明日《あした》|明天]の[朝《あさ》|早上]、[赤《あか》い|紅色的][鳥居《とりい》|鳥居]の[下《した》|下面]で、[三人《さんにん》|三個人]を[待《ま》って|等]います。', zh: '明天早上，我在紅色的鳥居下等你們三個人。', hint: '寫信的人在等誰？', choices: [
+      { t: '婆婆、健，還有你', sys: 1 },
+      { t: '只有婆婆和健', sys: 1, no: ['[二人《ふたり》|兩個人]じゃありません。[三人《さんにん》|三個人]です。', '不是兩個人，是三個人。'] },
+      { t: '只有你一個人', sys: 1, no: ['[一人《ひとり》|一個人]じゃありません。[三人《さんにん》|三個人]です。', '不是一個人，是三個人。'] },
+    ] });
+    fly(...V9.meet, 1.8); await wait(.8);
+    showLine(KEN, 'この[字《じ》|字]は…[五十年前《ごじゅうねんまえ》|五十年前]の手紙《てがみ》と、[同《おな》じ|一樣的]です。', '這個字跡……跟五十年前的信一樣。', false, true);
+    await restore(6, ...V9.sky);
+  },
+];
+const WORDS9 = [['八時半《はちじはん》', '八點半'], ['東京《とうきょう》行《い》き', '往東京'], ['十一番線《じゅういちばんせん》', '十一號月台'], ['入場券《にゅうじょうけん》', '月台票'], ['右《みぎ》の階段《かいだん》', '右邊的樓梯'], ['風《かぜ》', '風'], ['変《か》わりました', '改了、變了'], ['白《しろ》かった', '（那時）是白的'], ['初《はじ》めて', '第一次'], ['待《ま》ってください', '請等一下'], ['遅《おく》れました', '遲到了'], ['もらいました', '收到了']];
 // 加一幅時，app.js 的 GAME_PAINTINGS 也要加一筆，主 App 的畫廊才看得到
 const NIGHTS = [
   { series: 0, bye: ['[続《つづ》く|待續]。また[明日《あした》|明天]の[夜《よる》|晚上]。', '待續，明天晚上見。'], paint: ['#ffd23f', '#e08a2e', '#3f64b8', '#5f9a48', '#2f6cc4', '#fff0a0'],
@@ -2437,6 +2688,10 @@ const NIGHTS = [
     charm: { name: '繪馬', unit: '塊', from: [13.7, 8.6, -16.9, .3], at: EMA, away: [12.5, 7.3, -17.4, .2] },
     name: '第二幅', place: '清水寺', voice: { dir: 'kyoto2', narr: 2, pool: [27, 109, 9], second: TICK, pool2: [100, 14, 8] }, key: 'crystal_game_kyoto2_step', steps: steps8, words: WORDS8, end: V8.end, next: '下一幅：京都車站，早上九點以前。',
     set: from => { state.vis = [1, 1, 0, 0, from > 4 ? 1 : 0, 1, 0]; state.actor = [[0, 0, 0, 0], from > 3 ? ONSTAGE : SLOPE, BYUMB, [0, -5, 0, 0], EMA, [-3.9, 1.6, -9.35, .12], [0, 0, 0, 0]]; dealDeck(5); }, last: () => { state.visTo[4] = 0; state.actor[1] = SLOPE; } },
+  { series: 1, bye: ['[続《つづ》く|待續]。[明日《あした》|明天]の[朝《あさ》|早上]、[赤《あか》い|紅色的][鳥居《とりい》|鳥居]の[下《した》|下面]で。', '待續，明天早上紅色鳥居下見。'], paint: ['#5a9ab8', '#e8d2a4', '#3f78c0', '#7fb89a', '#8cc4e0', '#f6a9c0'],
+    charm: { name: '畫紙', unit: '張', from: [2, 7.9, -20.4, 1.2], at: PAGE, away: [-2.4, 7.3, -20.6, -1] },
+    name: '第三幅', place: '京都車站', voice: { dir: 'kyoto3', narr: 2, pool: [27, 109, 9], second: EKI, pool2: [100, 99, 67], third: KEN, pool3: [53, 21] }, key: 'crystal_game_kyoto3_step', steps: steps9, words: WORDS9, end: V9.end, next: '下一幅：伏見稻荷，紅色的鳥居。寫信的人是誰？',
+    set: from => { state.vis = [1, 1, 0, 0, from > 4 ? 1 : 0, 1, 1]; state.actor = [[0, 0, 0, 0], [FRONT, INHALL, BYGATE, ONPLAT, BYBENCH, BYBENCH][from], onPF(2.35, -7, -.5), [0, -5, 0, 0], LASTPAGE, CLERK, TRAIN]; dealDeck(5); }, last: () => { state.actor[1] = FRONT; } },
 ];
 // 選單由新到舊；同一個系列放在一起
 const SERIES = [['二杯目のコーヒー', '第二杯咖啡，N5'], ['京都の春', '京都的春天，N5']];
