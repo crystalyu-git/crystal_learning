@@ -52,6 +52,15 @@ rt { font-size: 12px; font-weight: 400; color: var(--soft); }
 .coin:active { transform: scale(.94); }
 .c500 { background: #e6c765; box-shadow: inset 0 0 0 3px #a88428, inset 0 0 0 7px #f3dc8e; }
 .c10 { background: #d39a6a; box-shadow: inset 0 0 0 3px #96582c, inset 0 0 0 7px #e5b78f; }
+.relay { display: flex; flex-wrap: wrap; align-items: end; gap: 4px 6px; padding: 14px 12px 10px; border-radius: 12px; background: #fffdf6; font-size: 19px; line-height: 1.9; }
+.relay button { min-height: 46px; padding: 6px 12px 2px; border-radius: 9px; background: #ffe9a8; box-shadow: inset 0 0 0 2px #d89a1c; font-size: 19px; }
+.pose button { font-size: 18px; min-height: 56px; }
+#flash { position: fixed; inset: 0; z-index: 5; background: #fff; pointer-events: none; animation: flash .9s ease-out forwards; }
+@keyframes flash { to { opacity: 0; } }
+.drawers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 8px; border-radius: 12px; background: #5a3420; }
+.drawers button { position: relative; min-height: 58px; padding: 4px 4px 16px; border-radius: 5px; background: #c98d54; color: #2a1508; font: 600 21px "Klee One", "Hiragino Maru Gothic ProN", sans-serif; box-shadow: inset 0 0 0 1px #8a5a30, inset 0 2px 0 #e6b47c; }
+.drawers button::after { content: ''; position: absolute; left: 50%; bottom: 8px; width: 12px; height: 6px; margin-left: -6px; border-radius: 3px; background: #4a2a14; }
+.drawers button:disabled { opacity: .45; } .drawers button.out { opacity: 1; background: #f6d9a4; transform: translateY(4px); box-shadow: 0 6px 10px #0006, inset 0 0 0 1px #8a5a30; }
 #acts .train { display: grid; grid-template-columns: 4.2em 1fr auto; align-items: center; gap: 8px; min-height: 52px; padding: 4px 16px; border-radius: 10px; background: #1c1f2b; color: #ffb648; text-align: left; font-variant-numeric: tabular-nums; }
 #acts .train b { color: #fff; font-size: 19px; } #acts .train .jp { color: #ffb648; font-size: 19px; } #acts .train rt { color: #d8c49a; } #acts .train i { font-style: normal; font-size: 15px; color: #9fe08a; }
 #acts > button.train:disabled { opacity: .5; background: #1c1f2b; color: #ffb648; }
@@ -1159,6 +1168,214 @@ function buildLastPage() {
   for (let i = 0; i < 8; i++) P(rr(-.02, .02), -.29 + i * .03, .08, .04, '#6a4238', 1.57, n, .046);
   for (let i = 0; i < 90; i++) P(rr(-.5, .5), rr(-.37, -.31), .09, .025, i % 2 ? '#7fb04a' : '#b9cf5a', rr(-.3, .3), n, .045); for (let i = 0; i < 14; i++) P(rr(-.45, .45), rr(-.28, -.1), .035, .02, '#ffffff', rnd() * 3, n, .045);
 }
+/* ───────── 京都第四幅：伏見稻荷 ─────────
+   1 入口的大鳥居、2 樓門與狐狸、3 授與所、4 千本鳥居、5 重輕石與天空、6 山頂、7 面具上的臉
+   group：1 婆婆、2 健、3 狐狸面具、4 石頭、5 巫女、6 貓。四個地方各自蓋在原點附近再搬到 INARI */
+const INARI = { front: [0, 0, 0], shop: [26, 0, 0], path: [-26, 0, 0], stone: [26, 0, -28], top: [-4, 13, -30] }, IN = (k, x, y, z, a = 0) => [x + INARI[k][0], y + INARI[k][1], z + INARI[k][2], a];
+const INSKY = ['#4a90c4', '#78b4d8', '#a8d4de', '#d8e8d0', '#fcecc8'].map(hex);
+function torii(x, y, z, w, h, o, big) {
+  const t = w * (big ? .055 : .05), red = M('#b0301c', '#f8703c', { ...o, len: big ? .4 : .42, wid: big ? .12 : .12 }), black = M('#1c1a24', '#4a4858', { ...o, len: .26, wid: .1 });
+  for (const s of [-1, 1]) { lathe([x + s * w / 2, y, z], t * 1.15, t, h, { ...red, cover: 2 }); lathe([x + s * w / 2, y, z], t * 1.35, t * 1.3, h * .09, black); }
+  box(x, y + h * .76, z, w * 1.12, h * .055, t * 1.1, red); box(x, y + h * .81, z, t * 1.6, h * .12, t * .9, red);
+  box(x, y + h * .93, z, w * 1.3, h * .06, t * 2, red); box(x, y + h * .99, z, w * 1.4, h * .035, t * 2.6, black);
+  for (const s of [-1, 1]) for (let i = 0; i < 7; i++) stroke([x + s * w * (.6 + i * .018), y + h * (1 + i * .007), z + t * 1.4], [1, s * .2, 0], [0, 0, 1], .3 * w / 2.4, .1 * w / 2.4, hex(i % 2 ? '#d84a2a' : '#2a2634'), o);
+}
+function cedar(x, y, z, h, o) {
+  const q = clamp(far([x, y, z]), .9, 2);
+  lathe([x, y, z], .17, .1, h * .62, M('#4a2e24', '#a0704a', { ...o, len: .5, wid: .11 }));
+  for (let i = 0; i < 4; i++) lathe([x, y + h * (.3 + i * .17), z], h * (.2 - i * .035), .05, h * .27, M(['#1f5a3a', '#2a6a42'][i % 2], ['#7fb45a', '#a4c86a'][i % 2], { ...o, len: .52 * q, wid: .19 * q, tilt: .3, cover: 1.6 }));
+}
+function fox(x, y, z, thing, o) {
+  const f = M('#8a8a98', '#fbf6ea', { ...o, len: .15, wid: .05, cover: 2.8 }), P = (a, b, c, l, w, col, t = 0, q = {}) => stroke([x + a, y + b, z + c], [Math.cos(t), Math.sin(t), 0], [0, 0, 1], l, w, hex(col), q);
+  ball([x, y + .3, z - .08], [.2, .3, .24], f); lathe([x, y + .42, z], .15, .1, .34, f); ball([x, y + .84, z + .04], [.14, .13, .15], f); ball([x, y + .8, z + .19], [.06, .055, .11], { ...f, len: .08, wid: .03 });
+  for (const s of [-1, 1]) { lathe([x + s * .085, y + .92, z + .02], .05, .008, .2, { ...f, len: .1, wid: .035 }); lathe([x + s * .1, y, z + .14], .05, .055, .36, f); P(s * .062, .87, .185, .055, .02, '#1b1a2a', s * .5); }
+  for (let i = 0; i < 5; i++) ball([x + .2 + Math.sin(i * .6) * .1, y + .2 + i * .15, z - .2], [.1 + (i % 4) * .015, .12, .1], f);
+  for (let i = 0; i < 34; i++) { const a = rr(-1, 1), b = rnd(); P(a * .15 * (1 - b * .4), .62 - b * .2, .16 + (1 - Math.abs(a)) * .06, .08, .035, i % 2 ? '#e8402a' : '#c22a1c', a * -.5); } // 紅圍兜
+  if (thing === 'key') { for (let i = 0; i < 12; i++) { const a = i / 12 * 6.2832; P(-.17 + Math.cos(a) * .065, .74 + Math.sin(a) * .065, .33, .045, .025, '#ffcf3a', a + 1.57); } for (let i = 0; i < 9; i++) P(-.1 + i * .04, .74, .33, .06, .03, i % 2 ? '#ffd94a' : '#e0a01c'); for (const a of [.14, .2]) for (let i = 0; i < 2; i++) P(a, .7, .335, .08, .028, '#ffcf3a', 1.57); }
+  if (thing === 'ball') ball([x, y + .72, z + .3], [.1, .1, .1], M('#2f6ab4', '#a8dcf4', { len: .07, wid: .035, cover: 3.4 }));
+  if (thing === 'rice') for (const s of [-1, 1]) for (let i = 0; i < 10; i++) { P(s * (.03 + i * .026), .74 - i * i * .0022, .32, .06, .018, '#8aa83a', -s * i * .09); if (i > 2) for (const k of [-1, 1]) P(s * (.03 + i * .026), .74 - i * i * .0022 + k * .026, .33, .05, .026, i % 2 ? '#f2c63a' : '#d89a1c', k * .7 * s); }
+}
+function plinth(x, z, h, o) { box(x, 0, z, .8, h - .12, .8, M('#6a6a78', '#d8d0c0', { ...o, len: .28, wid: .09 })); box(x, h - .12, z, .95, .12, .95, M('#7a7a88', '#ece4d2', { ...o, len: .28, wid: .08 })); }
+function toro(x, z, o) { const t = M('#6a6a74', '#d8d2c2', { ...o, len: .28, wid: .1 }); lathe([x, 0, z], .26, .2, .2, t); lathe([x, .2, z], .1, .1, .75, t); lathe([x, .95, z], .12, .24, .14, t); box(x, 1.09, z, .3, .3, .3, M('#c8902a', '#fff0b0', { ...o, len: .14, wid: .06, k: .8 })); lathe([x, 1.38, z], .38, .06, .26, t); }
+function buildInari() {
+  // 入口
+  const o1 = { region: 1 }, way = M('#8f8790', '#f2e6cc', { ...o1, len: .6, wid: .2, dir: p => Math.sin(p[0] + p[2] * .8) * .3 }), moss = M('#6a8a4a', '#cfd88a', { ...o1, len: .75, wid: .26, cover: 1.4 });
+  quad([-14, -.03, 18], [28, 0, 0], [0, 0, -19], moss); quad([-2.6, 0, 18], [5.2, 0, 0], [0, 0, -19], way); torii(0, 0, 2, 5, 6.2, o1, 1);
+  for (const x of [-3.5, 3.5]) for (const z of [8, 4.6]) toro(x, z, o1); cedar(-5.4, 0, 3.4, 6.4, o1); cedar(5.6, 0, 2.4, 7, o1); cedar(-6.4, 0, 7.4, 6, o1); cedar(6.6, 0, 7, 6.2, o1);
+  // 柱子上的紙條
+  quad([-2.72, 1.32, 2.36], [.44, 0, 0], [0, .58, 0], M('#e2d6bc', '#fffdf4', { k: .86, len: .12, wid: .045, cover: 3 })); for (let j = 0; j < 3; j++) for (let i = 0; i < 5; i++) stroke([-2.6 + j * .12, 1.82 - i * .09, 2.42], [1, rr(-.7, .7), 0], [0, 0, 1], .055, .016, hex('#2546a6'), {});
+  // 樓門、狐狸
+  const o2 = { region: 2 }, red = M('#a83422', '#f2683c', { ...o2, len: .36, wid: .11, dir: () => 1.5 }), white = M('#c8bca4', '#fffaf0', { ...o2, len: .34, wid: .12, k: .72 }), tile = M('#5a3a2a', '#b08458', { ...o2, len: .5, wid: .15, k: .5, dir: () => 1.57 });
+  quad([-14, -.03, -1], [28, 0, 0], [0, 0, -13], { ...moss, region: 2 }); quad([-2.6, 0, -1], [5.2, 0, 0], [0, 0, -13], { ...way, region: 2 });
+  for (let i = 0; i < 4; i++) box(0, 0, -6.2 - i * .3, 6.2, .16 * (i + 1), .3, M('#8a828c', '#f0e4cc', { ...o2, len: .4, wid: .1 }));
+  for (const x of [-2.7, -1.2, 1.2, 2.7]) for (const z of [-7.6, -9.6]) lathe([x, .6, z], .16, .15, 2.9, red);
+  for (const x of [-1.95, 1.95]) box(x, .6, -8.6, 1.2, 2.6, 1.7, white); box(0, 3.4, -8.6, 6.2, .32, 2.6, red); box(0, 3.72, -8.6, 5.6, 1.1, 2, white); for (let i = 0; i < 7; i++) box(-2.7 + i * .9, 3.72, -7.52, .13, 1.1, .1, red); box(0, 4.1, -7.2, 6.3, .08, .08, red);
+  gable(0, 4.8, -8.6, 8, 5, 2.2, tile); box(0, 2.72, -7.4, 2.1, .1, .1, M('#c8902a', '#ffe08a', { ...o2, len: .2, wid: .06 }));
+  for (const x of [-.6, .6]) lathe([x, 2.05, -7.4], .2, .2, .55, M('#c8402a', '#ffb27a', { ...o2, len: .16, wid: .06, k: .72, cap: 1 }));
+  for (const [x, z, h, t] of [[-1.3, -2.6, .95, 'ball'], [1.3, -2.6, .95, 'key'], [0, -4.4, 1.5, 'rice']]) { plinth(x, z, h, o2); fox(x, h, z, t, o2); }
+  cedar(-4.8, 0, -4.5, 7, o2); cedar(4.9, 0, -5, 6.6, o2); cedar(-5.4, 0, -11, 8, o2); cedar(5.4, 0, -11.5, 8, o2);
+  moved(buildOffice, p => add(p, INARI.shop), p => p); moved(buildSenbon, p => add(p, INARI.path), p => p); moved(buildOmokaru, p => add(p, INARI.stone), p => p); moved(buildTop, p => add(p, INARI.top), p => p);
+}
+/* 授與所：巫女、籤筒、籤櫃 */
+function buildOffice() {
+  const o = { region: 3 }, wood = M('#6a4028', '#d8a066', { ...o, len: .34, wid: .11 }), red = M('#a83422', '#f2683c', { ...o, len: .3, wid: .09 });
+  quad([-9, 0, 9], [18, 0, 0], [0, 0, -14], M('#948a90', '#f0e4ca', { ...o, len: .62, wid: .21, cover: 1.5 }));
+  quad([-2.6, 0, -3.2], [5.2, 0, 0], [0, 3.1, 0], M('#8a6a4c', '#eccb98', { ...o, len: .42, wid: .14, k: .6 })); for (const x of [-2.5, 2.5]) for (const z of [-3, -.7]) lathe([x, 0, z], .11, .1, 3.1, red);
+  box(0, 0, -.9, 4.9, .92, .7, wood); box(0, .92, -.9, 5.1, .07, .85, M('#8a5a34', '#f4d09a', { ...o, len: .32, wid: .09 })); box(0, 2.72, -.75, 5.4, .2, .2, red); gable(0, 3, -1.9, 6.4, 3.8, 1.5, M('#4a3a34', '#a8845c', { ...o, len: .5, wid: .15, k: .5, dir: () => 1.57 }));
+  for (let i = 0; i < 9; i++) quad([-2.3 + i * .52, 2.32, -.62], [.42, 0, 0], [0, .4, 0], M(...[['#c23a26', '#ff8a5a'], ['#c8bca4', '#fffaf0']][i % 2], { ...o, len: .2, wid: .08, k: .7, dir: () => 1.57 }));
+  // 籤櫃、御守
+  box(-1.5, .95, -2.8, 1.5, 1.35, .5, M('#5a3420', '#b87a44', { ...o, len: .24, wid: .08 })); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { quad([-2.19 + i * .36, 1.02 + j * .32, -2.53], [.31, 0, 0], [0, .27, 0], M('#a8703c', '#eab87c', { ...o, len: .12, wid: .05, k: .7 })); for (let k = 0; k < 3; k++) { mark([-2.13 + i * .36 + k * .1, 1.003 + j * .32, -2.49], [1, 0, 0], .13, .022, '#3a1e10', o); mark([-2.205 + i * .36, 1.06 + j * .32 + k * .08, -2.49], [0, 1, 0], .11, .022, '#3a1e10', o); } mark([-2.035 + i * .36, 1.1 + j * .32, -2.48], [1, 0, 0], .08, .035, '#ffd98a', o); mark([-2.035 + i * .36, 1.2 + j * .32, -2.48], [1, 0, 0], .14, .05, '#fff2d8', o); }
+  for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) quad([.95 + i * .3, 1.15 + j * .42, -3.1], [.2, 0, 0], [0, .28, 0], M(...[['#c8322a', '#ff7a5a'], ['#2f5aa4', '#7ab0e8'], ['#d89a1c', '#ffe070'], ['#3f7a4a', '#9cd08a']][(i + j) % 4], { ...o, len: .1, wid: .04, k: .7 }));
+  turnZ([.72, 1.14, -.75], () => lathe([0, -.3, 0], .15, .15, .6, M('#a8322a', '#f86a48', { len: .16, wid: .05, cap: 1 }))); for (let i = 0; i < 3; i++) stroke([1.12 + i * .03, 1.13 + i * .03, -.7], [1, .1 * i, 0], [0, 0, 1], .2, .025, hex('#f0d49a'), {});
+  for (const x of [-4.6, 4.8]) cedar(x, 0, -2.4, 6.4, o); cedar(-6.4, 0, 1, 6, o); cedar(6.6, 0, .8, 6, o); sakura(-3.7, 0, -4.4, 2.6, 1.4);
+}
+/* 千本鳥居：直直一段，然後分成左右兩條 */
+function buildSenbon() {
+  const o = { region: 4 }, stone = M('#7a7480', '#e6dac2', { ...o, len: .46, wid: .15, dir: p => Math.sin(p[2]) * .3 });
+  quad([-14, -.03, 8], [28, 0, 0], [0, 0, -34], M('#4a7040', '#b4c86a', { ...o, len: .8, wid: .27, cover: 1.3 })); quad([-1.15, 0, 8], [2.3, 0, 0], [0, 0, -14.5], stone);
+  for (const s of [-1, 1]) quad([s * .1 - (s < 0 ? 1.25 : 0), .012, -5.5], [1.25, 0, 0], [s * 5.2, 0, -14], stone);
+  for (let i = 0; i < 9; i++) torii(0, 0, 3.2 - i * .95, 2.3, 2.75, o);
+  for (const s of [-1, 1]) for (let i = 0; i < 9; i++) torii(s * (1.02 + i * .4), 0, -7.2 - i * 1.05, 1.62, 2.3, o);
+  box(0, 0, -7.4, .1, 1.5, .1, M('#5a3420', '#b87a44', { len: .2, wid: .05 })); for (const s of [-1, 1]) { quad([s * .24 - .2, 1.12, -7.32], [.4, 0, 0], [0, .26, 0], M('#c8a06a', '#fbe4b4', { len: .12, wid: .045, k: .8, cover: 3 })); for (const k of [-1, 1]) stroke([s * .33, 1.25 + k * .035, -7.28], [s, -k, 0], [0, 0, 1], .13, .03, hex('#c2321f'), {}); stroke([s * .21, 1.25, -7.28], [1, 0, 0], [0, 0, 1], .18, .03, hex('#c2321f'), {}); }
+  for (const [x, z, h] of [[-3.4, 2, 6], [3.5, 1, 6.6], [-3.2, -2.6, 7], [3.3, -3.4, 6.4], [0, -12.6, 7], [-1.6, -17, 8], [1.7, -17.6, 8], [-7.4, -9, 7.4], [7.5, -9.6, 7.4], [-6.4, -18, 8], [6.4, -18.4, 8], [0, -20, 9]]) cedar(x, 0, z, h, o);
+  for (let i = 0; i < 40; i++) stroke([rr(-1, 1), .03, rr(-6, 6)], norm([1, 0, rr(-1, 1)]), [0, 1, 0], rr(.3, .7), .12, mix(hex('#ffe9a8'), hex('#fff8dc'), rnd()), o); // 從縫隙照進來的光
+}
+/* 重輕石 */
+function buildOmokaru() {
+  const o = { region: 5 }, t = M('#6a6a78', '#dcd6c6', { ...o, len: .22, wid: .08 }), red = M('#a83422', '#f2683c', { ...o, len: .32, wid: .1 });
+  quad([-10, 0, 9], [20, 0, 0], [0, 0, -15], M('#8a8690', '#ece0c8', { ...o, len: .65, wid: .22, cover: 1.5 }));
+  for (const x of [-.75, .75]) { box(x, 0, -.6, .62, .22, .62, t); lathe([x, .22, -.6], .13, .13, .5, t); box(x, .72, -.6, .6, .16, .6, t); } ball([-.75, 1.1, -.6], [.25, .23, .25], M('#5a5a68', '#c8c4ba', { ...o, len: .14, wid: .05, cover: 3 }));
+  box(0, 0, -3.4, 4.2, .5, 1.8, M('#6a4a34', '#c89a68', { ...o, len: .36, wid: .11 })); for (const x of [-1.9, -.7, .7, 1.9]) lathe([x, .5, -2.7], .1, .1, 2.2, red); quad([-2, .5, -3.9], [4, 0, 0], [0, 2.2, 0], M('#c8bca4', '#fff6e4', { ...o, len: .36, wid: .12, k: .7 })); box(0, 2.6, -2.7, 4.3, .16, .16, red); gable(0, 2.75, -3.4, 5.4, 3.2, 1.5, M('#4a3a34', '#a8845c', { ...o, len: .5, wid: .15, k: .5, dir: () => 1.57 }));
+  quad([-.55, .9, -3.85], [1.1, 0, 0], [0, 1.2, 0], M('#c8902a', '#ffe08a', { ...o, len: .26, wid: .09, k: .7 })); for (const x of [-1.3, 1.3]) lathe([x, 1.85, -2.6], .16, .16, .46, M('#c8402a', '#ffb27a', { ...o, len: .14, wid: .05, k: .72, cap: 1 }));
+  for (const [x, z] of [[-3.8, -2], [3.9, -2.4], [-5, 1], [5.2, .8], [-2.9, -5.4], [2.9, -5.8]]) cedar(x, 0, z, 6.8, o);
+}
+const STONE = IN('stone', .75, .88, -.6);
+function buildStone() { const g = { region: 0, group: 4 }; ball([0, .22, 0], [.26, .23, .26], M('#5a5a6a', '#d4cfc2', { ...g, len: .13, wid: .05, cover: 3.4 })); for (let i = 0; i < 9; i++) stroke([rr(-.16, .16), .24 + rr(-.1, .1), .25], [1, rr(-.5, .5), 0], [0, 0, 1], .08, .02, hex('#f4efe0'), g); }
+/* 山頂：看得到整個京都 */
+function buildTop() {
+  const o = { region: 6 }, earth = M('#a89468', '#f0dca8', { ...o, len: .62, wid: .2, cover: 1.8 });
+  quad([-4.6, 0, 6], [9.2, 0, 0], [0, 0, -9.5], earth); for (let i = 0; i < 9; i++) ball([-5.4 + i * 1.35, -1.1, -4.2 + Math.abs(i - 4) * .5], [1.3, 1.2, 1.1], M('#3f7a42', '#b4cc68', { ...o, len: .42, wid: .15, cover: 1.6 }));
+  for (const s of [-1, 1]) ball([s * 7.4, -1.6, 1], [3.4, 2.6, 5], M('#3f7a42', '#a8c464', { ...o, len: .9, wid: .3, cover: 1.4 }));
+  torii(2.05, 0, -2.6, 1.7, 2.5, o); torii(2.3, 0, -3.4, 1.7, 2.5, o); sakura(-3.3, 0, -2.2, 2.2, 1.35); sakura(4.4, 0, -1.6, 2.4, 1.2);
+  // 鋪紅布的長椅、照片、豆皮壽司
+  box(-.35, 0, -1, 2.3, .4, .85, M('#6a4028', '#c08450', { ...o, len: .3, wid: .1 })); box(-.35, .4, -1, 2.36, .05, .92, M('#b0281e', '#f4583c', { ...o, len: .26, wid: .09 })); quad([-1.53, .1, -.53], [2.36, 0, 0], [0, .34, 0], M('#b0281e', '#f4583c', { ...o, len: .22, wid: .08 }));
+  lathe([.42, .45, -.92], .27, .3, .035, M('#a9b4d6', '#ffffff', { len: .12, wid: .04, cap: 1, tilt: 1.57 })); for (const [x, z] of [[.3, -.84], [.54, -.84], [.42, -1.02]]) ball([x, .54, z], [.105, .062, .075], M('#a8621c', '#f0b050', { len: .07, wid: .035, cover: 3.4 }));
+  const P = (x, y, l, w, c, t = 0) => stroke([-.72 + x, .84 + y, -.955 + rnd() * .006], [Math.cos(t), Math.sin(t), 0], [0, 0, 1], l, w, hex(c), {}); // 五十年前的照片
+  quad([-1.2, .47, -1], [.96, 0, 0], [0, .74, 0], M('#d8ccb0', '#fffaf0', { len: .14, wid: .05, k: .86, cover: 3 })); for (let i = 0; i < 230; i++) P(rr(-.4, .4), rr(-.28, .3), .09, .035, i % 2 ? '#d8b888' : '#c4a070'); for (let i = 0; i < 130; i++) P(rr(-.4, .4), rr(.13, .31), .07, .032, i % 2 ? '#fff4e0' : '#ecdcc0', rnd() * 3); for (let i = 0; i < 9; i++) P(rr(-.015, .015), -.05 + i * .025, .06, .04, '#7a5638', 1.57);
+  const Q = (x, y, l, w, c, t = 0, z = 0) => stroke([-.72 + x, .84 + y, -.935 + z + rnd() * .004], [Math.cos(t), Math.sin(t), 0], [0, 0, 1], l, w, hex(c), {});
+  for (const [x, c, c2, woman] of [[-.24, '#6a4a9a', '#9a7ac4', 1], [0, '#b8483a', '#e07a5a', 1], [.24, '#3a5a7a', '#6a8cb0', 0]]) {
+    for (let i = 0; i < 70; i++) { const y = rr(-.29, -.04); Q(x + rr(-1, 1) * (.055 + (-.04 - y) * (woman ? .1 : .02)), y, .07, .026, i % 3 ? c : c2, 1.57); }
+    for (let i = 0; i < 30; i++) { const a = rnd() * 6.2832, q = Math.sqrt(rnd()) * .042; Q(x + Math.cos(a) * q, .015 + Math.sin(a) * q * 1.15, .035, .02, i % 3 ? '#f8dcb8' : '#eec49a', rnd() * 3, .005); }
+    for (let i = 0; i < 26; i++) { const a = rr(.1, 3.04); Q(x + Math.cos(a) * .045, .028 + Math.sin(a) * .042, .04, .022, '#2a1e20', a + 1.57, .01); } if (woman) for (const k of [-1, 1]) for (let i = 0; i < 5; i++) Q(x + k * .048, .02 - i * .016, .035, .02, '#2a1e20', 1.57, .01);
+    for (const k of [-1, 1]) Q(x + k * .016, .012, .012, .01, '#2a1e20', 0, .015); Q(x, -.014, .022, .007, '#c24a3a', 0, .015);
+  }
+  for (let i = 0; i < 26; i++) Q(rr(-.04, .04), -.13 + rr(-.03, .03), .035, .02, ['#ffffff', '#fff8ee', '#e08a3a', '#3a3030'][i % 4], rnd() * 3, .012); for (const k of [-1, 1]) Q(-.005 + k * .02, -.09, .03, .016, k > 0 ? '#e08a3a' : '#3a3030', 1.57, .014); // 中間的人抱著貓
+  // 山下的京都
+  for (let i = 0; i < 26; i++) { const x = -19 + i * 1.5, z = -15 - i % 4 * 1.6; box(x, -8, z, 1.3, 2.2 + (i * 37 % 5) * .4, 1.2, M(...[['#8a5a4a', '#ecbc94'], ['#5a6a84', '#bccad4'], ['#8a7a5a', '#f2e0ac'], ['#6a5a6a', '#d0b4b8']][i % 4], { ...o, len: .7, wid: .24 })); }
+  lathe([-5.2, -8, -20], .5, .3, 6.4, M('#b8b8c0', '#fffaf0', { ...o, len: .6, wid: .16, k: .75 })); lathe([-5.2, -1.7, -20], .8, .6, .7, M('#a8322a', '#f2683c', { ...o, len: .4, wid: .14, cap: 1, tilt: 1.57 })); lathe([-5.2, -1, -20], .16, .04, 1.8, M('#a8322a', '#f2683c', { ...o, len: .4, wid: .09 }));
+  for (let i = 0; i < 8; i++) ball([-26 + i * 8, -9, -25], [7.5, 6 + (i * 37 % 4), 3], M('#4a7f8a', '#a8c8a4', { ...o, cover: 1.4, len: 2.6, wid: .85, k: .45, tilt: .6 }));
+  for (let i = 0; i < 60; i++) stroke([rr(-4, 4), rr(.2, 4), rr(-8, 4)], norm([1, rr(-.6, .6), rr(-.5, .5)]), norm([rr(-.4, .4), .4, 1]), .09, .05, mix(hex('#f6a9c0'), hex('#ffffff'), rnd()), { ...o, flow: 3 });
+}
+/* 巫女：白上衣、紅裙褲 */
+function buildMiko() {
+  const B = { region: 3, group: 5, len: .18, wid: .05 }, w = M('#b8b4c0', '#fffdf8', { ...B, k: .74 });
+  lathe([0, 0, 0], .33, .2, .98, M('#a8241c', '#f4553a', { ...B, k: .6, sz: .8 })); lathe([0, .92, 0], .21, .24, .52, { ...w, sz: .78 }); ball([0, 1.43, 0], [.25, .09, .16], w); for (let i = 0; i < 5; i++) for (const s of [-1, 1]) mark([s * (.02 + i * .018), 1.28 + i * .035, .2], [s * .5, 1, 0], .07, .025, '#d8402c', B);
+  for (const s of [-1, 1]) { lathe([s * .29, .86, .1], .13, .085, .52, w); ball([s * .22, .95, .22], [.05, .05, .055], M('#c98a62', '#f8d4b0', { ...B, k: .74, len: .08, wid: .035 })); mark([s * .05, 1.695, .152], [1, 0, 0], .042, .03, '#1b1a2c', B); mark([s * .05, 1.735, .15], [1, s * -.15, 0], .05, .014, '#2a1a1c', B); mark([s * .085, 1.645, .132], [1, 0, 0], .04, .03, '#f4a090', B); }
+  lathe([0, 1.45, 0], .06, .06, .12, M('#c98a62', '#f0bd90', { ...B, k: .5, len: .1 })); ball([0, 1.68, 0], [.13, .165, .14], M('#c98a62', '#fddcb8', { ...B, k: .8, len: .1, wid: .04, cover: 3 })); ball([0, 1.775, -.05], [.155, .125, .15], M('#18141e', '#4a3a44', { ...B, k: .4, len: .13, wid: .04, cover: 3 })); lathe([0, .95, -.17], .05, .1, .8, M('#18141e', '#4a3a44', { ...B, k: .4 })); mark([0, 1.612, .15], [1, 0, 0], .065, .018, '#c2402f', B); mark([0, 1.66, .165], [0, 1, 0], .045, .018, '#dea27c', B);
+}
+/* 狐狸面具：想起來之後，臉才畫上去 */
+function buildMask() {
+  const g = { region: 0, group: 3 }, n = { region: 7, group: 3 }, w = M('#c8c0b8', '#fffdf6', { ...g, k: .82, len: .13, wid: .045, cover: 3.2 }), P = (x, y, l, ww, c, t = 0, z = .2) => stroke([x, y, z + rnd() * .006], [Math.cos(t), Math.sin(t), 0], [0, 0, 1], l, ww, hex(c), n);
+  ball([0, 0, 0], [.34, .32, .17], w); ball([0, -.17, .08], [.17, .19, .14], w); for (const s of [-1, 1]) { lathe([s * .21, .2, 0], .12, .015, .36, w); for (let i = 0; i < 5; i++) stroke([s * (.36 + i * .012), .04 - i * .07, .02], [s * .2, -1, 0], [0, 0, 1], .1, .03, hex('#d8402c'), g); }
+  for (const s of [-1, 1]) { for (let i = 0; i < 8; i++) P(s * (.09 + i * .02), .03 + i * .011 + (i % 2) * .008, .06, .028, '#1b1a2a', s * .5); for (let i = 0; i < 6; i++) P(s * (.1 + i * .022), .085 + i * .014, .06, .022, '#d8322a', s * .5); for (let i = 0; i < 7; i++) P(s * .21, .3 + i * .024, .09 - i * .01, .03, i % 2 ? '#e8402a' : '#ff7a5a', 1.57, .11 - i * .012); for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) P(s * (.2 + i * .035), -.12 - j * .045 + i * .012, .05, .014, '#c22a1c', s * (.3 - j * .25), .17 - i * .025); ball([s * .15, -.05, .13], [.03, .02, .02], M('#f0b02a', '#ffe070', { ...n, len: .04, wid: .02 })); }
+  for (let i = 0; i < 5; i++) P(rr(-.02, .02), -.14, .05, .03, '#1b1a2a', 0, .235); for (let i = 0; i < 6; i++) P(-.06 + i * .024, -.24 - Math.sin(i / 5 * 3.14) * .02, .04, .018, '#c22a1c', 0, .215); for (let i = 0; i < 7; i++) { const a = i / 7 * 6.2832; P(Math.cos(a) * .035, .19 + Math.sin(a) * .045, .04, .02, '#f0b02a', a + 1.57, .165); }
+}
+/* ───────── 京都第五幅：嵐山 ─────────
+   1 竹林、2 河和岸邊、3 橋、4 山和燈籠、5 天空、6 夕陽和櫻花、7 燈籠的光
+   group：1 婆婆、2 健、3 燈籠、4 ゆき、5 貓、6 兩張照片 */
+const ARASHI = { bank: [0, 0, 0], grove: [-26, 0, 0], deck: [26, 0, 0] }, AR = (k, x, y, z, a = 0) => [x + ARASHI[k][0], y + ARASHI[k][1], z + ARASHI[k][2], a];
+const DUSK = ['#6a4a94', '#a85f9a', '#e07a7a', '#f6a860', '#ffd98a'].map(hex);
+function bamboo(x, z, h, o) {
+  const g = Math.floor(rnd() * 3), lean = rr(-.25, .25), r = rr(.075, .12);
+  lathe([x, 0, z], r, r * .8, h, M(['#2f6a3a', '#3f7a34', '#4a8a4a'][g], ['#a4d06a', '#c4dc74', '#8ac47a'][g], { ...o, len: .6, wid: .075, cover: 1.7 }));
+  for (let y = .7; y < h - 1; y += .95) for (let i = 0; i < 2; i++) stroke([x + rr(-.02, .02), y, z + r], [1, 0, 0], [0, 0, 1], r * 2.3, .035, hex(i ? '#f0f0b4' : '#2a5230'), o);
+  for (let i = 0; i < 26; i++) { const t = rnd(); stroke([x + lean + rr(-1, 1), h * (.6 + t * .5), z + rr(-.7, .7)], norm([rr(-1, 1), rr(-.9, .1), 0]), norm([rr(-.3, .3), 0, 1]), rr(.4, .75), rr(.09, .15), mix(hex('#3f8a44'), hex('#d8e880'), rnd()), o); }
+}
+function parasol(x, y, z, a, b, o) { lathe([x, y, z], .03, .03, 1.1, M('#5a3420', '#b87a44', { ...o, len: .3, wid: .03 })); lathe([x, y + .85, z], .82, .04, .42, M(a, b, { ...o, len: .3, wid: .08, cover: 2.8 })); }
+function chochin(x, y, z, k, o) { lathe([x, y + .27 * k, z], .1 * k, .1 * k, .06 * k, M('#1c1a24', '#4a4858', { ...o, len: .1, wid: .03 })); ball([x, y, z], [.2 * k, .27 * k, .2 * k], M('#f08a2a', '#fff0a0', { ...o, k: .82, len: .16 * k, wid: .05 * k, tilt: 0, cover: 3 })); lathe([x, y - .3 * k, z], .09 * k, .1 * k, .05 * k, M('#1c1a24', '#4a4858', { ...o, len: .1, wid: .03 })); }
+function buildArashi() {
+  // 岸邊和河
+  const o2 = { region: 2 }, water = { ...o2, len: .85, wid: .17, k: .5, flow: 2, cover: 1.5 };
+  quad([-10, 0, 14], [20, 0, 0], [0, 0, -11], M('#7a6a5a', '#f0d09a', { ...o2, len: .6, wid: .2, cover: 1.6, dir: p => Math.sin(p[0] * .8) * .3 })); quad([-10, -1, 3], [20, 0, 0], [0, 1, 0], M('#5a4a5a', '#b89a84', { ...o2, len: .5, wid: .15 }));
+  for (let i = 0; i < 9; i++) ball([-5 + i * 1.25 + rr(-.2, .2), .02, 3.2], [rr(.2, .4), rr(.1, .2), .22], M('#6a6474', '#d8c4b4', { ...o2, len: .22, wid: .08 }));
+  quad([-13, -1, 3], [26, 0, 0], [0, 0, -33], M('#5a4a94', '#c87a94', water));
+  for (let i = 0; i < 520; i++) { const z = 2.5 - Math.pow(rnd(), .8) * 30, q = far([0, -1, z]); stroke([3 + (z - 3) * -.12 + rr(-1.1, 1.1) * (1 + q * .3), -.94, z], [1, 0, rr(-.1, .1)], [0, 1, 0], .4 * q, .08 * q, mix(hex('#ffe08a'), hex('#f0804a'), rnd()), { ...o2, flow: 2 }); }
+  // 從岸邊看過去的橋
+  const o3 = { region: 3 }, wood = M('#5a3a34', '#e0a070', { ...o3, len: .5, wid: .14 });
+  box(0, .85, -8, 26, .4, 2.6, wood); for (const z of [-6.75]) { box(0, 1.72, z, 26, .1, .1, wood); box(0, 1.47, z, 26, .07, .08, wood); } for (let i = 0; i < 17; i++) box(-11.2 + i * 1.4, 1.2, -6.75, .12, .62, .12, wood);
+  for (let i = 0; i < 7; i++) for (const z of [-7, -9]) lathe([-9 + i * 3, -1.2, z], .17, .15, 2.1, wood);
+  person(-1.75, 1.22, -7.5, '#7a94c4', {}); person(0, 1.22, -7.5, '#c4b45a', {}); person(1.75, 1.22, -7.5, '#e8705a', {});
+  parasol(1.95, 2.5, -7.3, '#a81c1c', '#ff5a3c', { region: 0 }); parasol(-1.95, 2.5, -7.3, '#1f4a94', '#6aa8e8', { region: 0 });
+  lathe([0, 2.98, -7.5], .3, .28, .04, M('#b8963a', '#ffe48a', { len: .14, wid: .05, cap: 1 })); lathe([0, 3, -7.5], .17, .14, .17, M('#b8963a', '#ffe48a', { len: .12, wid: .05, cap: 1 }));
+  // 山、對岸、櫻花
+  for (let i = 0; i < 10; i++) ball([-24 + i * 7.2, -3, -34], [7, 6.4 + (i * 37 % 5) * .8, 4], M(['#4a3a7a', '#5a4484', '#3f4a7a'][i % 3], ['#b87a94', '#c88a8a', '#8a8ab4'][i % 3], { region: 4, len: 1.9, wid: .6, k: .45, tilt: .6, cover: 1.5 }));
+  for (let i = 0; i < 12; i++) ball([-10 + i * 1.9, -.7, -27 - i % 2], [1.5, 1.3 + (i * 53 % 4) * .25, 1.2], M(['#3f5a4a', '#e07a94', '#4a6a4a'][i % 3], ['#a4b474', '#ffc4c8', '#c4b870'][i % 3], { region: 4, len: .8, wid: .28, cover: 1.6 }));
+  sakura(-4.1, 0, 3.6, 2.7, 1.5); sakura(4.6, 0, 4.6, 2.6, 1.4);
+  for (let i = 0; i < 70; i++) stroke([rr(-4, 4), rr(.2, 4), rr(-3, 7)], norm([1, rr(-.6, .6), rr(-.5, .5)]), norm([rr(-.4, .4), .4, 1]), .09, .05, mix(hex('#ffc4d0'), hex('#ffffff'), rnd()), { region: 6, flow: 3 });
+  moved(buildGrove, p => add(p, ARASHI.grove), p => p); moved(buildDeck, p => add(p, ARASHI.deck), p => p);
+}
+function buildGrove() {
+  const o = { region: 1 }, fence = M('#6a5434', '#d8bc7a', { ...o, len: .4, wid: .07 });
+  quad([-9, -.03, 9], [18, 0, 0], [0, 0, -30], M('#3f5a34', '#a8b45a', { ...o, len: .8, wid: .26, cover: 1.4 })); quad([-1.35, 0, 9], [2.7, 0, 0], [0, 0, -30], M('#8a7a74', '#f0dcb0', { ...o, len: .55, wid: .18, cover: 1.7, dir: p => Math.sin(p[2]) * .3 }));
+  for (const s of [-1, 1]) { for (let i = 0; i < 3; i++) box(s * 1.55, .2 + i * .26, -5, .07, .07, 27, fence); for (let i = 0; i < 12; i++) box(s * 1.55, 0, 7 - i * 2.2, .1, .95, .1, fence); }
+  for (const s of [-1, 1]) for (let i = 0; i < 26; i++) bamboo(s * (1.95 + (i % 3) * .75 + rr(0, .4)), 5.4 - i * .82, rr(6.4, 8.4), o);
+  for (let i = 0; i < 13; i++) bamboo(-3 + i * .5, -18.5 - i % 2, rr(6, 8), o);
+  for (let i = 0; i < 60; i++) stroke([rr(-1.2, 1.2), .03, rr(-14, 6)], norm([1, 0, rr(-.6, .6)]), [0, 1, 0], rr(.3, .8), .12, mix(hex('#ffc070'), hex('#fff0b0'), rnd()), o);
+}
+/* 站在橋上往前看 */
+function buildDeck() {
+  const o = { region: 3 }, wood = M('#5a3a34', '#e8ac78', { ...o, len: .4, wid: .11 });
+  quad([-13, -2, 9], [26, 0, 0], [0, 0, -36], M('#5a4a94', '#c87a94', { region: 2, len: .95, wid: .21, k: .5, flow: 2, cover: 1.4 }));
+  for (let i = 0; i < 300; i++) { const z = 1 - rnd() * 24, q = far([0, -2, z]); stroke([-2.6 + z * .24 + rr(-1.4, 1.4), -1.94, z], [1, 0, 0], [0, 1, 0], .4 * q, .08 * q, mix(hex('#ffe08a'), hex('#f0804a'), rnd()), { region: 2, flow: 2 }); }
+  quad([-2.3, 0, 8], [4.6, 0, 0], [0, 0, -32], M('#7a5648', '#f0c494', { ...o, len: .7, wid: .17, cover: 1.9, dir: () => 0 })); for (let i = 0; i < 24; i++) for (let j = 0; j < 5; j++) stroke([-1.8 + j * .9, .025, 6 - i * .8], [1, rr(-.02, .02), 0], [0, 1, 0], .95, .035, hex('#5a3a34'), o);
+  for (const s of [-1, 1]) { box(s * 2.25, .98, -8, .13, .1, 32, wood); box(s * 2.25, .6, -8, .08, .08, 32, wood); for (let i = 0; i < 14; i++) box(s * 2.25, 0, 6 - i * 2.2, .16, 1.12, .16, wood); }
+  for (const s of [-1, 1]) for (let i = 0; i < 6; i++) { const z = 1.6 - i * 3.3; lathe([s * 2.25, 1.1, z], .045, .04, 1.45, M('#2a2434', '#6a5460', { region: 4, len: .3, wid: .05 })); box(s * 2.05, 2.5, z, .5, .06, .06, M('#2a2434', '#6a5460', { region: 4, len: .2, wid: .05 })); chochin(s * 1.88, 2.13, z, 1.05, { region: 4 }); }
+  for (const [x, c] of [[-.8, '#ffe9a0'], [0, '#ffe9a0'], [.8, '#ffe9a0']]) for (let i = 0; i < 34; i++) { const a = i / 34 * 6.2832; stroke([x + Math.cos(a) * .34, .04, Math.sin(a) * .22], [-Math.sin(a) * 1.5, 0, Math.cos(a)], [0, 1, 0], .1, .045, hex(c), {}); } // 拍照要站的圓圈
+  for (const x of [-4.4, 4.4]) sakura(x, -1.4, -24.5, 3, 1.9); box(0, -1.6, -25, 14, 1.6, 2, M('#5a4a5a', '#b89a84', { region: 4, len: .7, wid: .22, cover: 1.5 }));
+}
+/* ゆき：紅色和服、白色短髮、米色披肩 */
+function buildYuki() {
+  const B = { region: 0, group: 4, len: .18, wid: .05 }, red = M('#8a2a34', '#e8705a', { ...B, k: .6 }), skin = M('#c98a62', '#fbd8b4', { ...B, k: .78, len: .1, wid: .04, cover: 3 }), hair = M('#a8a8b8', '#ffffff', { ...B, k: .7, len: .12, wid: .035, cover: 3 });
+  lathe([0, 0, 0], .2, .23, .85, red); lathe([0, .8, 0], .24, .2, .42, { ...red, sz: .8 }); lathe([0, .84, 0], .246, .246, .15, M('#2f5a5a', '#8ac4b0', { ...B, k: .6, tilt: 1.57 })); lathe([0, 1.02, 0], .3, .16, .26, M('#c8b48a', '#fff0cc', { ...B, k: .72, tilt: .4, sz: .85 }));
+  for (const s of [-1, 1]) { lathe([s * .25, .82, .09], .1, .075, .34, red); ball([s * .13, .88, .22], [.055, .055, .055], { ...skin, len: .08, wid: .035 }); }
+  ball([0, 1.44, 0], [.135, .16, .14], skin); ball([0, 1.53, -.05], [.165, .13, .15], hair); for (const s of [-1, 1]) { ball([s * .14, 1.42, -.03], [.05, .12, .09], hair); mark([s * .05, 1.45, .15], [1, s * -.3, 0], .055, .018, '#3a2430', B); mark([s * .085, 1.4, .135], [1, 0, 0], .045, .035, '#f2a08c', B); mark([s * .02, 1.375, .152], [1, s * .35, 0], .045, .017, '#b5483a', B); }
+  mark([0, 1.415, .155], [0, 1, 0], .04, .02, '#dea27c', B); for (let i = 0; i < 5; i++) { const a = i / 5 * 6.2832; mark([.13 + Math.cos(a) * .025, 1.6 + Math.sin(a) * .025, .1], [Math.cos(a), Math.sin(a), 0], .04, .03, '#f07a9a', B); }
+}
+function buildChochin() {
+  const g = { region: 0, group: 3 }, L = { region: 7, group: 3 }; chochin(0, 0, 0, 1.25, L); lathe([0, .34, 0], .13, .13, .08, M('#1c1a24', '#4a4858', { ...g, len: .1, wid: .03, cap: 1 })); lathe([0, -.42, 0], .12, .13, .07, M('#1c1a24', '#4a4858', { ...g, len: .1, wid: .03 })); lathe([0, .42, 0], .012, .012, .5, M('#1c1a24', '#4a4858', { ...g, len: .1, wid: .02 }));
+  for (let j = 0; j < 5; j++) for (let i = 0; i < 9; i++) { const a = i / 8 * 2.6 + .27, y = -.2 + j * .1, q = .25 * Math.sqrt(1 - (y / .36) ** 2) + .012; stroke([Math.cos(a) * q, y, Math.sin(a) * q], [-Math.sin(a), 0, Math.cos(a)], norm([Math.cos(a), 0, Math.sin(a)]), .09, .013, hex('#c8642a'), g); }
+  for (let i = 0; i < 90; i++) { const a = rnd() * 6.2832, q = .48 + Math.floor(rnd() * 3) * .13; stroke([Math.cos(a) * q, Math.sin(a) * q * 1.1, -.1], [-Math.sin(a), Math.cos(a), 0], [0, 0, 1], .17, .04, mix(hex('#fff0a0'), hex('#f59a3c'), (q - .45) * 3), L); }
+}
+/* 五十年前和今天的照片：人變老了，貓一模一樣 */
+function buildSnaps() {
+  const g = { region: 0, group: 6 };
+  for (const [x0, old] of [[-.31, 1], [.31, 0]]) {
+    const P = (x, y, l, w, c, t = 0, z = 0) => stroke([x0 + x, y, .05 + z + rnd() * .003], [Math.cos(t), Math.sin(t), 0], [0, 0, 1], l, w, hex(c), g);
+    quad([x0 - .285, -.36, 0], [.57, 0, 0], [0, .72, 0], M('#d8ccb0', '#fffaf0', { ...g, len: .12, wid: .045, k: .88, cover: 3 }));
+    for (let i = 0; i < 330; i++) { const y = rr(-.2, .3); P(rr(-.235, .235), y, .08, .032, (old ? (y > .08 ? ['#ecdcc0', '#fff0d8'] : ['#c4a070', '#d8b888']) : (y > .12 ? ['#f6a860', '#e8808a'] : y > 0 ? ['#7a5a9a', '#9a70a4'] : ['#c88a64', '#e8b080']))[i % 2]); }
+    for (const [x, c, c2, woman] of [[-.15, '#6a4a9a', '#9a7ac4', 1], [0, '#b8483a', '#e07a5a', 1], [.15, old ? '#3a5a7a' : '#b89a68', old ? '#6a8cb0' : '#e8d0a0', 0]]) {
+      const hair = old ? '#2a1e20' : '#f4f4f6';
+      for (let i = 0; i < 70; i++) { const y = rr(-.2, .03); P(x + rr(-1, 1) * (.04 + (.03 - y) * (woman ? .08 : .02)), y, .055, .02, i % 3 ? c : c2, 1.57, .004); }
+      for (let i = 0; i < 30; i++) { const a = rnd() * 6.2832, q = Math.sqrt(rnd()) * .033; P(x + Math.cos(a) * q, .075 + Math.sin(a) * q * 1.15, .028, .016, i % 3 ? '#f8dcb8' : '#eec49a', rnd() * 3, .008); }
+      for (let i = 0; i < 44; i++) { const a = rr(-.1, 3.24), q = rr(.7, 1.05); P(x + Math.cos(a) * .035 * q, .083 + Math.sin(a) * .034 * q, .03, .017, !old && !woman ? '#fff4d8' : hair, a + 1.57, .012); }
+      if (!old && !woman) for (let i = 0; i < 6; i++) P(x + rr(-.03, .03), .1, .06, .012, '#f4e4b8', 0, .016);
+      for (const k of [-1, 1]) P(x + k * .013, .075, .01, .008, '#2a1e20', 0, .018); P(x, .053, .02, .006, '#c24a3a', 0, .018);
+    }
+    // 三花貓：兩張照片畫的完全一樣
+    for (let i = 0; i < 34; i++) { const a = i * 2.4, q = Math.sqrt(i / 34) * .034; P(Math.cos(a) * q, -.1 + Math.sin(a) * q * 1.3, .026, .015, '#fffaf0', a, .016); } for (let i = 0; i < 16; i++) { const a = i * 2.4, q = Math.sqrt(i / 16) * .027; P(Math.cos(a) * q, -.04 + Math.sin(a) * q, .022, .013, '#fffaf0', a, .02); }
+    for (let i = 0; i < 6; i++) { P(.014 + i % 3 * .006, -.03 + i * .003, .018, .011, '#e88a34', 1, .025); P(-.02 + i % 3 * .005, -.11 + i * .005, .018, .011, '#3a3030', 1, .025); } P(.018, -.008, .022, .012, '#e88a34', 1.57, .026); P(-.018, -.008, .022, .012, '#3a3030', 1.57, .026); for (const k of [-1, 1]) P(k * .009, -.04, .007, .008, '#2b4a2a', 1.57, .03); P(0, -.066, .03, .01, '#d8321f', 0, .03);
+  }
+}
 const SCENES = [
   () => { buildCafe(); buildSky(STARS); buildWaiter(); buildGuest(); buildCups(); },
   () => {
@@ -1173,6 +1390,8 @@ const SCENES = [
   () => { buildCafe(); buildSky(NIGHT6); buildAgain(); buildWaiter(); buildRed(); buildCandle(); cup(0, 0, { group: 5 }); cup(0, 0, { group: 6 }); },
   () => { sun = norm([-.35, .75, .55]); buildTemple(); { const c = Math.cos(.6), k = Math.sin(.6), t = p => [c * p[0] - k * p[2], p[1], k * p[0] + c * p[2]]; moved(() => buildSky([[-.1, .68, .13]], TEMPLE), t); } buildGranny(); buildKen(); buildTicket(); buildEma(); },
   () => { sun = norm([-.4, .7, .6]); buildEki(); buildSky([[-.3, .66, .13]], EIGHT); buildGranny(); buildKen(); buildPage(); buildLastPage(); regroup(buildClerk, 5, 3); regroup(buildCat, 5, 0, -40); buildBullet(); },
+  () => { sun = norm([.35, .72, .6]); buildInari(); buildSky([[.24, .7, .13]], INSKY); buildGranny(); regroup(buildKen, 2, 1); buildMask(); buildStone(); buildMiko(); regroup(buildCat, 6, 0); },
+  () => { sun = norm([.3, .65, .65]); buildArashi(); buildSky([[.2, .33, .15]], DUSK); buildGranny(); regroup(buildKen, 2, 1); buildChochin(); buildYuki(); regroup(buildCat, 5, 0); buildSnaps(); },
 ];
 const build = n => {
   seed = 7 + n; strokes.length = tris.length = 0; lamps = [LAMP]; sun = null;
@@ -1235,7 +1454,7 @@ const state = {
   vis: [1, 1, 0, 0, 0], visTo: [1, 1, 0, 0, 0],
   actor: [[0, 0, 0, 0], [-.95, 0, 5.6, .15], [-3.6, .06, -6.5, .5], [3.1, 0, -.9, 0], [3.1, 0, -.9, 0]],
 };
-const NEWEST = 8; // 選單背景用最新的一幅
+const NEWEST = 10; // 選單背景用最新的一幅
 let scene = NEWEST;
 let draw = () => {}, upload = () => {}, P0 = 1, P5 = 1, shift = 0;
 const cam = { pos: [.9, 2.4, 12.5], at: [0, 3.2, 0], yaw: 0, pitch: 0, from: null, to: null, t: 1, dur: 1 };
@@ -1657,6 +1876,65 @@ function pay({ who, jp, zh, hint, need, low, high }) {
       if (sum === need) { if (!miss) firstTry++; acts.replaceChildren(); ok(); return; }
       const no = sum < need ? low : high; miss++; showLine(who, no[0], no[1], false, true); setHint(sum < need ? '錢不夠，再聽聽看。' : '拿太多了，再聽聽看。');
     }, 'go')); show();
+  });
+}
+/* 傳話：聽 who 說的話，把空格換成對的字，再告訴 to。parts 是字串或 { o: 選項, ok: 第幾個, no: 傳錯時 to 的反應 } */
+function relay({ who, jp, zh, to, hint, parts }) {
+  total++;
+  return new Promise(ok => {
+    let miss = 0;
+    showLine(who, jp, zh); setHint(hint);
+    const at = parts.map(p => p.o ? (p.ok + 1) % p.o.length : 0), word = (p, i) => p.o ? p.o[at[i]] : p;
+    const row = document.createElement('div'); row.className = 'relay jp'; row.lang = 'ja';
+    const paint = () => {
+      row.dataset.next = parts.findIndex((p, i) => p.o && at[i] !== p.ok);
+      row.replaceChildren(...parts.map((p, i) => {
+        if (p.o) { const b = button(ruby(esc(word(p, i))), () => { at[i] = (at[i] + 1) % p.o.length; paint(); }); b.dataset.i = i; return b; }
+        const e = document.createElement('span'); e.innerHTML = ruby(esc(p)); return e;
+      }));
+    };
+    paint();
+    acts.replaceChildren(row, button(`再聽${who}說一次`, () => { showLine(who, jp, zh); setHint(hint); }), button(`告訴${to}`, async () => {
+      const bad = parts.findIndex((p, i) => p.o && at[i] !== p.ok);
+      if (bad >= 0) { miss++; showLine(to, parts[bad].no[0], parts[bad].no[1], false, true); setHint(`有地方傳錯了。再聽${who}說一次，點格子換字。`); return; }
+      if (!miss) firstTry++;
+      const right = parts.map(word).join(''); acts.replaceChildren(); showLine('你', right, '', true); await spoken(1.2, right); ok();
+    }, 'go'));
+  });
+}
+/* 拍照：用日文指揮一個人站到地上的圓圈。g 是哪個人，to 是 [左右, 前後] 差幾步（正的是右、前），step 是一步多遠 */
+const POSES = [['もう少《すこ》し、右《みぎ》へ。', 1, 0], ['もう少《すこ》し、左《ひだり》へ。', -1, 0], ['もう少《すこ》し、前《まえ》へ。', 0, 1], ['もう少《すこ》し、後《うし》ろへ。', 0, -1]];
+function pose({ who, jp, zh, hint, g, name, to, step }) {
+  total++;
+  return new Promise(ok => {
+    let miss = 0, busy = false, [x, z] = to;
+    showLine(who, jp, zh); setHint(hint);
+    const box = document.createElement('div'); box.className = 'pair pose';
+    const mark = () => { box.dataset.next = x > 0 ? 0 : x < 0 ? 1 : z > 0 ? 2 : 3; }; mark();
+    box.append(...POSES.map(([t, dx, dz]) => { const b = button(ruby(t), async () => {
+      if (busy) return;
+      const X = x - dx, Z = z - dz; if (Math.abs(X) > 3 || Math.abs(Z) > 3) { setHint('再過去就要掉到河裡了，換一邊。'); return; }
+      busy = true; if (Math.abs(X) + Math.abs(Z) > Math.abs(x) + Math.abs(z)) miss++;
+      x = X; z = Z; mark(); const a = state.actor[g]; drift(g, [a[0] + dx * step, a[1], a[2] + dz * step, a[3]], .7);
+      showLine('你', `${name}、${t}`, '', true); await spoken(.8, t); busy = false;
+      if (!x && !z) { if (!miss) firstTry++; acts.replaceChildren(); ok(); }
+    }, 'jp'); b.lang = 'ja'; return b; }));
+    acts.replaceChildren(box);
+  });
+}
+/* 神社的籤櫃：聽號碼，打開對的抽屜。抽屜上只寫漢字數字 */
+const KAN = n => (n > 9 ? (n > 19 ? '一二三四五六七八九'[Math.floor(n / 10) - 1] : '') + '十' : '') + (n % 10 ? '一二三四五六七八九'[n % 10 - 1] : '');
+function drawer({ who, jp, zh, hint, need, list, no }) {
+  total++;
+  return new Promise(ok => {
+    let miss = 0;
+    showLine(who, jp, zh); setHint(hint);
+    const box = document.createElement('div'); box.className = 'drawers'; box.dataset.need = KAN(need);
+    box.append(...list.map(n => button(`<span lang="ja">${KAN(n)}</span>`, b => {
+      if (n === need) { if (!miss) firstTry++; b.classList.add('out'); box.querySelectorAll('button').forEach(x => { x.disabled = true; }); setTimeout(() => { acts.replaceChildren(); ok(); }, 700); return; }
+      miss++; b.disabled = true; showLine(who, no[0], no[1], false, true); setHint(`你開的是 ${n} 號，再聽聽看。`);
+    })));
+    acts.replaceChildren(box);
   });
 }
 /* 車站的時刻表。rows 是聽完選哪一班車；need 是聽廣播把月台號碼翻到對的，row 是那一班車，start 是一開始的號碼 */
@@ -2655,6 +2933,270 @@ const steps9 = [
   },
 ];
 const WORDS9 = [['八時半《はちじはん》', '八點半'], ['東京《とうきょう》行《い》き', '往東京'], ['十一番線《じゅういちばんせん》', '十一號月台'], ['入場券《にゅうじょうけん》', '月台票'], ['右《みぎ》の階段《かいだん》', '右邊的樓梯'], ['風《かぜ》', '風'], ['変《か》わりました', '改了、變了'], ['白《しろ》かった', '（那時）是白的'], ['初《はじ》めて', '第一次'], ['待《ま》ってください', '請等一下'], ['遅《おく》れました', '遲到了'], ['もらいました', '收到了']];
+/* ───────── 京都第四幅 ───────── */
+const IV = (k, a, b) => [IN(k, ...a).slice(0, 3), IN(k, ...b).slice(0, 3)];
+const V10 = {
+  wide: [[.2, 1.9, 13.4], [0, 3.2, 2]], talk: [[-.05, 1.55, 8.4], [-.05, 1.25, 4.4]], note: [[-2.3, 1.75, 4], [-2.5, 1.6, 2.3]], front: [[.9, 1.7, 11.6], [-.1, 3.7, 2]],
+  foxes: [[0, 1.85, 2.4], [0, 1.72, -4]], key: [[.75, 1.8, -.4], [1.3, 1.62, -2.6]], gate: [[.1, 2, 4.6], [0, 3, -8]],
+  shop: IV('shop', [.15, 1.85, 6.4], [0, 1.8, -1]), miko: IV('shop', [.1, 1.72, 1.9], [.05, 1.42, -2]), chest: IV('shop', [-1, 1.75, .3], [-1.45, 1.5, -2.8]),
+  path: IV('path', [.05, 1.65, 7.4], [0, 1.6, -4]), mask: IV('path', [0, 1.72, 2.6], [0, 1.4, .7]), fork: IV('path', [0, 1.7, -3.2], [0, 1.35, -8.4]), walk: IV('path', [0, 1.6, 4.6], [0, 1.75, -6]),
+  stone: IV('stone', [.1, 1.75, 3.2], [.1, 1.3, -1.4]), lift: IV('stone', [.62, 1.65, 1.2], [.72, 1.25, -.7]), old: IV('stone', [-.1, 1.8, 4.6], [0, 2.4, -3]),
+  bench: IV('top', [-.2, 1.65, 2.2], [-.25, .8, -1.4]), photo: IV('top', [-.68, 1.05, .35], [-.71, .82, -1]), three: IV('top', [.1, 1.65, 4.3], [.05, 1.25, 0]), come: IV('top', [0, 1.62, 3], [.02, 1.35, .3]), view: IV('top', [.2, 2.4, 5.6], [-.8, .4, -10]),
+  end: [[.3, 2, 13.8], [0, 3.7, 2]],
+};
+const MIKO = '巫女', HANA1 = [-.95, 0, 4.3, .25], KEN1 = [.85, 0, 4.2, -.25], KEN3 = IN('shop', 1.25, 0, .7, -2.7), HANA3 = IN('shop', -1.25, 0, .8, 2.7), HANA4 = IN('path', -.55, 0, 1.6, .2), KEN4 = IN('path', .5, 0, 1.2, -.2), HANA5 = IN('stone', -.95, 0, .3, .35), KEN5 = IN('stone', -1.7, 0, -.5, .5), HANA6 = IN('top', -.85, 0, .5, .25), KEN6 = IN('top', .85, 0, .4, -.25), MIKO3 = IN('shop', .05, 0, -1.9), MIKO6 = IN('top', .02, 0, .35), MASK = IN('path', 0, 1.42, .7), CAT4 = IN('path', -1.05, 0, -6.3, .4), CAT6 = IN('top', -1.75, 0, -.4, .5);
+const HIDE = [0, -9, 0, 0];
+const steps10 = [
+  async () => { // 1 大鳥居
+    fly(...V10.wide, .1);
+    await tap({ jp: '[四月《しがつ》|四月][八日《ようか》|八號]の[朝《あさ》|早上]です。[大《おお》きい|大的]、[赤《あか》い|紅色的][鳥居《とりい》|鳥居]の[前《まえ》|前面]に[来《き》ました|來了]。', zh: '四月八號早上。你來到紅色的大鳥居前面。', hint: '婆婆和健在鳥居下面，點他們走過去', places: [{ p: [0, 1.2, 4.3], name: '婆婆和健' }] });
+    fly(...V10.talk, 2.4); await wait(2);
+    await ask({ who: KEN, jp: 'おはようございます。[昨日《きのう》|昨天]は、[よく|好好地][寝《ね》ましたか|睡了嗎]。', zh: '早安。昨天睡得好嗎？', hint: '健在關心你。你昨晚睡得很好，怎麼回答？', choices: [
+      { t: 'はい、よく寝《ね》ました。' },
+      { t: 'はい、よく食《た》べました。', no: ['はは、[食《た》べました|吃了]か。[寝《ね》る|睡]ほうですよ。[よく|好好地]、[寝《ね》ましたか|睡了嗎]。', '哈哈，吃得很好啊。我是問睡覺喔，睡得好嗎？'] },
+      { t: 'はい、今《いま》、寝《ね》ます。', no: ['えっ、[今《いま》|現在]、[寝《ね》ます|要睡]か。[昨日《きのう》|昨天]の[夜《よる》|晚上]のことですよ。', '咦，現在要睡嗎？我是問昨天晚上喔。'] },
+    ] });
+    await line(GRAN, 'でも、[誰《だれ》も|（沒有）任何人]いませんね。…あ、[鳥居《とりい》|鳥居]に、[紙《かみ》|紙]があります。', '可是，沒有人在呢。……啊，鳥居上有一張紙。', '看那張紙');
+    fly(...V10.note, 1.8); await wait(1.2);
+    await ask({ who: '手紙', listen: 1, jp: '[鍵《かぎ》|鑰匙]を[持《も》って|拿著]いる[狐《きつね》|狐狸]の、[後《うし》ろ|後面]を[見《み》て|看]ください。', zh: '請看拿著鑰匙的狐狸後面。', hint: '紙條要你們去哪裡找？', choices: [
+      { t: '有鑰匙的狐狸後面', sys: 1 },
+      { t: '有鑰匙的狐狸下面', sys: 1, no: ['[下《した》|下面]じゃありません。[後《うし》ろ|後面]です。', '不是下面，是後面。'] },
+      { t: '門後面，要用鑰匙開', sys: 1, no: ['[鍵《かぎ》|鑰匙]は、[狐《きつね》|狐狸]が[持《も》って|拿著]います。[狐《きつね》|狐狸]の[後《うし》ろ|後面]です。', '鑰匙在狐狸那裡。是狐狸的後面。'] },
+    ] });
+    showLine(KEN, '[狐《きつね》|狐狸]は、[神様《かみさま》|神明]の[お使《つか》い|使者]です。[中《なか》|裡面]に、[たくさん|很多]いますよ。', '狐狸是神明的使者。裡面有很多喔。');
+    await restore(1, ...V10.front);
+  },
+  async () => { // 2 找狐狸
+    fly(...V10.foxes); await wait(1.8);
+    await tap({ who: GRAN, jp: '[鍵《かぎ》|鑰匙]の[狐《きつね》|狐狸]は、[どれ|哪一個]ですか。[私《わたし》|我]は、[目《め》|眼睛]が[悪《わる》い|不好]です。', zh: '拿鑰匙的狐狸是哪一隻？我眼睛不好。', hint: '每隻狐狸嘴裡咬的東西不一樣，點對的那隻', places: [
+      { p: [1.3, .45, -2.2], name: '右邊的狐狸' },
+      { p: [-1.3, .45, -2.2], name: '左邊的狐狸', no: ['それは、[玉《たま》|珠子、球]です。[丸《まる》い|圓的]ですね。[鍵《かぎ》|鑰匙]じゃありません。', '那是珠子，圓圓的。不是鑰匙。'] },
+      { p: [0, .8, -3.9], name: '中間的狐狸', no: ['それは、[お米《こめ》|米]です。[食《た》べ物《もの》|食物]ですね。[鍵《かぎ》|鑰匙]じゃありません。', '那是稻米，是食物。不是鑰匙。'] },
+    ] });
+    fly(...V10.key, 1.8); await wait(1.2);
+    await line('', '[狐《きつね》|狐狸]の[後《うし》ろ|後面]に、[小《ちい》さい|小的][紙《かみ》|紙]がありました。「おみくじを、[引《ひ》いて|抽]ください。」', '狐狸後面有一張小紙條：「請抽一張籤。」', '拿給他們看');
+    await ask({ who: GRAN, jp: 'あら、[おみくじ|神社的籤]。[いい|好的][こと|事情]が、[書《か》いて|寫]ありますよ。[あなた|你]も、[引《ひ》きますか|要抽嗎]。', zh: '哎呀，是籤。上面會寫著好事喔。你也要抽嗎？', hint: '你也想抽，怎麼回答？', choices: [
+      { t: 'はい、引《ひ》きたいです。' },
+      { t: 'はい、引《ひ》きました。', no: ['えっ、[もう|已經][引《ひ》きました|抽了]か。まだですよね。[引《ひ》きたい|想抽]ですか。', '咦，已經抽了嗎？還沒吧。你想抽嗎？'] },
+      { t: 'いいえ、弾《ひ》きません。ピアノは下手《へた》です。', no: ['ふふ、[ピアノ|鋼琴]じゃありませんよ。[おみくじ|籤]です。', '呵呵，不是彈鋼琴啦，是抽籤。（抽籤的「引く」和彈琴的「弾く」念起來一樣）'] },
+    ] });
+    showLine(KEN, 'じゃあ、[三人《さんにん》|三個人]で、[行《い》きましょう|走吧]。', '那我們三個人一起去吧。');
+    await restore(2, ...V10.gate);
+  },
+  async () => { // 3 抽籤
+    state.actor[1] = HANA3; state.actor[2] = KEN3; fly(...V10.shop, .1); await wait(1.4); fly(...V10.miko, 2); await wait(1.6);
+    await speak({ who: MIKO, jp: 'おはようございます。[何《なに》|什麼]に、[しますか|（決定）要]。', zh: '早安。請問需要什麼？', hint: '你要兩張籤：一張給婆婆，一張給自己（籤是 おみくじ）', best: 'おみくじを二《ふた》つ、ください。', good: /(みくじ|御籤|神籤|おみ).*([二2２]つ|ふたつ|二枚|2枚|にまい|[二2２]本|二回).*(ください|下さい|お願い|おねがい)/, want: /みくじ|御籤|神籤|ふたつ|[二2２]つ|[二2２]枚|にまい/, choices: [
+      { t: 'おみくじを二《ふた》つ、ください。' },
+      { t: 'おみくじを二人《ふたり》、ください。', no: ['[二人《ふたり》|兩個人]は、[人《ひと》|人]ですよ。[おみくじ|籤]は、[一《ひと》つ|一個]、[二《ふた》つ|兩個]です。', '「二人」是兩個人喔。籤要數一個、兩個。'] },
+      { t: 'おにぎりを二《ふた》つ、ください。', no: ['[おにぎり|飯糰]は、[ありません|沒有]。ここは、[神社《じんじゃ》|神社]ですよ。', '這裡沒有飯糰，這裡是神社喔。'] },
+    ] });
+    await line(MIKO, 'はい、[どうぞ|請]。この[箱《はこ》|箱子]を、[振《ふ》って|搖]ください。', '好的，請搖一搖這個籤筒。', '婆婆搖籤筒');
+    fly(...V10.chest, 1.6); await wait(.8);
+    await drawer({ who: MIKO, jp: '[三十八番《さんじゅうはちばん》|三十八號]です。', zh: '是三十八號。', hint: '聽號碼，幫婆婆打開對的抽屜', need: 38, list: [18, 28, 38, 33, 83, 31, 80, 48, 88], no: ['[三十八番《さんじゅうはちばん》|三十八號]です。[三十《さんじゅう》|三十]と、[八《はち》|八]です。', '是三十八號。三十和八。'] });
+    fly(...V10.miko, 1.4);
+    await ask({ who: GRAN, listen: 1, jp: '「[待《ま》ち人《びと》|在等的人]、[もう|已經][来《き》ました|來了]」。…[本当《ほんとう》|真的]ですね。', zh: '「等待的人，已經來了」。……真的呢。', hint: '婆婆的籤上寫什麼？', choices: [
+      { t: '她等的人已經來了', sys: 1 },
+      { t: '她等的人明天會來', sys: 1, no: ['[明日《あした》|明天]じゃありません。[もう|已經]、[来《き》ました|來了]よ。', '不是明天，已經來了喔。'] },
+      { t: '她等的人不會來', sys: 1, no: ['いいえ、[来《き》ました|來了]。[隣《となり》|旁邊]に、いますよ。', '不，他來了。就在我旁邊呢。'] },
+    ] });
+    await line(MIKO, 'つぎは、[あなた|你]です。[どうぞ|請]。', '接下來換你，請。', '搖籤筒');
+    fly(...V10.chest, 1.4); await wait(.6);
+    await drawer({ who: MIKO, jp: '[四十一番《よんじゅういちばん》|四十一號]です。', zh: '是四十一號。', hint: '聽號碼，打開你的抽屜', need: 41, list: [14, 41, 44, 47, 11, 40, 71, 21, 74], no: ['[四十一番《よんじゅういちばん》|四十一號]です。[四十《よんじゅう》|四十]と、[一《いち》|一]です。', '是四十一號。四十和一。'] });
+    await line('', '「[山《やま》|山]の[上《うえ》|上面]で、[大切《たいせつ》な|重要的][人《ひと》|人]に、[会《あ》います|見面]。」…[手紙《てがみ》|信]と[同《おな》じ|一樣的][字《じ》|字]です。', '「在山上，會見到重要的人。」……跟信上的字跡一樣。', '抬頭看山', true);
+    showLine(MIKO, '[山《やま》|山]の[上《うえ》|上面]は、[千本鳥居《せんぼんとりい》|千本鳥居]の[向《む》こう|另一邊]ですよ。', '要上山，就從千本鳥居穿過去喔。');
+    await restore(3, ...V10.shop);
+  },
+  async () => { // 4 千本鳥居
+    state.actor[1] = HANA4; state.actor[2] = KEN4; fly(...V10.path, .1); await wait(1);
+    await line(GRAN, 'わあ、[鳥居《とりい》|鳥居]が、[たくさん|很多]！ …あ、[お面《めん》|面具]が、[落《お》ちて|掉落]います。', '哇，好多鳥居！……啊，地上有面具。', '撿起面具');
+    fly(...V10.mask, 1.8); await wait(.5); state.visTo[1] = state.visTo[2] = 0; await line('', '[狐《きつね》|狐狸]の[お面《めん》|面具]に、[顔《かお》|臉]がありません。[言葉《ことば》|詞語]を[思《おも》い出《だ》す|想起來]と、[顔《かお》|臉]が[戻《もど》ります|回來]。', '狐狸面具沒有臉。想起詞語的話，臉就會回來。', '看面具', true);
+    await lanterns(3, false);
+    state.visTo[6] = state.visTo[1] = state.visTo[2] = 1; fly(...V10.fork, 1.8); await wait(1.4);
+    await tap({ who: KEN, jp: '[道《みち》|路]が、[二《ふた》つ|兩條]あります。[右《みぎ》|右邊]は、[長《なが》い|長的][道《みち》|路]です。[左《ひだり》|左邊]は、[短《みじか》い|短的][道《みち》|路]です。[足《あし》|腳]が[痛《いた》い|痛]ですから、[短《みじか》い|短的]ほうが、[いい|好]です。', zh: '有兩條路。右邊的路長，左邊的路短。我腳痛，走短的比較好。', hint: '健想走哪一條路？點那條路', places: [
+      { p: IN('path', -1.5, 1.2, -8.4).slice(0, 3), name: '左邊的路' },
+      { p: IN('path', 1.5, 1.2, -8.4).slice(0, 3), name: '右邊的路', no: ['[右《みぎ》|右邊]は、[長《なが》い|長的]ですよ。[足《あし》|腳]が、[痛《いた》い|痛]です。[短《みじか》い|短的][道《みち》|路]が、いいです。', '右邊很長喔。我腳痛，想走短的路。'] },
+    ] });
+    showLine(GRAN, 'ほら、[タマ|小玉（貓）]も、[左《ひだり》|左邊]にいますよ。', '你看，小玉也在左邊喔。');
+    await restore(4, ...V10.walk);
+  },
+  async () => { // 5 重輕石
+    state.visTo[6] = state.visTo[1] = state.visTo[2] = 0; fly(...V10.mask, .1); await lanterns(2, true);
+    state.visTo[1] = state.visTo[2] = 1;    state.actor[1] = HANA5; state.actor[2] = KEN5; fly(...V10.stone, .1); await wait(1);
+    await ask({ who: GRAN, listen: 1, jp: 'この[石《いし》|石頭]は、[面白《おもしろ》い|有趣的]ですよ。[お願《ねが》い|願望]をして、[石《いし》|石頭]を[持《も》ちます|拿起來]。[軽《かる》い|輕的]ときは、[お願《ねが》い|願望]が[叶《かな》います|實現]。', zh: '這塊石頭很有趣喔。先許願，再把石頭拿起來。覺得輕的話，願望就會實現。', hint: '什麼時候願望會實現？', choices: [
+      { t: '覺得石頭很輕的時候', sys: 1 },
+      { t: '覺得石頭很重的時候', sys: 1, no: ['[重《おも》い|重的]ときは、[だめ|不行]です。[軽《かる》い|輕的]ときですよ。', '覺得重就不行。是輕的時候喔。'] },
+      { t: '把石頭帶回家的時候', sys: 1, no: ['ふふ、[家《いえ》|家]へ、[持《も》って|拿]帰《かえ》りませんよ。ここで、[持《も》ちます|拿起來]。', '呵呵，不能帶回家啦。在這裡拿起來就好。'] },
+    ] });
+    fly(...V10.lift, 1.6); await line('', '[お願《ねが》い|願望]を、[一《ひと》つ|一個]、[考《かんが》えて|想]ください。', '請在心裡想一個願望。', '把石頭拿起來');
+    drift(4, IN('stone', .75, 1.2, -.45), 1.6); await wait(1.7);
+    await ask({ who: KEN, jp: '[どう|怎麼樣]ですか。', zh: '怎麼樣？', hint: '石頭比你想的還要輕，怎麼說？', choices: [
+      { t: '軽《かる》いです！' },
+      { t: '重《おも》いです！', no: ['えっ、[重《おも》い|重的]ですか。でも、[楽《らく》に|輕鬆地]、[持《も》って|拿著]いますよ。', '咦，很重嗎？可是你拿得很輕鬆啊。'] },
+      { t: '安《やす》いです！', no: ['はは、この[石《いし》|石頭]は、[売《う》って|賣]いませんよ。', '哈哈，這塊石頭沒有在賣喔。（安い 是「便宜」）'] },
+    ] });
+    drift(4, STONE, 1); showLine(GRAN, '[私《わたし》|我]の[お願《ねが》い|願望]は、[もう|已經]、[叶《かな》いました|實現了]。', '我的願望，已經實現了。');
+    await restore(5, ...V10.old);
+  },
+  async () => { // 6 山頂：照片裡的第三個人
+    state.actor[4] = STONE; state.actor[1] = HANA6; state.actor[2] = KEN6; state.actor[6] = CAT6; fly(...V10.bench, .1); state.visTo[1] = state.visTo[2] = 0; await wait(.8);
+    await line('', '[山《やま》|山]の[上《うえ》|上面]に[着《つ》きました|到了]。[誰《だれ》も|（沒有）任何人]いません。[写真《しゃしん》|照片]と、[いなりずし|豆皮壽司]が[三《みっ》つ|三個]、あります。', '到山上了，沒有人在。有一張照片，還有三個豆皮壽司。', '拿起照片');
+    fly(...V10.photo, 1.6); await wait(1);
+    await ask({ who: KEN, listen: 1, jp: '[五十年前《ごじゅうねんまえ》|五十年前]の[写真《しゃしん》|照片]です！ [左《ひだり》|左邊]は、[はなさん|はな]。[右《みぎ》|右邊]は、[私《わたし》|我]。[真《ま》ん中《なか》|正中間]は…[友《とも》だち|朋友]の、[ゆきさん|ゆき（人名）]です。', zh: '是五十年前的照片！左邊是はな，右邊是我，中間是……我們的朋友ゆき。', hint: '抱著貓、站在中間的人是誰？', choices: [
+      { t: '他們的朋友ゆき', sys: 1 },
+      { t: '年輕時的婆婆はな', sys: 1, no: ['[はなさん|はな]は、[左《ひだり》|左邊]です。[真《ま》ん中《なか》|正中間]は、[ゆきさん|ゆき]です。', 'はな在左邊。中間是ゆき。'] },
+      { t: '健的妹妹', sys: 1, no: ['[妹《いもうと》|妹妹]じゃありません。[友《とも》だち|朋友]です。', '不是妹妹，是朋友。'] },
+    ] });
+    state.visTo[1] = state.visTo[2] = 1; fly(...V10.three, 1.8); await wait(1);
+    await line(GRAN, '[ゆきさん|ゆき]は、[字《じ》|字]が、とても[きれい|漂亮]でした。…この[手紙《てがみ》|信]の[字《じ》|字]です！', 'ゆき的字非常漂亮。……就是這封信的字！', '有人跑上來了');
+    state.actor[5] = MIKO6; fly(...V10.come, 1.8); await wait(1.4);
+    await speak({ who: MIKO, jp: 'あ、[みなさん|各位]！ [間《ま》に合《あ》いました|趕上了]！', zh: '啊，各位！趕上了！', hint: '問巫女：ゆき在哪裡？', best: 'ゆきさんは、どこですか。', good: /(ゆき|雪|由紀|由起|有希|幸|ユキ|行き|優希|友紀).*(どこ|何処|どちら)/, want: /どこ|何処|どちら|ゆき|雪|ユキ|由紀|幸/, choices: [
+      { t: 'ゆきさんは、どこですか。' },
+      { t: 'ゆきさんは、いつですか。', no: ['[いつ|什麼時候]？ [時間《じかん》|時間]ですか。[場所《ばしょ》|地方]は、「[どこ|哪裡]」ですよ。', '什麼時候？你要問時間嗎？問地方要用「どこ」喔。'] },
+      { t: 'ゆきさんは、いくらですか。', no: ['ええっ、[人《ひと》|人]は、[売《う》って|賣]いませんよ。', '咦，人是不賣的喔。（いくら 是「多少錢」）'] },
+    ] });
+    await ask({ who: MIKO, listen: 1, jp: 'さっき、[帰《かえ》りました|回去了]。「[今日《きょう》|今天]、[私《わたし》の|我的][孫《まご》|孫子、孫女]が、[来《き》ます|會來]」と[言《い》いました|說了]。', zh: '她剛才回去了。她說：「今天，我的孫子（孫女）會來。」', hint: 'ゆき說今天誰會來？', choices: [
+      { t: '她的孫子或孫女', sys: 1 },
+      { t: '她的兒子', sys: 1, no: ['[息子《むすこ》|兒子]じゃありません。[孫《まご》|孫子、孫女]です。[子《こ》ども|孩子]の、[子《こ》ども|孩子]です。', '不是兒子，是「孫」。孩子的孩子。'] },
+      { t: '她自己今天會再來', sys: 1, no: ['[ゆきさん|ゆき]は、[帰《かえ》りました|回去了]。[来《く》る|來]のは、[孫《まご》|孫子、孫女]です。', 'ゆき回去了。會來的是她的孫輩。'] },
+    ] });
+    fly(...V10.three, 1.8); await wait(1);
+    await line(GRAN, '[孫《まご》|孫子、孫女]？ [私《わたし》|我]は、[違《ちが》います|不是]よ。', '孫子？不是我喔。', '看健');
+    await line(KEN, '[私《わたし》も|我也]、[違《ちが》います|不是]。…[じゃあ|那麼]。', '也不是我。……那麼。', '他們一起看著你');
+    state.visTo[6] = 1;
+    await line(MIKO, 'これ、[ゆきさん|ゆき]からです。[あなた|你]に。', '這是ゆき給的，要給你。', '打開信');
+    showLine('手紙', '[今日《きょう》|今天]の[夕方《ゆうがた》|傍晚]、[嵐山《あらしやま》|嵐山]の[橋《はし》|橋]で、[待《ま》って|等]います。[おばあちゃん|奶奶、外婆]より。', '今天傍晚，我在嵐山的橋上等你。奶奶 上', false, true);
+    await restore(6, ...V10.view);
+  },
+];
+const WORDS10 = [['よく寝《ね》ました', '睡得很好'], ['鍵《かぎ》', '鑰匙'], ['狐《きつね》の後《うし》ろ', '狐狸後面'], ['三十八番《さんじゅうはちばん》', '三十八號'], ['四十一番《よんじゅういちばん》', '四十一號'], ['もう来《き》ました', '已經來了'], ['短《みじか》い道《みち》', '短的路'], ['軽《かる》い／重《おも》い', '輕的／重的'], ['写真《しゃしん》', '照片'], ['真《ま》ん中《なか》', '正中間'], ['孫《まご》', '孫子、孫女'], ['夕方《ゆうがた》', '傍晚']];
+/* ───────── 京都第五幅 ───────── */
+const AV = (k, a, b) => [AR(k, ...a).slice(0, 3), AR(k, ...b).slice(0, 3)];
+const V11 = {
+  wide: AV('grove', [.1, 1.9, 9.4], [0, 2.5, -4]), talk: AV('grove', [0, 1.6, 6.6], [0, 1.4, 1]), grove: AV('grove', [.2, 1.5, 7.6], [0, 3, -3]),
+  bank: [[0, 1.9, 10.4], [0, 1.9, -8]], three: [[0, 1.7, 1.6], [0, 2.1, -8]], red: [[1.3, 2, -1.6], [1.75, 2.35, -8]], river: [[-.2, 2.4, 11.4], [.3, 2.7, -8]],
+  meet: AV('deck', [.05, 1.6, 2.3], [0, 1.25, -1]), hana: AV('deck', [-.2, 1.62, -2.2], [-.5, 1.3, -5]), ken: AV('deck', [.2, 1.72, -2.2], [.5, 1.4, -5]), deck: AV('deck', [.1, 2.1, 5.4], [-.1, 1.7, -5]),
+  lamp: AV('deck', [0, 1.7, 3.6], [0, 1.65, 1.6]), truth: AV('deck', [0, 1.62, 3.6], [0, 1.2, 0]), cat: AV('deck', [.2, 1, 3.3], [.05, .72, .9]), hills: AV('deck', [0, 2.3, 6.4], [0, 2.6, -8]),
+  pose: AV('deck', [0, 1.75, 4.5], [0, 1, -.4]), dusk: AV('deck', [0, 1.9, 5.6], [-.3, 2.5, -6]),
+  snaps: AV('deck', [0, 1.56, 3.15], [0, 1.52, 1.5]), end: AV('deck', [0, 1.9, 5.2], [-.3, 2.2, -6]),
+};
+const YUKI = 'ゆき', HANAG = AR('grove', -.6, 0, 2.6, .2), KENG = AR('grove', .6, 0, 2.3, -.2), HANAB = [-1.15, 0, 5.6, 2.8], KENB = [1.15, 0, 5.5, -2.8], HANAD = AR('deck', -.55, 0, -5, .1), KEND = AR('deck', .55, 0, -5, -.1), YUKID = AR('deck', 0, 0, -.6), HANAT = AR('deck', -.8, 0, 0, .2), KENT = AR('deck', .8, 0, 0, -.2), YUKIT = AR('deck', 0, 0, 0), HANAP = AR('deck', -1.7, 0, 0, .1), KENP = AR('deck', .8, 0, -1.9, -.1), LAMP5 = AR('deck', 0, 1.72, 1.6), CATD = AR('deck', .1, 0, 1, .1), SNAP = AR('deck', 0, 1.52, 1.5);
+const shutter = () => { const f = document.createElement('div'); f.id = 'flash'; document.body.append(f); setTimeout(() => f.remove(), 1000); };
+const steps11 = [
+  async () => { // 1 竹林
+    fly(...V11.wide, .1);
+    await tap({ jp: '[四月《しがつ》|四月][八日《ようか》|八號]の[夕方《ゆうがた》|傍晚]です。[嵐山《あらしやま》|嵐山]の[竹《たけ》|竹子]の[道《みち》|路]に[来《き》ました|來了]。', zh: '四月八號傍晚。你來到嵐山的竹林小路。', hint: '婆婆和健在前面，點他們走過去', places: [{ p: AR('grove', 0, .5, 2.6).slice(0, 3), name: '婆婆和健' }] });
+    fly(...V11.talk, 2.2); await wait(1.8);
+    await ask({ who: KEN, listen: 1, jp: '[今《いま》|現在]、[五時《ごじ》|五點]です。[六時《ろくじ》|六點]に、[暗《くら》く|暗]なります。あと、[一時間《いちじかん》|一小時]ですね。', zh: '現在五點。六點天就黑了，還有一個小時。', hint: '離天黑還有多久？', choices: [
+      { t: '一個小時', sys: 1 },
+      { t: '五個小時', sys: 1, no: ['[五時《ごじ》|五點]は、[今《いま》|現在]の[時間《じかん》|時間]です。あと、[一時間《いちじかん》|一小時]です。', '五點是現在的時間。還有一個小時。'] },
+      { t: '六個小時', sys: 1, no: ['いいえ、[六時《ろくじ》|六點]に、[暗《くら》く|暗]なります。[六時間《ろくじかん》|六小時]じゃありません。', '不是，是六點會天黑，不是六個小時。'] },
+    ] });
+    await ask({ who: GRAN, jp: 'たくさん[歩《ある》きましたね|走了路呢]。ちょっと、[休《やす》みますか|要休息嗎]。', zh: '走了好多路呢。要稍微休息一下嗎？', hint: '你不累，想快點見到奶奶，怎麼回答？', choices: [
+      { t: 'いいえ、大丈夫《だいじょうぶ》です。' },
+      { t: 'はい、昨日《きのう》、休《やす》みました。', no: ['[昨日《きのう》|昨天]じゃなくて、[今《いま》|現在]ですよ。[今《いま》|現在]、[休《やす》みますか|要休息嗎]。', '不是問昨天，是問現在喔。現在要休息嗎？'] },
+      { t: 'いいえ、休《やす》みは土曜日《どようび》です。', no: ['ふふ、お[休《やす》み|休假]の[日《ひ》|日子]じゃありませんよ。ここで、[座《すわ》りますか|要坐嗎]。', '呵呵，不是問哪天放假啦。要不要在這裡坐一下？'] },
+    ] });
+    showLine(GRAN, '[元気《げんき》|有精神]ですね。…あ、[川《かわ》|河]の[音《おと》|聲音]が、[聞《き》こえます|聽得見]。[橋《はし》|橋]は、もう[近《ちか》い|近的]ですよ。', '真有精神。……啊，聽得見河水的聲音。橋已經很近了。');
+    await restore(1, ...V11.grove);
+  },
+  async () => { // 2 橋上的紅傘
+    state.actor[1] = HANAB; state.actor[2] = KENB; fly(...V11.bank, .1); await wait(1.2);
+    await line(KEN, '[橋《はし》|橋]の[上《うえ》|上面]に、[人《ひと》|人]が、[三人《さんにん》|三個人]います。[ゆきさん|ゆき（人名）]は、どの[人《ひと》|人]でしょう。', '橋上有三個人。哪一位是ゆき呢？', '走近一點看');
+    fly(...V11.three, 1.8); await wait(1.4);
+    await tap({ who: GRAN, jp: '[ゆきさん|ゆき]は、[赤《あか》い|紅色的][傘《かさ》|傘]が、[大好《だいす》き|最喜歡]でした。[帽子《ぼうし》|帽子]は、[好《す》き|喜歡]じゃありませんでした。', zh: 'ゆき最喜歡紅色的傘，不喜歡帽子。', hint: '哪一位是ゆき？點那個人下面', places: [
+      { p: [1.75, .1, -6.6], name: '右邊的人' },
+      { p: [-1.75, .1, -6.6], name: '左邊的人', no: ['あの[傘《かさ》|傘]は、[青《あお》い|藍色的]ですね。[赤《あか》い|紅色的][傘《かさ》|傘]ですよ。', '那把傘是藍色的。是紅色的傘喔。'] },
+      { p: [0, .1, -6.6], name: '中間的人', no: ['あの[人《ひと》|人]は、[帽子《ぼうし》|帽子]です。[傘《かさ》|傘]は、ありません。', '那個人戴的是帽子，沒有傘。'] },
+    ] });
+    fly(...V11.red, 1.8); await wait(1.4);
+    await speak({ who: KEN, jp: '[遠《とお》い|遠的]ですね。[大《おお》きい|大的][声《こえ》|聲音]で、[呼《よ》んで|叫]ください。', zh: '有點遠呢。請大聲叫她。', hint: '她是你的奶奶，大聲叫她！', best: 'おばあちゃん！', good: /お?(ばあ|婆|祖母)(ちゃん|さん|さま)?/, want: /ばあ|婆|祖母|ばーちゃん|バー/, choices: [
+      { t: 'おばあちゃん！' },
+      { t: 'おじいちゃん！', no: ['えっ、[おじいちゃん|爺爺]は、[男《おとこ》の人《ひと》|男人]ですよ。', '咦，おじいちゃん是爺爺，是男生喔。'] },
+      { t: 'おかあさん！', no: ['[お母《かあ》さん|媽媽]じゃなくて、[お母《かあ》さん|媽媽]の、お[母《かあ》さん|媽媽]ですね。', '不是媽媽，是媽媽的媽媽喔。'] },
+    ] });
+    showLine(GRAN, 'あ、[手《て》|手]を[振《ふ》って|揮]います。[ゆきさん|ゆき]です！ [行《い》きましょう|走吧]。', '啊，她在揮手。是ゆき！我們走吧。');
+    await restore(2, ...V11.river);
+  },
+  async () => { // 3 傳話
+    state.actor[1] = HANAD; state.actor[2] = KEND; state.actor[4] = YUKID; state.visTo[4] = 1; fly(...V11.meet, .1); await wait(1.4);
+    await line(YUKI, 'よく[来《き》ました|來了]ね。[大《おお》きく|（長）大]なりましたね。', '你來啦。長這麼大了。', '走到奶奶旁邊');
+    await line(YUKI, '[風《かぜ》|風]が[強《つよ》い|強的]です。[二人《ふたり》|兩個人]の[声《こえ》|聲音]が、[聞《き》こえません|聽不見]。[何《なん》と|（說了）什麼]、[言《い》いましたか|說了嗎]。', '風好大，我聽不見他們兩個的聲音。他們說了什麼？', '幫他們傳話');
+    fly(...V11.hana, 1.6); await wait(1);
+    await relay({ who: GRAN, to: YUKI, jp: '[手紙《てがみ》|信]を、[三日前《みっかまえ》|三天前]に、[読《よ》みました|讀了]！', zh: '那封信，我三天前讀了！', hint: '點黃色格子換字，把婆婆的話告訴ゆき', parts: [
+      { o: ['はなさん', '健《けん》さん'], ok: 0, no: ['[健《けん》さん|健]？ [今《いま》|現在]の[声《こえ》|聲音]は、[女《おんな》の人《ひと》|女人]でしたよ。', '健？剛才的聲音是女生喔。'] }, 'は、「手紙《てがみ》を、',
+      { o: ['三日前《みっかまえ》', '三年前《さんねんまえ》', '三時間前《さんじかんまえ》'], ok: 0, no: ['[本当《ほんとう》|真的]ですか。いつですか。もう[一度《いちど》|一次]、[聞《き》いて|聽、問]ください。', '真的嗎？是什麼時候？請再聽一次。'] }, 'に、',
+      { o: ['読《よ》みました', '書《か》きました', '買《か》いました'], ok: 0, no: ['えっ？ [手紙《てがみ》|信]を[書《か》いた|寫了]のは、[私《わたし》|我]ですよ。', '咦？寫信的是我耶。'] }, '」と、言《い》いました。',
+    ] });
+    fly(...V11.meet, 1.4); await wait(.8);
+    await line(YUKI, '[三日前《みっかまえ》|三天前]！？ [五十年前《ごじゅうねんまえ》|五十年前]の[手紙《てがみ》|信]ですよ。…[健《けん》さん|健]は？', '三天前！？那是五十年前的信耶。……那健呢？', '聽健說');
+    fly(...V11.ken, 1.6); await wait(1);
+    await relay({ who: KEN, to: YUKI, jp: '[毎年《まいとし》|每年]、[お寺《てら》|寺廟]で、[待《ま》ちました|等了]！', zh: '我每年都在寺廟等！', hint: '點黃色格子換字，把健的話告訴ゆき', parts: [
+      '健《けん》さんは、「',
+      { o: ['毎年《まいとし》', '毎日《まいにち》', '毎朝《まいあさ》'], ok: 0, no: ['えっ、そんなに？ [一年《いちねん》|一年]に、[何回《なんかい》|幾次]ですか。もう[一度《いちど》|一次]、[聞《き》いて|聽、問]ください。', '咦，有那麼常？一年幾次呢？請再聽一次。'] }, '、',
+      { o: ['お寺《てら》', '駅《えき》', '橋《はし》'], ok: 0, no: ['あら、そこですか。[手紙《てがみ》|信]には、「[清水寺《きよみずでら》|清水寺]」と[書《か》きました|寫了]よ。', '哎呀，在那裡嗎？我信上寫的是「清水寺」喔。'] }, 'で、',
+      { o: ['待《ま》ちました', '食《た》べました', '寝《ね》ました'], ok: 0, no: ['ふふ、[本当《ほんとう》|真的]ですか。[健《けん》さん|健]は、[面白《おもしろ》い|有趣的][人《ひと》|人]ですね。', '呵呵，真的嗎？健真是個有趣的人。'] }, '」と、言《い》いました。',
+    ] });
+    fly(...V11.meet, 1.4); await wait(.8);
+    showLine(YUKI, '[五十年《ごじゅうねん》|五十年]も…。[二人《ふたり》|兩個人]に、[謝《あやま》りたい|想道歉]です。', '五十年啊……。我想跟他們兩個道歉。');
+    await restore(3, ...V11.deck);
+  },
+  async () => { // 4 點燈籠、五十年前的事
+    state.actor[1] = HANAT; state.actor[2] = KENT; state.actor[4] = YUKIT; fly(...V11.truth, .1); await wait(1);
+    await line(YUKI, '[暗《くら》く|暗]なりましたね。[提灯《ちょうちん》|燈籠]に、[火《ひ》|火]を[つけて|點（火）]ください。[言葉《ことば》|詞語]を[思《おも》い出《だ》す|想起來]と、[明《あか》るく|亮]なります。', '天色暗了。請把燈籠點亮。想起詞語，燈籠就會亮起來。', '點燈籠', true);
+    state.visTo[1] = state.visTo[2] = state.visTo[4] = 0; fly(...V11.lamp, 1.4); await lanterns(3, false);
+    state.visTo[1] = state.visTo[2] = state.visTo[4] = 1; fly(...V11.truth, 1.6); await wait(1.2);
+    await ask({ who: YUKI, listen: 1, jp: '[五十年前《ごじゅうねんまえ》|五十年前]、[二人《ふたり》|兩個人]は、[好《す》き|喜歡]でした。でも、[言《い》いません|不說]でした。だから、[私《わたし》|我]が、[手紙《てがみ》|信]を[書《か》きました|寫了]。', zh: '五十年前，他們兩個互相喜歡，但是都沒說。所以，我寫了信。', hint: 'ゆき為什麼要寫信？', choices: [
+      { t: '兩個人互相喜歡，卻都不說', sys: 1 },
+      { t: '兩個人吵架了，不說話', sys: 1, no: ['けんかじゃありません。[二人《ふたり》|兩個人]は、[好《す》き|喜歡]でしたよ。', '不是吵架。他們兩個互相喜歡喔。'] },
+      { t: '兩個人請她幫忙寫', sys: 1, no: ['いいえ、[二人《ふたり》|兩個人]は、[知《し》りません|不知道]でした。[私《わたし》|我]が、[一人《ひとり》|一個人]で、[書《か》きました|寫了]。', '不是，他們不知道。是我一個人寫的。'] },
+    ] });
+    state.visTo[1] = state.visTo[2] = state.visTo[4] = 0; fly(...V11.lamp, 1.4); await lanterns(2, true);
+    state.visTo[1] = state.visTo[2] = state.visTo[4] = 1; fly(...V11.truth, 1.6); await wait(1.2);
+    await ask({ who: YUKI, listen: 1, jp: '[健《けん》さん|健]の[手紙《てがみ》|信]は、[私《わたし》|我]が[渡《わた》しました|交給（人）]。でも、[はなさん|はな]の[手紙《てがみ》|信]は、[タマ|小玉（貓）]に、[お願《ねが》い|拜託]しました。', zh: '健的信是我親手交給他的。可是はな的信，我拜託タマ去送。', hint: '是誰負責送信給はな？', choices: [
+      { t: '貓', sys: 1 },
+      { t: 'ゆき自己', sys: 1, no: ['[私《わたし》|我]は、[健《けん》さん|健]に、[渡《わた》しました|交給（人）]。[はなさん|はな]は、[タマ|小玉（貓）]です。', '我是交給健。はな那封是タマ送的。'] },
+      { t: '健', sys: 1, no: ['[健《けん》さん|健]じゃありません。[タマ|小玉（貓）]です。[猫《ねこ》|貓]ですよ。', '不是健，是タマ，是貓喔。'] },
+    ] });
+    state.visTo[5] = 1; fly(...V11.cat, 1.6); await wait(1);
+    showLine(GRAN, '[タマ|小玉（貓）]！ [五十年《ごじゅうねん》|五十年]、[かかりました|花了（時間）]ね。', 'タマ！你送了五十年呢。');
+    await restore(4, ...V11.hills);
+  },
+  async () => { // 5 拍照
+    state.actor[1] = HANAP; state.actor[2] = KENP; state.actor[4] = YUKIT; fly(...V11.pose, .1); await wait(1);
+    await line(YUKI, 'もう[一度《いちど》|一次]、[三人《さんにん》|三個人]で、[写真《しゃしん》|照片]を[撮《と》りたい|想拍]です。[お願《ねが》い|拜託]します。', '我們三個人想再拍一次照片，拜託你了。', '拿起相機');
+    await pose({ who: GRAN, jp: '[私《わたし》|我]は、ここで、[いい|好]ですか。', zh: '我站這裡可以嗎？', hint: '叫婆婆站到圓圈裡。左右看畫面的方向', g: 1, name: 'はなさん', to: [2, 0], step: .45 });
+    await pose({ who: KEN, jp: '[私《わたし》|我]は、[どう|怎麼樣]ですか。', zh: '那我呢？', hint: '健站太遠了，也叫他站到圓圈裡', g: 2, name: '健《けん》さん', to: [0, 2], step: .95 });
+    await speak({ who: YUKI, jp: 'これで、[いい|好]ですか。', zh: '這樣可以嗎？', hint: '大家表情都很緊張，請他們笑一個', best: 'はい、笑《わら》ってください。', good: /(笑|わら)っ?て.*(ください|下さい)|チーズ/, want: /笑|わら|チーズ|スマイル/, choices: [
+      { t: 'はい、笑《わら》ってください。' },
+      { t: 'はい、洗《あら》ってください。', no: ['えっ、[何《なに》|什麼]を、[洗《あら》いますか|洗]。ふふ、「[笑《わら》って|笑]」ですね。', '咦，要洗什麼？呵呵，你是要說「笑って」吧。（笑う 是笑，洗う 是洗）'] },
+      { t: 'はい、帰《かえ》ってください。', no: ['もう[帰《かえ》りますか|要回去嗎]。[写真《しゃしん》|照片]が、まだですよ。', '已經要回去了嗎？照片還沒拍耶。'] },
+    ] });
+    shutter(); await wait(.6);
+    showLine(KEN, 'はは、[五十年《ごじゅうねん》|五十年]ぶりですね。', '哈哈，隔了五十年呢。');
+    await restore(5, ...V11.dusk);
+  },
+  async () => { // 6 兩張照片
+    state.visTo[1] = state.visTo[2] = state.visTo[4] = 0; state.visTo[6] = 1; fly(...V11.snaps, .1); await wait(1.2);
+    await line('', '[写真《しゃしん》|照片]が、[できました|完成了]。[左《ひだり》|左邊]は、[五十年前《ごじゅうねんまえ》|五十年前]。[右《みぎ》|右邊]は、[今日《きょう》|今天]です。', '照片好了。左邊是五十年前，右邊是今天。', '比比看');
+    await ask({ who: KEN, jp: '[私《わたし》たち|我們]は、[年《とし》を取《と》りました|老了]。でも…[あれ|咦]？ [一《ひと》つ|一個]だけ、[同《おな》じ|一樣的]ですね。', zh: '我們都老了。可是……咦？只有一個地方一樣。', hint: '看看兩張照片，什麼完全沒有變？', choices: [
+      { t: '猫《ねこ》が、同《おな》じです。' },
+      { t: '髪《かみ》が、同《おな》じです。', no: ['いいえ、[髪《かみ》|頭髮]は、[白《しろ》く|白]なりましたよ。', '不，頭髮已經變白了喔。'] },
+      { t: '空《そら》が、同《おな》じです。', no: ['[空《そら》|天空]は、[違《ちが》います|不一樣]。[今日《きょう》|今天]は、[夕方《ゆうがた》|傍晚]です。', '天空不一樣，今天是傍晚。'] },
+    ] });
+    state.visTo[1] = state.visTo[2] = state.visTo[4] = 1; state.visTo[6] = 0; fly(...V11.cat, 1.8); await wait(1.4);
+    await line(GRAN, '[タマ|小玉（貓）]は、[何歳《なんさい》|幾歲]ですか。…あ、[首《くび》|脖子]に、[切符《きっぷ》|車票]があります。', 'タマ到底幾歲？……啊，脖子上有一張車票。', '拿下車票');
+    await ask({ who: '手紙', listen: 1, jp: '[明日《あした》|明天]の[朝《あさ》|早上]、[十時《じゅうじ》|十點]。[奈良《なら》|奈良][行《い》き|往]。[一人《ひとり》と|一個人和][一匹《いっぴき》|一隻]。', zh: '明天早上十點，往奈良。一個人和一隻。', hint: '這張車票是給誰的？', choices: [
+      { t: '一個人和一隻動物', sys: 1 },
+      { t: '兩個人', sys: 1, no: ['[二人《ふたり》|兩個人]じゃありません。[一人《ひとり》と|一個人和]、[一匹《いっぴき》|一隻]です。', '不是兩個人。是一個人和一隻。'] },
+      { t: '四個人', sys: 1, no: ['[四人《よにん》|四個人]じゃありません。[一匹《いっぴき》|一隻]は、[猫《ねこ》|貓]や[犬《いぬ》|狗]です。', '不是四個人。「一匹」是數貓、狗這類動物。'] },
+    ] });
+    fly(...V11.truth, 1.8); await wait(1.2);
+    await line(YUKI, '[私《わたし》|我]は、[書《か》いて|寫]いません。これは、[私《わたし》の|我的][字《じ》|字]じゃありません。', '這不是我寫的。這不是我的字。', '看タマ');
+    showLine('', '[タマ|小玉（貓）]は、[あなた|你]を[見《み》て|看]、「にゃあ」と[言《い》いました|說了]。', 'タマ看著你，叫了一聲「喵」。');
+    await restore(6, ...V11.dusk);
+  },
+];
+const WORDS11 = [['夕方《ゆうがた》', '傍晚'], ['あと一時間《いちじかん》', '還有一小時'], ['大丈夫《だいじょうぶ》です', '沒關係、不用'], ['赤《あか》い傘《かさ》', '紅色的傘'], ['三日前《みっかまえ》', '三天前'], ['毎年《まいとし》', '每年'], ['〜と言《い》いました', '說了〜（傳話）'], ['もう少《すこ》し右《みぎ》へ', '再往右一點'], ['前《まえ》へ／後《うし》ろへ', '往前／往後'], ['笑《わら》ってください', '請笑一個'], ['一人《ひとり》と一匹《いっぴき》', '一個人和一隻'], ['切符《きっぷ》', '車票']];
 // 加一幅時，app.js 的 GAME_PAINTINGS 也要加一筆，主 App 的畫廊才看得到
 const NIGHTS = [
   { series: 0, bye: ['[続《つづ》く|待續]。また[明日《あした》|明天]の[夜《よる》|晚上]。', '待續，明天晚上見。'], paint: ['#ffd23f', '#e08a2e', '#3f64b8', '#5f9a48', '#2f6cc4', '#fff0a0'],
@@ -2692,6 +3234,14 @@ const NIGHTS = [
     charm: { name: '畫紙', unit: '張', from: [2, 7.9, -20.4, 1.2], at: PAGE, away: [-2.4, 7.3, -20.6, -1] },
     name: '第三幅', place: '京都車站', voice: { dir: 'kyoto3', narr: 2, pool: [27, 109, 9], second: EKI, pool2: [100, 99, 67], third: KEN, pool3: [53, 21] }, key: 'crystal_game_kyoto3_step', steps: steps9, words: WORDS9, end: V9.end, next: '下一幅：伏見稻荷，紅色的鳥居。寫信的人是誰？',
     set: from => { state.vis = [1, 1, 0, 0, from > 4 ? 1 : 0, 1, 1]; state.actor = [[0, 0, 0, 0], [FRONT, INHALL, BYGATE, ONPLAT, BYBENCH, BYBENCH][from], onPF(2.35, -7, -.5), [0, -5, 0, 0], LASTPAGE, CLERK, TRAIN]; dealDeck(5); }, last: () => { state.actor[1] = FRONT; } },
+  { series: 1, bye: ['[続《つづ》く|待續]。[今日《きょう》|今天]の[夕方《ゆうがた》|傍晚]、[嵐山《あらしやま》|嵐山]で。', '待續，今天傍晚嵐山見。'], paint: ['#f2683c', '#e8c890', '#d8402c', '#7fb45a', '#8cc4e0', '#f6a9c0'],
+    charm: { name: '狐狸面具', unit: '個', from: IN('path', .9, 3.2, -.6, 1.4), at: MASK, away: IN('path', -1.4, 2.8, -.8, -1.2) },
+    name: '第四幅', place: '伏見稻荷', voice: { dir: 'kyoto4', narr: 2, pool: [27, 109, 9], second: KEN, pool2: [53, 21], third: MIKO, pool3: [14, 8, 118] }, key: 'crystal_game_kyoto4_step', steps: steps10, words: WORDS10, end: V10.end, next: '下一幅：嵐山，傍晚的橋。奶奶為什麼寫了那兩封信？',
+    set: from => { state.vis = [1, 1, 1, 0, 1, 1, 0]; state.actor = [[0, 0, 0, 0], [HANA1, HANA1, HANA3, HANA4, HANA5, HANA6][from], [KEN1, KEN1, KEN3, KEN4, KEN5, KEN6][from], HIDE, STONE, MIKO3, CAT4]; dealDeck(5); }, last: () => { state.visTo[6] = 0; state.actor[1] = HANA1; state.actor[2] = KEN1; } },
+  { series: 1, bye: ['「[京都《きょうと》|京都]の[春《はる》|春天]」、[おわり|結束]。[明日《あした》|明天]、[奈良《なら》|奈良]で。', '「京都の春」完。明天奈良見。'], paint: ['#7fb45a', '#a870a4', '#d8945c', '#ffc24a', '#f6a860', '#ffc4d0'],
+    charm: { name: '燈籠', unit: '盞', from: AR('deck', 1.1, 3.4, .6, 1), at: LAMP5, away: AR('deck', -1.5, 2.6, .4, -1) },
+    name: '第五幅', place: '嵐山', voice: { dir: 'kyoto5', narr: 2, pool: [27, 109, 9], second: KEN, pool2: [53, 21], third: YUKI, pool3: [16, 69] }, key: 'crystal_game_kyoto5_step', steps: steps11, words: WORDS11, end: V11.end, next: '「京都の春」到這裡完結。下一個系列：奈良。タマ為什麼五十年都沒有變老？',
+    set: from => { state.vis = [1, 1, 1, 0, from > 1 ? 1 : 0, from > 3 ? 1 : 0, 0]; state.actor = [[0, 0, 0, 0], [HANAG, HANAB, HANAD, HANAT, HANAP, HANAT][from], [KENG, KENB, KEND, KENT, KENP, KENT][from], HIDE, from > 2 ? YUKIT : YUKID, CATD, SNAP]; dealDeck(5); }, last: () => {} },
 ];
 // 選單由新到舊；同一個系列放在一起
 const SERIES = [['二杯目のコーヒー', '第二杯咖啡，N5'], ['京都の春', '京都的春天，N5']];

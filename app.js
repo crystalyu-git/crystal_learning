@@ -11646,6 +11646,8 @@ const GAME_PAINTINGS = [
   { id: 'again', art: 'artAgain', name: '第六夜', place: '再一次，咖啡館', fresh: '這次換你點兩杯咖啡，等一個人', mid: '紅外套的客人，還沒有臉' },
   { id: 'kyoto2', art: 'artTemple', name: '京都の春', place: '清水寺', fresh: '五十年前，有人在這裡等她', mid: '舞台上的繪馬，字還沒回來' },
   { id: 'kyoto3', art: 'artStation3', name: '京都の春', place: '京都車站', fresh: '九點的電車，健要回東京了', mid: '最後一頁的櫻花，還沒有顏色' },
+  { id: 'kyoto4', art: 'artInari', name: '京都の春', place: '伏見稻荷', fresh: '紅色的鳥居下，有人在等三個人', mid: '狐狸面具還沒有臉' },
+  { id: 'kyoto5', art: 'artArashi', name: '京都の春', place: '嵐山', fresh: '傍晚的橋上，奶奶在等你', mid: '橋上的燈籠還沒有亮' },
 ];
 
 // done：整幅玩完過；at：這次玩到第幾段（0 起算）
