@@ -32,7 +32,7 @@
     <link
         href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Noto+Sans+TC:wght@300;400;500;700&display=swap"
         rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=2.47">
+    <link rel="stylesheet" href="styles.css?v=2.48">
     <!-- 主題早期初始化：防止 Safari 快取舊 app.js 導致閃白 -->
     <script>
     (function() {
@@ -1079,11 +1079,13 @@
                     <button type="button" class="vp-pill" id="storyFuriBtn" aria-pressed="true">讀音</button>
                     <button type="button" class="vp-pill" id="storyZhBtn" aria-pressed="true">中文</button>
                     <button type="button" class="vp-pill" id="storyHideBtn" aria-pressed="false" title="中文先模糊，點一下偷看">遮中文</button>
+                    <button type="button" class="vp-pill" id="storyMarksBtn" aria-pressed="false">書籤 0</button>
                     <button type="button" class="vp-pill" id="storyReadAllBtn">整篇朗讀</button>
                     <button type="button" class="vp-pill" id="storyAutoBtn" aria-pressed="false" title="唸完留時間給你跟說，再自動接下一句">自動播下一句</button>
                     <button type="button" class="vp-pill" id="storyModeBtn">跟讀模式</button>
                 </div>
             </div>
+            <div class="story-marks" id="storyMarks" hidden></div>
             <div class="story-legend" id="storyLegend"></div>
             <div class="story-reader-body">
                 <div class="story-main">
@@ -1823,8 +1825,8 @@
         </div>
     </div>
 
-    <script src="vendor/wanakana-5.3.1.min.js?v=2.47"></script>
-    <script src="app.js?v=2.47"></script>
+    <script src="vendor/wanakana-5.3.1.min.js?v=2.48"></script>
+    <script src="app.js?v=2.48"></script>
 
     <!-- OCR Result Overlay -->
     <div id="ocrOverlay"

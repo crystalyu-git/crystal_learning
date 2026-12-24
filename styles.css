@@ -7087,8 +7087,40 @@ select.form-input {
   background: color-mix(in srgb, var(--accent-primary) 14%, transparent);
 }
 
-.story-say {
+.story-line-btns {
   flex: none;
+  display: flex;
+  gap: 0.4rem;
+}
+
+.story-mark-btn[aria-pressed="true"] {
+  border-color: var(--accent-success);
+  background: color-mix(in srgb, var(--accent-success) 20%, transparent);
+  color: var(--accent-success);
+}
+
+.story-mark-btn[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+
+.story-marks {
+  max-height: 45vh;
+  overflow-y: auto;
+  margin-bottom: 0.9rem;
+  padding: 0.85rem 1.1rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+}
+
+.story-marks[hidden] {
+  display: none;
+}
+
+/* 16px 以下 iPhone 點輸入框會自動放大畫面 */
+.story-word-meaning {
+  padding: 0.4rem 0.6rem;
+  font-size: 16px;
 }
 
 .story-line-body {
@@ -7163,6 +7195,11 @@ select.form-input {
   border-bottom-color: var(--accent-warning);
   background: color-mix(in srgb, var(--accent-warning) 22%, transparent);
   border-radius: 3px;
+}
+
+/* 字詞表以外、知識庫沒有的字：只給淡淡的虛線，不搶新字的底色 */
+.story-word.extra {
+  border-bottom: 1px dashed var(--text-muted);
 }
 
 .story-legend .story-word {
@@ -7418,6 +7455,10 @@ select.form-input {
     padding: 0.65rem 0.9rem;
   }
 
+  .story-line-btns {
+    flex-direction: column;
+  }
+
   .story-t {
     font-size: 1.08rem;
   }
@@ -7445,7 +7486,7 @@ select.form-input {
   }
 }
 
-.story-say svg,
+.story-line-btns svg,
 .story-panel-actions .vp-ctrl svg {
   width: 18px;
   height: 18px;

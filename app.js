@@ -11036,7 +11036,7 @@ async function buildFurigana(id) {
 const VP_SKIP_BASES = new Set(['する', 'いる', 'ある', 'なる', 'です', 'ます', 'れる', 'られる', 'せる']);
 const vpWordMeanings = new Map(); // `${lang}|${字}` → 中文；同一個字不用重查
 
-// 斷詞結果 → [{ html, w 字典形, s 句子裡的樣子 }]。助詞、助動詞、標點不能點，就只有 html
+// 斷詞結果 → [{ html, n 字數, w 字典形, s 句子裡的樣子 }]。助詞、助動詞、標點不能點，就只有 html
 function japaneseWords(tokens) {
   const out = [];
   tokens.forEach(t => {
@@ -11046,6 +11046,7 @@ function japaneseWords(tokens) {
     if (t.pos === '名詞' && t.pos_detail_1 === '接尾' && t.pos_detail_2 !== '人名' && prev && prev.noun) {
       prev.html += html;
       prev.s += t.surface_form;
+      prev.n = prev.s.length;
       prev.w = prev.s;
       return;
     }
@@ -11055,10 +11056,11 @@ function japaneseWords(tokens) {
       || ['副詞', '連体詞', '感動詞', '接続詞'].includes(t.pos);
     const base = t.basic_form && t.basic_form !== '*' ? t.basic_form : t.surface_form;
     const usable = content && !VP_SKIP_BASES.has(base) && !/^[\u3040-\u309F]$/.test(base) && /\p{L}|\p{N}/u.test(base);
-    out.push(usable ? { html, w: noun ? t.surface_form : base, s: t.surface_form, noun } : { html });
+    const n = t.surface_form.length;
+    out.push(usable ? { html, n, w: noun ? t.surface_form : base, s: t.surface_form, noun } : { html, n });
   });
   // 只有數字的不用查（「2代目」已經併起來，不受影響）
-  return out.map(x => (x.w && /^\p{N}+$/u.test(x.w) ? { html: x.html } : x));
+  return out.map(x => (x.w && /^\p{N}+$/u.test(x.w) ? { html: x.html, n: x.n } : x));
 }
 
 function segmentWords(text, lang) {
@@ -11068,10 +11070,11 @@ function segmentWords(text, lang) {
     : text.split(/([\p{L}\p{M}\p{N}'’-]+)/u).map(t => ({ t, word: /\p{L}/u.test(t) }));
   return parts.map(p => {
     const html = escapeHtml(p.t);
-    if (!p.word || !/\p{L}/u.test(p.t)) return { html };
+    const n = p.t.length;
+    if (!p.word || !/\p{L}/u.test(p.t)) return { html, n };
     // 德文名詞要大寫，其他語言一律小寫（句首大寫不是這個字本來的樣子）；英文的 I 除外
     const keep = code === 'de' || /^I(?:['’]|$)/.test(p.t);
-    return { html, w: keep ? p.t : p.t.toLowerCase(), s: p.t };
+    return { html, n, w: keep ? p.t : p.t.toLowerCase(), s: p.t };
   });
 }
 
@@ -11334,7 +11337,7 @@ let storyKnownCache = null; // { cards, byWord }：cards 陣列整個換掉時�
 
 // 閱讀頁的狀態。token 每次停止播放、換話時加一，晚回來的非同步步驟對不上就停
 const sr = {
-  id: null, ep: 0, mode: 'read', cur: 0, open: null, token: 0, playing: false, auto: false, quiz: null,
+  id: null, ep: 0, mode: 'read', cur: 0, open: null, token: 0, playing: false, auto: false, quiz: null, marks: false,
 };
 
 // ── 資料：本機快取 + 隱藏卡片同步 ──
@@ -11538,19 +11541,62 @@ function findStoryWord(text, word, lang, from = 0) {
 // 知識庫裡有沒有這個字：先找整張卡就是這個字的，再找句子裡出現過的
 function findKnownCard(w, lang) {
   if (!storyKnownCache || storyKnownCache.cards !== cards || storyKnownCache.count !== cards.length) {
-    storyKnownCache = { cards, count: cards.length, byWord: new Map() };
+    storyKnownCache = { cards, count: cards.length, byWord: new Map(), pools: new Map() };
   }
   const key = `${lang}|${w.w}|${storySurfaces(w).join('|')}`;
   if (storyKnownCache.byWord.has(key)) return storyKnownCache.byWord.get(key);
-  const pool = cards.filter(c => !isMetaCard(c) && getLangCode(c.lang) === getLangCode(lang) && c.word);
+  const code = getLangCode(lang);
+  let pool = storyKnownCache.pools.get(code);
+  if (!pool) {
+    pool = cards.filter(c => !isMetaCard(c) && getLangCode(c.lang) === code && c.word)
+      .map(c => ({ c, norm: normalizeForCompare(c.word), mark: isStorySentenceCard(c) }));
+    storyKnownCache.pools.set(code, pool);
+  }
   const target = normalizeForCompare(w.w);
-  const hit = pool.find(c => normalizeForCompare(c.word) === target)
-    || pool.find(c => storySurfaces(w).some(s => findStoryWord(String(c.word), s, lang) >= 0)) || null;
+  // 故事書籤存的句子不算「學過」：不然一加書籤，那句的新字全部變成已有
+  const hit = (pool.find(x => x.norm === target)
+    || pool.find(x => !x.mark && storySurfaces(w).some(f => findStoryWord(String(x.c.word), f, lang) >= 0)))?.c || null;
   storyKnownCache.byWord.set(key, hit);
   return hit;
 }
 
-// 句子轉成 HTML：漢字標讀音，字詞表裡的字包成可以點的
+// 整張卡就是這個字（不是只在某張句子卡裡出現過）
+function isExactWordCard(card, w) {
+  return !!card && normalizeForCompare(card.word) === normalizeForCompare(w.w);
+}
+
+// ── 字詞表以外的字 ──
+// 故事的字詞表只有幾個字，其他字靠斷詞補上，每個字都能點。編號寫成「x句-第幾個」，跟字詞表的數字編號分開
+const storyExtra = new WeakMap(); // 一話 → { state: 'loading' | 'ok' | 'fail', lines: [[{ w, s, start, end }]] }
+
+function storyWord(ep, wi) {
+  const m = /^x(\d+)-(\d+)$/.exec(wi);
+  return (m ? storyExtra.get(ep)?.lines[m[1]]?.[m[2]] : ep.words[wi]) || null;
+}
+
+async function buildStoryExtra(s, ep) {
+  const extra = { state: 'loading', lines: [] };
+  storyExtra.set(ep, extra);
+  try {
+    const tokenizer = isJapaneseLang(s.lang) ? await loadKuromoji() : null;
+    extra.lines = ep.lines.map(L => {
+      const plain = storyPlain(L.t);
+      let at = 0;
+      return (tokenizer ? japaneseWords(tokenizer.tokenize(plain)) : segmentWords(plain, s.lang)).map(x => {
+        const start = at;
+        at += x.n;
+        return { w: x.w, s: x.s, start, end: at };
+      }).filter(x => x.w);
+    });
+    extra.state = 'ok';
+  } catch (e) {
+    console.warn('故事斷詞失敗:', e);
+    extra.state = 'fail';
+  }
+  if (isStoryReaderActive() && currentStoryEp().ep === ep) renderStoryLines();
+}
+
+// 句子轉成 HTML：漢字標讀音，每個字包成可以點的
 function storyLineHtml(story, ep, lineIdx) {
   const raw = ep.lines[lineIdx].t;
   const groups = [];
@@ -11575,12 +11621,18 @@ function storyLineHtml(story, ep, lineIdx) {
     }
   });
 
+  (storyExtra.get(ep)?.lines[lineIdx] || []).forEach((x, k) => {
+    let { start, end } = x;
+    groups.forEach(g => { if (g.start < end && g.end > start) { start = Math.min(start, g.start); end = Math.max(end, g.end); } });
+    if (!marks.some(m => m.start < end && m.end > start)) marks.push({ start, end, wi: `x${lineIdx}-${k}`, extra: true });
+  });
+
   let html = '';
   for (let i = 0; i < plain.length;) {
     const mark = marks.find(k => k.start === i);
     if (mark) {
-      const w = ep.words[mark.wi];
-      const cls = findKnownCard(w, story.lang) ? 'known' : 'fresh';
+      const w = storyWord(ep, mark.wi);
+      const cls = findKnownCard(w, story.lang) ? 'known' : mark.extra ? 'extra' : 'fresh';
       html += `<span class="story-word ${cls}" role="button" tabindex="0" data-line="${lineIdx}" data-wi="${mark.wi}">`;
     }
     const g = groups.find(x => x.start === i);
@@ -11905,6 +11957,7 @@ function storyShadowCard() {
   };
 }
 
+const STORY_ICON_MARK = svgIcon('<path d="M6 3h12v18l-6-4-6 4z"/>');
 const STORY_ICON_SPEAK = svgIcon('<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>');
 
 function renderStoryReader() {
@@ -11943,17 +11996,21 @@ function storyWordPanelHtml(s, ep) {
         <button type="button" class="vp-pill" data-act="close">關閉</button></div>
     </div>`;
   }
-  const w = ep.words[o.wi];
+  const w = storyWord(ep, o.wi);
+  if (!w) return '';
   const known = findKnownCard(w, s.lang);
+  const exact = isExactWordCard(known, w);
+  const meaning = w.m || vpWordMeanings.get(`${s.lang}|${w.w}`) || '';
   return `<div class="story-panel" data-line="${o.line}">
     <div class="story-panel-main">
       <span><strong lang="${escapeHtml(s.lang)}">${escapeHtml(w.w)}</strong> ${w.r && w.r !== w.w ? `<span class="story-panel-kana">${escapeHtml(w.r)}</span>` : ''}</span>
-      <span>${escapeHtml(w.m)}</span>
-      <span class="story-panel-label">${known ? `知識庫已有：<span lang="${escapeHtml(s.lang)}">${escapeHtml(known.word)}</span>` : '知識庫還沒有這個字'}</span>
+      ${w.m || exact ? `<span>${escapeHtml(w.m || known.meaning || '')}</span>`
+      : `<input type="text" class="form-input story-word-meaning" id="storyWordMeaning" aria-label="中文意思" value="${escapeHtml(meaning)}" placeholder="${o.failed ? '查不到，請自己填' : '查詢中…'}">`}
+      <span class="story-panel-label">${exact ? '知識庫已有這個字' : known ? `知識庫的句子裡出現過：<span lang="${escapeHtml(s.lang)}">${escapeHtml(known.word)}</span>` : '知識庫還沒有這個字'}${w.m || exact ? '' : '。意思由 Google 翻譯，不對可以先改再加卡'}</span>
     </div>
     <div class="story-panel-actions">
-      ${known ? `<button type="button" class="vp-pill" data-act="goto" data-card="${escapeHtml(known.id)}">看卡片</button>`
-      : `<button type="button" class="video-load-btn" data-act="add" data-wi="${o.wi}">＋ 加卡（附這句當例句）</button>`}
+      ${known ? `<button type="button" class="vp-pill" data-act="goto" data-card="${escapeHtml(known.id)}">看卡片</button>` : ''}
+      ${exact ? '' : `<button type="button" class="video-load-btn" data-act="add" data-wi="${o.wi}">＋ 加卡（附這句當例句）</button>`}
       <button type="button" class="vp-ctrl" data-act="say" data-wi="${o.wi}" aria-label="播放發音">${STORY_ICON_SPEAK}</button>
       <button type="button" class="vp-pill" data-act="close">關閉</button>
     </div>
@@ -11962,10 +12019,13 @@ function storyWordPanelHtml(s, ep) {
 
 function renderStoryLines() {
   const { s, ep } = currentStoryEp();
+  if (!storyExtra.has(ep)) buildStoryExtra(s, ep);
+  const extraState = storyExtra.get(ep).state;
   const used = ep.words.filter(w => findKnownCard(w, s.lang)).length;
   $('#storyLegend').innerHTML = `<span><span class="story-word known">知識庫已有</span> ${used} 個</span>
     <span><span class="story-word fresh">新字</span> ${ep.words.length - used} 個</span>
-    <span class="story-legend-note">點字看意思、加卡。閱讀不會改動卡片的 Level</span>`;
+    <span class="story-legend-note">${{ loading: '其他字的字典載入中…（第一次約 17MB）', fail: '其他字的字典載入失敗，現在只能點有底色的字', ok: '每個字都能點，看意思、加卡' }[extraState]}。按書籤把整句存成卡片。閱讀不會改動卡片的 Level</span>`;
+  renderStoryMarks();
   const shadowMode = sr.mode === 'shadow';
   const speakers = [...new Set(ep.lines.map(L => L.who).filter(Boolean))];
   const me = speakers.includes(s.hero) ? s.hero : speakers[speakers.length - 1];
@@ -11975,7 +12035,10 @@ function renderStoryLines() {
     const side = !L.who ? 'is-narration' : L.who === me ? 'is-me' : 'is-other';
     const panel = sr.open && sr.open.line === i ? storyWordPanelHtml(s, ep) : '';
     return `<div class="story-line ${side}${active ? ' is-cur' : ''}" data-line="${i}">
-      <button type="button" class="vp-ctrl story-say" data-say="${i}" aria-label="播放第 ${i + 1} 句">${STORY_ICON_SPEAK}</button>
+      <div class="story-line-btns">
+        <button type="button" class="vp-ctrl story-say" data-say="${i}" aria-label="播放第 ${i + 1} 句">${STORY_ICON_SPEAK}</button>
+        <button type="button" class="vp-ctrl story-mark-btn" data-mark="${i}" aria-label="書籤：把第 ${i + 1} 句存成卡片" aria-pressed="${!!storyLineCard(s, L)}">${STORY_ICON_MARK}</button>
+      </div>
       <div class="story-line-body">
         ${L.who || L.from ? `<span class="story-who">${L.who ? `<span lang="${escapeHtml(s.lang)}">${escapeHtml(L.who)}</span>` : ''}${L.from ? `<button type="button" class="story-src" data-src="${i}">看原句</button>` : ''}</span>` : ''}
         <p class="story-t" lang="${escapeHtml(s.lang)}">${storyLineHtml(s, ep, i)}</p>
@@ -12016,15 +12079,16 @@ function renderStoryWords() {
 // 加卡。例句帶這個字出現的那一句：原文、讀音、中文
 async function addStoryWord(wi, lineIdx, { silent = false } = {}) {
   const { s, ep } = currentStoryEp();
-  const w = ep.words[wi];
-  if (!w || findKnownCard(w, s.lang)) return false;
+  const w = storyWord(ep, wi);
+  if (!w || isExactWordCard(findKnownCard(w, s.lang), w)) return false;
+  const meaning = w.m || vpWordMeanings.get(`${s.lang}|${w.w}`) || '';
   let L = ep.lines[lineIdx];
   const has = x => x && storySurfaces(w).some(f => findStoryWord(storyPlain(x.t), f, s.lang) >= 0);
   if (!has(L)) L = ep.lines.find(has);
   const example = L ? [storyPlain(L.t), isJapaneseLang(s.lang) ? storyKana(L.t) : '', L.zh].filter(Boolean).join('\n') : '';
   const card = {
-    id: generateId(), word: w.w, pronunciation: w.r && w.r !== w.w ? w.r : '', meaning: w.m,
-    example: `${example}\n\n出自故事「${s.title}」第 ${sr.ep + 1} 話`.trim(),
+    id: generateId(), word: w.w, pronunciation: w.r && w.r !== w.w ? w.r : '', meaning,
+    example: `${example}\n\n${storySource(s, sr.ep)}`.trim(),
     category: STORY_CARD_TAG, audioUrl: '', imageUrl: '', lang: s.lang,
     level: 0, nextReview: getToday(), createdAt: Date.now(), reviewCount: 0,
   };
@@ -12041,6 +12105,133 @@ async function addStoryWord(wi, lineIdx, { silent = false } = {}) {
   }
   if (isStoryReaderActive()) renderStoryReader();
   return ok;
+}
+
+// 字詞表以外的字：讀音和中文點了才查
+async function lookupStoryWord(wi) {
+  const { s, ep } = currentStoryEp();
+  const w = storyWord(ep, wi);
+  if (!w || w.m) return;
+  const isOpen = () => sr.open?.wi === wi && currentStoryEp().ep === ep;
+  const key = `${s.lang}|${w.w}`;
+  if (w.r === undefined) {
+    w.r = isJapaneseLang(s.lang) ? await japaneseReading(w.w) : '';
+    if (w.r && isOpen()) renderStoryLines();
+  }
+  if (vpWordMeanings.get(key) || isExactWordCard(findKnownCard(w, s.lang), w)) return;
+  const zh = (await gtxTranslate(w.w, String(s.lang).split('-')[0]) || '').trim();
+  if (zh && !vpWordMeanings.get(key)) vpWordMeanings.set(key, zh);
+  if (!isOpen()) return;
+  sr.open.failed = !zh;
+  // 只補這一格：整塊重畫會蓋掉使用者已經在打的字
+  const input = $('#storyWordMeaning');
+  if (!input) return;
+  if (!input.value) input.value = zh;
+  input.placeholder = zh ? '中文意思' : '查不到，請自己填';
+}
+
+// ── 書籤＝整句存成卡片 ──
+// 不另外記書籤：知識庫有這一句的卡片就是有書籤，卡片刪了書籤也跟著消失
+function storySource(s, epIdx) {
+  return `出自故事「${s.title}」第 ${epIdx + 1} 話`;
+}
+
+function isStorySentenceCard(c) {
+  return String(c.example || '').startsWith('出自故事「') && getCardTags(c).includes(STORY_CARD_TAG);
+}
+
+function storyLineCard(s, L) {
+  const text = storyPlain(L.t);
+  return cards.find(c => c.word === text && !isMetaCard(c) && getLangCode(c.lang) === getLangCode(s.lang)) || null;
+}
+
+async function toggleStoryBookmark(i) {
+  const { s, ep } = currentStoryEp();
+  const L = ep.lines[i];
+  const fields = {
+    word: storyPlain(L.t), meaning: L.zh, example: storySource(s, sr.ep), category: STORY_CARD_TAG,
+    pronunciation: isJapaneseLang(s.lang) ? storyKana(L.t).replace(/[「」『』（）]/g, '') : '',
+  };
+  const redraw = () => { if (isStoryReaderActive()) renderStoryLines(); };
+  const old = storyLineCard(s, L);
+  if (old) {
+    // 複習過或改過的卡片不刪：刪掉就連學習進度一起沒了
+    const untouched = !old.level && !old.reviewCount && !old.imageUrl && !old.audioUrl
+      && Object.keys(fields).every(k => (old[k] || '') === fields[k]);
+    if (!untouched) {
+      showToast('這張卡片複習過或改過，留在知識庫；真的不要的話請到知識庫刪除');
+      return;
+    }
+    cards = cards.filter(c => c.id !== old.id);
+    saveCardsToLocal();
+    if (isCardHabitLinked(old.id)) setCardHabitLink(old, false);
+    deleteCardFromNotion(old.id);
+    showToast('已移除書籤，卡片也一併刪除');
+    redraw();
+    return;
+  }
+  const card = {
+    id: generateId(), ...fields, audioUrl: '', imageUrl: '', lang: s.lang,
+    level: 0, nextReview: getToday(), createdAt: Date.now(), reviewCount: 0,
+  };
+  cards.push(card);
+  saveCardsToLocal();
+  redraw();
+  const ok = await saveCardToNotion(card, { silent: true });
+  if (!ok) {
+    cards = cards.filter(c => c.id !== card.id);
+    saveCardsToLocal();
+    redraw();
+  }
+  showToast(ok ? '已加書籤，整句存成卡片' : '存卡片失敗，請確認連線後再按一次');
+}
+
+// 這個系列存過的句子和字，照話數、句子順序排
+function storyMarks(s) {
+  const at = new Map();
+  s.eps.forEach((ep, e) => ep.lines.forEach((L, i) => {
+    const key = storyPlain(L.t);
+    if (!at.has(key)) at.set(key, []);
+    at.get(key).push({ e, i });
+  }));
+  const out = [];
+  cards.forEach(c => {
+    if (isMetaCard(c) || getLangCode(c.lang) !== getLangCode(s.lang)) return;
+    const example = String(c.example || '');
+    const src = example.includes(`出自故事「${s.title}」第 `) ? Number(example.split(`出自故事「${s.title}」第 `)[1].match(/^\d+/)?.[0]) - 1 : -1;
+    const spots = at.get(c.word) || (src >= 0 && at.get(example.split('\n')[0])) || [];
+    const spot = spots.find(x => x.e === src) || spots[0];
+    if (spot || s.eps[src]) out.push({ card: c, e: spot ? spot.e : src, i: spot ? spot.i : -1 });
+  });
+  return out.sort((a, b) => a.e - b.e || a.i - b.i);
+}
+
+function renderStoryMarks() {
+  const { s } = currentStoryEp();
+  const marks = storyMarks(s);
+  const btn = $('#storyMarksBtn'), box = $('#storyMarks');
+  btn.textContent = `書籤 ${marks.length}`;
+  btn.setAttribute('aria-pressed', String(sr.marks));
+  box.hidden = !sr.marks;
+  if (!sr.marks) return;
+  box.innerHTML = `<div class="vp-marks-head"><h2>這個故事存過的句子和字</h2><span>點一下回到那一句</span></div>
+    ${marks.map(m => `<button type="button" class="vp-mark-row" data-card="${escapeHtml(m.card.id)}" data-ep="${m.e}" data-line="${m.i}">
+      <span class="vp-mark-time">第 ${m.e + 1} 話</span>
+      <span class="vp-mark-text"><span lang="${escapeHtml(s.lang)}">${escapeHtml(m.card.word)}</span>　${escapeHtml(m.card.meaning || '')}</span>
+    </button>`).join('') || '<p class="vp-marks-empty">還沒有。按句子旁邊的書籤存整句，或點句子裡的字加卡。</p>'}`;
+}
+
+function onStoryMarkClick(e) {
+  const b = e.target.closest('.vp-mark-row');
+  if (!b) return;
+  const ep = Number(b.dataset.ep), line = Number(b.dataset.line);
+  if (line < 0) { gotoStoryCard(b.dataset.card); return; }
+  sr.marks = false;
+  if (ep !== sr.ep || sr.mode !== 'read') openStoryEpisode(sr.id, ep);
+  else renderStoryLines();
+  const row = $(`#storyLines .story-line[data-line="${line}"]`);
+  row?.scrollIntoView({ block: 'center' });
+  row?.classList.add('is-cur');
 }
 
 // ── 朗讀、跟讀 ──
@@ -12258,6 +12449,8 @@ function initStory() {
       });
     });
   $('#storyReadAllBtn').addEventListener('click', toggleStoryReadAll);
+  $('#storyMarksBtn').addEventListener('click', () => { sr.marks = !sr.marks; renderStoryMarks(); });
+  $('#storyMarks').addEventListener('click', onStoryMarkClick);
   $('#storyModeBtn').addEventListener('click', () => {
     if (sr.mode === 'shadow') { setStoryMode('read'); return; }
     setStoryMode('shadow');
@@ -12278,10 +12471,11 @@ function initStory() {
 
   const lines = $('#storyLines');
   const openWord = el => {
-    const line = Number(el.dataset.line), wi = Number(el.dataset.wi);
+    const line = Number(el.dataset.line), wi = el.dataset.wi;
     const same = sr.open && sr.open.type === 'word' && sr.open.line === line && sr.open.wi === wi;
     sr.open = same ? null : { type: 'word', line, wi };
     renderStoryLines();
+    if (!same) lookupStoryWord(wi);
   };
   lines.addEventListener('click', e => {
     const word = e.target.closest('.story-word');
@@ -12293,6 +12487,7 @@ function initStory() {
     }
     if (btn.id === 'storyGuess') { goStoryShadow(sr.cur + 1); return; }
     if (btn.dataset.say !== undefined) { storySpeakLine(Number(btn.dataset.say), btn); return; }
+    if (btn.dataset.mark !== undefined) { btn.disabled = true; toggleStoryBookmark(Number(btn.dataset.mark)).finally(() => { btn.disabled = false; }); return; }
     if (btn.dataset.src !== undefined) {
       const line = Number(btn.dataset.src);
       sr.open = sr.open && sr.open.type === 'src' && sr.open.line === line ? null : { type: 'src', line };
@@ -12303,9 +12498,20 @@ function initStory() {
     switch (btn.dataset.act) {
       case 'close': sr.open = null; renderStoryLines(); break;
       case 'goto': gotoStoryCard(btn.dataset.card); break;
-      case 'say': stopStoryPlayback(); speakText(ep.words[Number(btn.dataset.wi)].w, getLangCode(s.lang), btn); break;
-      case 'add': btn.disabled = true; addStoryWord(Number(btn.dataset.wi), sr.open.line); break;
+      case 'say': stopStoryPlayback(); speakText(storyWord(ep, btn.dataset.wi).w, getLangCode(s.lang), btn); break;
+      case 'add':
+        if ($('#storyWordMeaning') && !$('#storyWordMeaning').value.trim()) { showToast('請先填中文意思'); break; }
+        btn.disabled = true;
+        addStoryWord(btn.dataset.wi, sr.open.line);
+        break;
     }
+  });
+  // 改過的意思先記著，畫面重畫也不會不見
+  lines.addEventListener('input', e => {
+    if (e.target.id !== 'storyWordMeaning') return;
+    const { s, ep } = currentStoryEp();
+    const w = storyWord(ep, sr.open?.wi);
+    if (w) vpWordMeanings.set(`${s.lang}|${w.w}`, e.target.value.trim());
   });
   lines.addEventListener('keydown', e => {
     const word = e.target.closest('.story-word');
