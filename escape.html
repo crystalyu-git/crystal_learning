@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>日文密室逃脫</title>
+<meta name="claude:search" content="日文密室逃脫試玩版：你站在一棟日本公寓的 3D 房間裡，讀便條、聽電話留言和對講機，解開謎題開門走到下一個房間。目前有「深夜の部屋」和「203 号室」兩間，每次玩答案都不同，生詞和句子可以加書籤。Escape room, Japanese reading and listening practice, JLPT N4.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Klee+One:wght@600&family=Zen+Maru+Gothic:wght@500;700&display=swap">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;overflow:hidden;background:radial-gradient(ellipse at 50% 45%,#6a578f,#372c5c 75%);color:#fff7ea;font:500 16px/1.6 "Zen Maru Gothic","Hiragino Maru Gothic ProN","PingFang TC",sans-serif}
+canvas{touch-action:none;position:fixed;inset:0;width:100%;height:100%;display:block;cursor:grab}
+:root{--c0:#d8503d;--c1:#3a76c4;--c2:#e0a21b;--c3:#3f9160}
+header{position:fixed;inset:calc(14px + env(safe-area-inset-top,0px)) 16px auto;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none}
+h1{text-shadow:0 1px 8px #1f173a;margin:0 0 8px;font-size:24px;line-height:1.15;font-weight:700}
+#got{display:flex;gap:6px}#got span{width:34px;height:38px;border-radius:9px;border:2.5px solid var(--c);display:grid;place-items:center;font-size:21px;font-weight:700;background:#1f173a99}#got .on{background:var(--c)}
+nav{display:flex;gap:8px;pointer-events:auto}nav button{min-height:44px;padding:0 15px;border-radius:14px;background:#fff7ea;color:#2c2548;font-weight:700}
+button{font:inherit;color:inherit;border:0;cursor:pointer}
+button:focus-visible{outline:3px solid #ff9d8a;outline-offset:2px}
+#seen{margin:7px 0 0;font-size:14px;line-height:1.3;text-shadow:0 1px 6px #1f173a}
+.spot{position:fixed;left:0;top:0;width:28px;height:28px;margin:-14px;padding:0;border-radius:50%;background:none;pointer-events:none}
+.spot::before{content:"";position:absolute;inset:8px;border-radius:50%;background:#fff7ea;box-shadow:0 0 0 4px #fff7ea66,0 1px 6px #0006}
+/* 白點平常藏著，看完提示或停很久才閃一下（fx.js 的 peek） */
+.spot::before{opacity:0;transition:opacity .5s}.spot.peek::before{opacity:1}
+.spot.old::before{inset:10px;box-shadow:none}
+#foot{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));width:min(560px,calc(100% - 32px));transform:translateX(-50%)}
+#foot{pointer-events:none}#say,#cap{pointer-events:auto}
+#bar{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin-top:10px}
+#cap{position:relative;flex:none;width:56px;height:56px;padding:0;border-radius:50%;background:#fff7ea;color:#2c2548;display:grid;place-items:center;box-shadow:0 4px 16px #0006}
+#cap.new::after{content:"";position:absolute;right:1px;top:1px;width:15px;height:15px;border-radius:50%;background:#e5482f;border:2.5px solid #fff7ea}
+#cap.new{animation:pop .5s}@keyframes pop{40%{transform:scale(1.16)}}
+#cap[aria-expanded=true]{background:#d8503d;color:#fff}
+#bag{display:flex;flex-wrap:wrap;gap:6px}#bag span{background:#fff7ea;color:#2c2548;border-radius:10px;padding:3px 11px;font-size:14px;font-weight:700}
+#say{position:relative;background:#fff7ea;color:#2c2548;border-radius:18px;padding:12px 18px}
+#hear{position:absolute;right:10px;top:8px;min-height:36px;padding:0 14px;border-radius:10px;background:#efe3cf;font-size:14px;font-weight:700}
+#say b{font-size:14px;color:#b4412f}
+#jp{font-size:19px;line-height:2;margin:0;text-wrap:balance}
+#zh{margin:2px 0 0;font-size:14px;color:#665a80}
+rt{font-size:.55em}
+#veil{position:fixed;inset:0;background:#150f28c9;display:grid;place-items:center;padding:16px;overflow:auto;touch-action:pan-y}
+.memo button u{text-decoration:none;pointer-events:none}
+[hidden]{display:none!important}
+.memo{width:min(400px,100%);background:#ffe58a;color:#3a2a1c;padding:34px 24px 20px;transform:rotate(-1.2deg);font:600 21px/2.25 "Klee One","Zen Maru Gothic",sans-serif;position:relative;box-shadow:0 18px 50px #0008}
+.memo.no::before,.memo.p::before{display:none}.memo.p{background:#fff7ea;color:#2c2548;transform:none;border-radius:20px;padding:22px 20px 18px}
+.memo::before{content:"";position:absolute;top:-12px;left:50%;width:34px;height:34px;margin-left:-17px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ff9d8a,#c23f2e 70%)}
+.memo p{margin:0}.memo u{text-decoration:underline dotted 2px #b4412f;text-underline-offset:7px;cursor:pointer}
+.tip{font:500 15px/1.9 "Zen Maru Gothic","PingFang TC",sans-serif;background:#fff6cf;border-radius:10px;padding:8px 12px;margin-top:12px!important}
+.memo h2{margin:0 0 4px;font:700 19px/1.5 "Zen Maru Gothic","PingFang TC",sans-serif}.memo hr{border:0;border-top:2px dashed #0002;margin:12px 0}
+.memo img{display:block;max-width:100%;max-height:46vh;margin:0 auto 10px;border-radius:6px}
+.big{font:700 110px/1.25 "Zen Maru Gothic",sans-serif;text-align:center;color:var(--c)}
+.pick{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}.pick button{min-height:58px;border-radius:14px;color:#fff;font:700 17px/1.9 "Zen Maru Gothic",sans-serif;background:var(--b,#6a578f)}
+.books{display:flex;gap:4px;align-items:flex-end;height:180px;border-bottom:10px solid #a86f45;margin-top:12px}.books button{flex:1;border-radius:5px 5px 0 0;background:var(--b);box-shadow:inset 0 0 0 1px #0003}
+.lcd{background:#1d2b2a;color:#9dffce;border-radius:10px;text-align:center;font:700 30px/1.9 "Zen Maru Gothic",sans-serif}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.row button{flex:1 1 110px;min-height:46px;border-radius:12px;font:700 16px "Zen Maru Gothic","PingFang TC",sans-serif;background:#3a2a1c;color:#fff7ea}
+.row button.q{background:#fff6cf;color:#3a2a1c}
+.lock{width:min(300px,100%);background:#d9d4de;color:#2c2548;border-radius:24px;padding:20px}
+.lock output{display:block;background:#1d2b2a;color:#9dffce;border-radius:10px;text-align:center;font-size:32px;letter-spacing:.3em;padding:4px 0 4px .3em;height:62px}
+.keys{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+.keys button{height:54px;border-radius:12px;background:#fff;font-size:21px;font-weight:700;color:#2c2548}
+@media(prefers-reduced-motion:reduce){*{animation:none}}
+#rooms{pointer-events:auto;background:none;padding:0;min-height:30px;display:flex;align-items:center;gap:8px;text-shadow:inherit;font-weight:700}
+.mk{flex:none;width:40px;height:40px;padding:0;border-radius:11px;background:#0000000f;color:#b4412f;display:inline-grid;place-items:center}.mk.on svg{fill:currentColor}
+#say .mk{position:absolute;right:68px;top:6px}
+.memo>.mk{position:absolute;right:12px;top:10px;z-index:1}.memo.p h2{padding-right:44px}
+.memo.hm:not(.p){padding-top:52px}
+.tip:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:10px}
+#marks b{display:block;font:700 14px/1.6 "Zen Maru Gothic",sans-serif;color:#b4412f;margin-top:10px}
+#marks div,#list div{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid #0000001f;padding:6px 0;font:500 17px/1.9 "Zen Maru Gothic","PingFang TC",sans-serif}
+#marks small,#list small{display:block;font-size:13px;line-height:1.5;color:#665a80}
+#fade{position:fixed;inset:0;background:#150f28;opacity:0;transition:opacity .45s;pointer-events:none}#fade.on{opacity:1}
+.tiles{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.tiles button{min-height:46px;padding:0 14px;border-radius:12px;background:#6a578f;color:#fff;font:700 17px/1.9 "Zen Maru Gothic",sans-serif}.slot{min-height:56px;border:2px dashed #6a578f66;border-radius:14px;padding:4px 10px;font-size:19px}
+h1{display:flex;align-items:center;gap:4px}#home{pointer-events:auto;display:grid;place-items:center;width:44px;height:44px;margin:-7px 0 -7px -12px;color:inherit}#home:focus-visible{outline:3px solid #ff9d8a}
+@media(max-width:360px){h1{font-size:20px}nav button{padding:0 11px}}
+.pins{display:flex;gap:7px;margin:4px 0 10px!important}.pins i{width:26px;height:10px;border-radius:5px;background:#2c25482e}.pins .on{background:#3f8152}
+#word{font:700 28px/1.5 "Zen Maru Gothic","PingFang TC",sans-serif;overflow-wrap:anywhere}#read{font-size:17px;line-height:1.6;color:#665a80}.ask{font:500 16px/1.7 "Zen Maru Gothic","PingFang TC",sans-serif}
+.card .pick button{padding:8px 12px;line-height:1.5;overflow-wrap:anywhere}.card .pick button:disabled{opacity:.35}.long #word{font-size:20px}.long .pick{grid-template-columns:1fr}.long .pick button{font-size:15px;min-height:46px;text-align:left}
+/* 特效 */
+.ring{position:fixed;width:64px;height:64px;margin:-32px;border-radius:50%;border:3px solid #ffe9b8;pointer-events:none;animation:ring .55s ease-out forwards}@keyframes ring{from{transform:scale(.2);opacity:1}to{transform:scale(1.25);opacity:0}}
+.gain{position:fixed;left:50%;top:42%;padding:10px 24px;border-radius:16px;background:#fff7ea;color:#2c2548;font:700 24px/1.9 "Zen Maru Gothic",sans-serif;white-space:nowrap;box-shadow:0 0 0 4px #f0c35a,0 14px 50px #0009;pointer-events:none;z-index:5;animation:gain 1.7s cubic-bezier(.3,1.2,.4,1) forwards}
+@keyframes gain{0%{transform:translate(-50%,-50%) scale(.3);opacity:0}18%,62%{transform:translate(-50%,-50%) scale(1);opacity:1}100%{transform:translate(calc(-50% - 22vw),44vh) scale(.35);opacity:0}}
+.oops{position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 90px 10px #e5482f;animation:oops .6s forwards}@keyframes oops{0%{opacity:0}25%{opacity:.45}100%{opacity:0}}
+#got .new{animation:slot .8s}@keyframes slot{35%{transform:scale(1.5);box-shadow:0 0 24px 6px #ffe9b8}}
+#veil .memo,#veil .lock{animation:paper .28s cubic-bezier(.2,1.3,.4,1)}@keyframes paper{from{opacity:0;scale:.86;translate:0 26px}}
+button:active{filter:brightness(.92)}
+.people{display:grid;gap:10px;margin-top:8px}.people div{display:flex;gap:12px;align-items:center;font-size:17px;line-height:1.9}.people img{width:64px;height:64px;margin:0;border-radius:12px;flex:none}
+</style>
+</head>
+<body>
+<header><div><h1><a id="home" href="index.html" aria-label="回到 Crystal Learning" hidden><svg viewBox="0 0 12 20" width="11" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2 2 10l8 8"/></svg></a><button id="rooms" aria-label="選房間"><span>深夜の部屋</span><svg viewBox="0 0 12 8" width="13" height="9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 1.5 6 6l4.5-4.5"/></svg></button></h1><div id="got"></div><p id="seen"></p></div><nav><button id="book">手帳</button><button id="help">提示</button></nav></header>
+<div id="spots"></div>
+<div id="foot"><section id="say" hidden><b id="who">インターホン</b><button id="mark" class="mk"></button><button id="hear">聽</button><p id="jp">載入房間中…</p><p id="zh"></p></section><div id="bar"><div id="bag"></div><button id="cap" aria-label="顯示字幕" aria-expanded="false"><svg viewBox="0 0 32 32" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 5h18a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H15l-7 5v-5H7a4 4 0 0 1-4-4V9a4 4 0 0 1 4-4z"/><path d="M9 12h14M9 17h8"/></svg></button></div></div>
+<div id="veil" hidden></div>
+<div id="fade" class="on"></div>
+<script src="vendor/three-r128.min.js"></script>
+<script src="escape/engine.js?v=2.55"></script>
+<script src="escape/fx.js?v=2.55"></script>
+<script src="escape/room1.js?v=2.55"></script>
+<script src="escape/room203.js?v=2.55"></script>
+<script>boot()</script>
+</body>
+</html>

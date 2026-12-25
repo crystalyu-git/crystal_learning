@@ -6398,7 +6398,7 @@ function applyRating(card, rating, at = Date.now()) {
   card.lastReviewed = at;
 }
 
-// ── 日文遊戲（game.html）的答題結果 ──
+// ── 日文遊戲（game.html、escape.html）的答題結果 ──
 // 遊戲只把結果放進 localStorage，不直接改卡片；等這裡同步完、拿到最新的卡片再記，才不會被雲端舊資料蓋掉
 const GAME_RESULTS_KEY = 'crystal_game_results';
 
@@ -11870,6 +11870,19 @@ const GAME_PAINTINGS = [
   { series: 2, id: 'snow2', art: 'artInn', name: '第二幅', place: '旅館玄關', fresh: '名簿上每年都有你的名字，可是你沒有來過', mid: '雪兔還沒有眼睛和耳朵' },
 ];
 
+// 密室逃脫（escape.html）的房間。key、clues 要跟 escape/room*.js 一樣
+const ESCAPE_ROOMS = [
+  { series: 'escape', id: '1', key: 'escape_room2', clues: 4, art: 'artRoom1', name: '第一間', place: '深夜的房間', fresh: '門鎖住了，密碼藏在這個房間裡', mid: '門還鎖著，密碼還差幾個數字' },
+  { series: 'escape', id: '203', key: 'escape_203', clues: 3, art: 'artRoom203', name: '第二間', place: '203 號室', fresh: '電話裡有三則留言，有一個人在說謊', mid: '說謊的人還沒找出來' },
+];
+
+function escapeProgress(p) {
+  let g = null;
+  try { g = JSON.parse(localStorage.getItem(p.key)); } catch (e) { /* 壞掉就當沒玩過 */ }
+  const playing = !!g && !g.done?.door && Object.keys(g.seen || {}).length > 0;
+  return { at: playing ? 1 : 0, found: playing ? (g.got || []).filter(Boolean).length : 0, done: !!localStorage.getItem(`${p.key}_done`) };
+}
+
 // done：整幅玩完過；at：這次玩到第幾段（0 起算）
 function gameProgress(p) {
   const key = `crystal_game_${p.id}_step`;
@@ -11882,28 +11895,40 @@ function gameInScope() {
   return currentLangFilter === 'all' || currentLangFilter === getLangLabel('ja-JP');
 }
 
-function renderGameGallery() {
-  const box = $('#gameGallery');
-  box.hidden = !gameInScope();
-  if (box.hidden) return;
-  const list = GAME_PAINTINGS.map(p => ({ p, ...gameProgress(p) }));
-  box.innerHTML = `<h2>走進畫裡</h2>
-    <p class="story-hint">畫褪色了。跟畫裡的人說日文，顏色就會一塊一塊回來。一幅約 5 分鐘。</p>
-    ${GAME_SERIES.map((series, i) => `<h3 class="game-series"><span lang="ja">${series.title}</span> <small>${series.zh}</small></h3>
-    <div class="game-row">${list.filter(x => x.p.series === i).map(({ p, at, done }) => {
-      const color = done ? 100 : Math.round(at / GAME_PARTS * 100);
-      const state = at ? `玩到第 ${at + 1} 段，共 ${GAME_PARTS} 段` : done ? '顏色全部回來了' : '還沒玩';
-      return `<a class="game-card story-art" href="game.html#${p.id}">
+const gameHref = p => p.series === 'escape' ? `escape.html#${p.id}` : `game.html#${p.id}`;
+
+function gameCardHtml(p, color, state) {
+  return `<a class="game-card story-art" href="${gameHref(p)}">
         <span class="game-paint" style="--color:${color}%" aria-hidden="true">
           <svg class="is-faded"><use href="#${p.art}"/></svg>
           ${color ? `<svg class="is-back"><use href="#${p.art}"/></svg>` : ''}
         </span>
         <span class="game-card-body"><span>${p.name}</span><strong>${p.place}</strong><span>${state}</span></span>
       </a>`;
+}
+
+function renderGameGallery() {
+  const box = $('#gameGallery');
+  box.hidden = !gameInScope();
+  if (box.hidden) return;
+  const list = GAME_PAINTINGS.map(p => ({ p, ...gameProgress(p) }));
+  const rooms = ESCAPE_ROOMS.map(p => ({ p, ...escapeProgress(p) }));
+  box.innerHTML = `<h2>密室逃脫</h2>
+    <p class="story-hint">你被關在日本的公寓裡。讀紙條、聽電話，找出線索開門。N4，一間約 15 分鐘。</p>
+    <div class="game-row">${rooms.map(({ p, at, found, done }) => gameCardHtml(p,
+      done ? 100 : Math.round(found / p.clues * 100),
+      at ? `找到 ${found} 個線索，共 ${p.clues} 個` : done ? '逃出去了' : '還沒玩')).join('')}</div>
+    <h2 class="game-next">走進畫裡</h2>
+    <p class="story-hint">畫褪色了。跟畫裡的人說日文，顏色就會一塊一塊回來。一幅約 5 分鐘。</p>
+    ${GAME_SERIES.map((series, i) => `<h3 class="game-series"><span lang="ja">${series.title}</span> <small>${series.zh}</small></h3>
+    <div class="game-row">${list.filter(x => x.p.series === i).map(({ p, at, done }) => {
+      const color = done ? 100 : Math.round(at / GAME_PARTS * 100);
+      const state = at ? `玩到第 ${at + 1} 段，共 ${GAME_PARTS} 段` : done ? '顏色全部回來了' : '還沒玩';
+      return gameCardHtml(p, color, state);
     }).join('')}</div>`).join('')}`;
   // 前面的玩完了，就直接捲到玩到一半或下一幅還沒玩的
   box.querySelectorAll('.game-row').forEach((row, i) => {
-    const group = list.filter(x => x.p.series === i);
+    const group = i ? list.filter(x => x.p.series === i - 1) : rooms;
     const mid = group.findIndex(x => x.at);
     const next = mid >= 0 ? mid : group.findIndex(x => !x.done);
     if (next > 0) row.scrollLeft = row.children[next].offsetLeft - row.children[0].offsetLeft;
@@ -11912,6 +11937,10 @@ function renderGameGallery() {
 
 // ── 儀表板「今天的一幕」 ──
 function gameScene(p, at) {
+  if (p.series === 'escape') {
+    return { type: 'game', p, label: at ? '接著玩' : '日文密室逃脫', title: at ? p.mid : p.fresh,
+      meta: `${p.name}・${p.place}，${at ? '還沒逃出去' : '約 15 分鐘'}`, go: at ? '回到房間' : '走進房間', link: `玩密室逃脫：${p.place}` };
+  }
   return { type: 'game', p, label: at ? '接著玩' : '走進畫裡玩日文', title: at ? p.mid : p.fresh,
     meta: `${GAME_SERIES[p.series].title}・${p.name}・${p.place}，${at ? `玩到第 ${at + 1} 段` : '約 5 分鐘'}`, go: at ? '回到畫裡' : '走進畫裡', link: `玩遊戲：${p.place}` };
 }
@@ -11930,12 +11959,12 @@ function renderTodayScene() {
   if (!box) return;
   const day = Math.floor(new Date().setHours(0, 0, 0, 0) / 86400000);
   const daily = list => list.length ? list[day % list.length] : null;
-  const paints = gameInScope() ? GAME_PAINTINGS.map(p => ({ p, ...gameProgress(p) })) : [];
+  const paints = gameInScope() ? [...GAME_PAINTINGS.map(p => ({ p, ...gameProgress(p) })), ...ESCAPE_ROOMS.map(p => ({ p, ...escapeProgress(p) }))] : [];
   const midGame = paints.find(x => x.at);
   const midStory = lastReadStory();
   const newStory = daily(storiesInScope().filter(s => s.eps.length && !storyStats(s).started));
   // 每個系列只推下一幅，才不會跳過前面的劇情
-  const freshGames = GAME_SERIES.map((_, i) => paints.find(x => x.p.series === i && !x.done)).filter(Boolean);
+  const freshGames = [...GAME_SERIES.keys(), 'escape'].map(s => paints.find(x => x.p.series === s && !x.done)).filter(Boolean);
   const anyGame = midGame || daily(freshGames.length ? freshGames : paints);
   const game = anyGame && gameScene(anyGame.p, anyGame.at);
   const story = (midStory || newStory) && storyScene(midStory || newStory);
@@ -11945,7 +11974,7 @@ function renderTodayScene() {
   box.hidden = !main;
   if (!main) { box.innerHTML = ''; return; }
   const open = (x, cls) => x.type === 'game'
-    ? [`<a class="${cls}" href="game.html#${x.p.id}">`, '</a>']
+    ? [`<a class="${cls}" href="${gameHref(x.p)}">`, '</a>']
     : [`<button type="button" class="${cls} story-continue-btn" data-id="${escapeHtml(x.s.id)}" data-ep="${x.ep}">`, '</button>'];
   const art = main.type === 'story' ? storyArt(main.s) : null;
   const [a, z] = open(main, `story-game story-art ${art ? art.tone : ''}`);
