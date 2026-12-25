@@ -29,7 +29,10 @@ button:focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
 #tools button[aria-pressed=true] { background: var(--ink); color: #fff; }
 .jp { font-family: "Klee One", "Hiragino Maru Gothic ProN", "Yu Gothic", sans-serif; font-weight: 600; }
 #text { font-size: 22px; line-height: 1.95; margin: 2px 0 0; }
-#cap { display: block; width: 100%; margin: 6px 0 0; border: 2px dashed #2546a688; border-radius: 12px; color: var(--blue); font-weight: 600; }
+#aid { display: flex; gap: 8px; margin: 6px 0 0; }
+#aid button { flex: 1; border: 2px dashed #2546a688; border-radius: 12px; color: var(--blue); font-weight: 600; }
+#aid #follow { flex: 0 1 108px; border-style: solid; }
+#aid #follow:disabled { opacity: .45; }
 #text.narr { font-size: 19px; }
 rt { font-size: 12px; font-weight: 400; color: var(--soft); }
 .nokana rt { visibility: hidden; }
@@ -93,7 +96,7 @@ rt { font-size: 12px; font-weight: 400; color: var(--soft); }
 .dye i { width: 58px; height: 30px; border-radius: 15px 9px 17px 7px; box-shadow: 0 0 0 1px #1b235055; }
 /* 收起對話框看畫：只留名字、再聽一次、展開；「繼續」和點畫面的提示也留著，不用展開就能往下玩 */
 .fold { padding-top: 8px; padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
-.fold :is(#kana, #trans, #cap, #text, #gloss, #zh, #keep, #pick, #hint, #words), .fold #acts > :not(.go:only-child) { display: none; }
+.fold :is(#kana, #trans, #aid, #text, #gloss, #zh, #keep, #pick, #hint, #words), .fold #acts > :not(.go:only-child) { display: none; }
 .fold #play:has(+ #acts:empty) #hint:not([hidden]) { display: block; margin-top: 4px; }
 .fold #acts { margin-top: 0; }
 .fold #acts > .go { margin-top: 8px; }
@@ -137,7 +140,7 @@ h1 { font-size: 34px; line-height: 1.15; margin: 4px 0 2px; }
       <button type="button" id="trans" aria-pressed="false">中文</button>
       <button type="button" id="fold" aria-expanded="true">收起</button>
     </div></div>
-    <button type="button" id="cap" hidden>顯示字幕</button>
+    <div id="aid"><button type="button" id="cap" hidden>顯示字幕</button><button type="button" id="follow">跟讀</button></div>
     <p id="text" class="jp" lang="ja" aria-live="polite"></p>
     <p id="gloss" hidden></p>
     <div id="pick" aria-live="polite" hidden></div>
@@ -150,6 +153,7 @@ h1 { font-size: 34px; line-height: 1.15; margin: 4px 0 2px; }
   <div id="acts"></div>
   <p id="credit">語音：VOICEVOX:四国めたん、VOICEVOX:剣崎雌雄、VOICEVOX:黒沢冴白、VOICEVOX:離途、VOICEVOX:冥鳴ひまり、VOICEVOX:春日部つむぎ、VOICEVOX:夜語トバリ、VOICEVOX:麒ヶ島宗麟、VOICEVOX:九州そら、VOICEVOX:東北イタコ、VOICEVOX:満別花丸、VOICEVOX:栗田まろん、VOICEVOX:後鬼、VOICEVOX:波音リツ</p>
 </main>
+<script src="follow.js?v=2.56"></script>
 <script>
 {
 const $ = s => document.querySelector(s);
@@ -1867,7 +1871,16 @@ function sayClip(clip, id, fail) {
 }
 const mute = t => { $('#mute').textContent = t; $('#mute').hidden = !t; };
 const NO_SOUND = '沒有聲音嗎？按「再聽一次」；還是沒有，就檢查靜音開關和音量，或把 App 完全關掉再打開。';
+// 跟讀練習開著的時候，劇情先停住；自動接下去的話等關掉再說
+let later = null;
+$('#follow').onclick = () => {
+  const jp = current, who = speaker, i = whose(who); if (!jp) return;
+  sayNo++; talking = false; hush(); mute('');
+  Follow.open({ text: jp, zh: $('#zh').textContent, voice, clip: async t => { for (const k of [i, 0, 1, 2, 3]) if (!findClip(t, who) && packs[k]) await Promise.race([packs[k], new Promise(ok => setTimeout(ok, 8000))]); return findClip(t, who); },
+    done: () => { const n = later; later = null; if (n) say(...n); } });
+};
 async function say(s, who) {
+  if (Follow.on) { later = [s, who]; return; }
   const jp = plain(s), id = ++sayNo, i = whose(who);
   if (player.src !== SILENT) hush();
   if (synth && (synth.speaking || synth.pending) && (packs[i] || findClip(jp, who))) synth.cancel();
@@ -1993,6 +2006,7 @@ const setHint = t => { $('#hint').textContent = t || ''; $('#hint').hidden = !t;
 // 字幕預設收起來，先用聽的，按「顯示字幕」才出現。open：直接顯示；tell：字幕出現時，不管有沒有開中文都附中文
 let captionZh = false;
 const caption = on => {
+  $('#follow').hidden = !current || ownCard || wrongLine;
   $('#text').hidden = !on; $('#cap').hidden = on; $('#trans').disabled = !on;
   $('#keep').hidden = !on || !canKeep || ownCard || wrongLine;
   $('#zh').hidden = !on || !$('#zh').textContent || !captionZh && $('#trans').getAttribute('aria-pressed') !== 'true';
@@ -2017,7 +2031,7 @@ addEventListener('pointerup', e => { if (pull !== null && Math.abs(e.clientY - p
 addEventListener('pointercancel', () => { pull = null; });
 const button = (label, fn, cls = '') => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.innerHTML = label; b.onclick = () => fn(b); return b; };
 const line = (who, jp, zh, next = '繼續', tell) => new Promise(ok => { showLine(who, jp, zh, false, tell); acts.replaceChildren(button(next, () => { acts.replaceChildren(); ok(); }, 'go')); });
-const wait = s => new Promise(ok => setTimeout(ok, calm ? 300 : s * 1000));
+const wait = s => new Promise(ok => { const go = () => Follow.on ? setTimeout(go, 200) : ok(); setTimeout(go, calm ? 300 : s * 1000); });
 // 等這句念完再往下；有些瀏覽器不會通知念完了，所以依長度設上限
 async function spoken(s, jp) {
   const until = Date.now() + 6000 + plain(jp).length * 350;
@@ -2102,7 +2116,7 @@ function speak(q) {
     form.innerHTML = '<label for="typed">切到日文鍵盤，按鍵盤上的麥克風說，也可以打字</label><div><input id="typed" lang="ja" autocomplete="off" autocapitalize="off" enterkeyhint="send"><button>送出</button></div>';
     form.onsubmit = e => { e.preventDefault(); const t = form.querySelector('input'), said = bare(t.value); if (!said || busy) return; t.blur(); if (q.good.test(said) || q.want.test(said)) done(said); else { t.value = ''; failed(said); } };
     // 聽的時候其他按鈕先停用，按了會打斷辨識
-    const lock = on => { busy = on; model.disabled = other.disabled = $('#again').disabled = on; mic.textContent = on ? '等一下…' : miss || !form.hidden ? '再說一次' : '按一下，用日文說'; };
+    const lock = on => { busy = on; model.disabled = other.disabled = $('#again').disabled = $('#follow').disabled = on; mic.textContent = on ? '等一下…' : miss || !form.hidden ? '再說一次' : '按一下，用日文說'; };
     const failed = said => {
       miss++; lock(false);
       if (miss > 2) { choose('沒關係，先用選的。'); return; }
@@ -2184,7 +2198,7 @@ function fix({ who, jp, zh, hint, parts, bad, swap }) {
   total++;
   return new Promise(ok => {
     let miss = 0;
-    showLine(who, jp, zh); wrongLine = true; $('#keep').hidden = true; setHint(hint); // 說錯的句子不能存
+    showLine(who, jp, zh); wrongLine = true; $('#keep').hidden = $('#follow').hidden = true; setHint(hint); // 說錯的句子不能存
     const ja = (t, fn, cls = 'jp') => { const b = button(ruby(esc(t)), fn, cls); b.lang = 'ja'; return b; };
     const tip = document.createElement('p'), row = document.createElement('div');
     tip.className = 'tip'; tip.textContent = '哪裡說錯了？點那個地方'; row.className = 'tiles parts';

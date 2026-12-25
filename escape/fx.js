@@ -46,7 +46,7 @@ let wait=[],calm=0,nudge=0,nudges=0,pre=null;
 const later=(j,z,f)=>{if(!window.QUIET)wait.push([j,z,f])};
 const talking=()=>queue.length||!au.paused&&!au.ended||!!loaded||synth?.speaking;
 const near=(a,b)=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)));
-setInterval(()=>{if(window.QUIET||!S||!ready||document.hidden)return;if(tw||g||Math.abs(spin)>.002||on.door&&!wait[0]?.[2]||talking()||!veil.hidden){calm=0;return}
+setInterval(()=>{if(window.QUIET||!S||!ready||document.hidden||Follow.on)return;if(tw||g||Math.abs(spin)>.002||on.door&&!wait[0]?.[2]||talking()||!veil.hidden){calm=0;return}
  if(++calm<3)return;if(wait.length){const[j,z,f]=wait.shift();calm=0;return f?f():say(j,z,'旁白')}
  if(on.door)return;G.said=G.said||{};const i=(Rm.views||[]).findIndex(([k,,,c],i)=>{if(G.said[i]||G.seen[k]||c&&!c())return 0;const s=spots.find(a=>a[2]===k);if(!s)return 0;const b=aim([eye.x,eye.y,eye.z],s[1].toArray());return near(b.yaw,eye.yaw)<.34});
  if(i>=0&&calm>=4){G.said[i]=1;calm=0;const[,j,z]=Rm.views[i];return say(j,z,'旁白')}

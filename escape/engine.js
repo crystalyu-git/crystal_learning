@@ -70,16 +70,18 @@ const segs=t=>plain(t).split('^').map(x=>x.trim()).filter(Boolean);
 const next=()=>{const t=queue.shift();if(!t)return;if(pack[t]){au.src='data:audio/mpeg;base64,'+pack[t];au.play().catch(()=>{})}else{try{const u=new SpeechSynthesisUtterance(t);u.lang='ja-JP';if(voice)u.voice=voice;u.onend=next;speechSynthesis.speak(u)}catch{}}};
 au.onended=next;const hush=()=>{queue=[];au.pause();try{speechSynthesis.cancel()}catch{}};
 let loaded=null;const loadVoice=f=>{const p=loaded=fetch(f).then(r=>r.json()).then(d=>{Object.assign(pack,d)}).catch(()=>{}).then(()=>{if(loaded===p)loaded=null})};
-const speak=t=>{hush();const q=queue=segs(t),run=()=>{if(queue!==q)return;miss.push(...q.filter(x=>!pack[x]));next()};loaded?loaded.then(run):run()};
+// 跟讀練習開著的時候先不說話，關掉再說
+let held='';const follow=(t,z)=>{hush();Follow.open({text:t,zh:z,voice,clip:async s=>{if(!pack[s]&&loaded)await loaded;return pack[s]},done:()=>{const h=held;held='';if(h)speak(h)}})};
+const speak=t=>{if(Follow.on){held=t;return}hush();const q=queue=segs(t),run=()=>{if(queue!==q)return;miss.push(...q.filter(x=>!pack[x]));next()};loaded?loaded.then(run):run()};
 // iPhone 要在手指點下去的當下放過一次聲音，之後才能自動播
 addEventListener('pointerup',()=>{if(!queue.length&&au.paused){au.src='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';au.play().catch(()=>{})}
  if(synth){const u=new SpeechSynthesisUtterance(' ');u.lang='ja-JP';u.volume=0;synth.speak(u)}},{once:true,capture:true});
-const say=(j,z,w='あなた')=>{last=j;lastZ=z;paintMark($('mark'),plain(j).replace(/\^/g,''));$('who').textContent=w;$('jp').innerHTML=ruby(j);$('zh').textContent=z;if(/違《ちが》(います|うよう)|金庫《きんこ》は開《あ》きません|食《た》べません。|少《すこ》し変《へん》/.test(j))FX.wrong();cap(0);const c=$('cap');c.classList.remove('new');void c.offsetWidth;c.classList.add('new');if(ready)speak(j)};
+const say=(j,z,w='あなた')=>{last=j;lastZ=z;$('follow').hidden=false;paintMark($('mark'),plain(j).replace(/\^/g,''));$('who').textContent=w;$('jp').innerHTML=ruby(j);$('zh').textContent=z;if(/違《ちが》(います|うよう)|金庫《きんこ》は開《あ》きません|食《た》べません。|少《すこ》し変《へん》/.test(j))FX.wrong();cap(0);const c=$('cap');c.classList.remove('new');void c.offsetWidth;c.classList.add('new');if(ready)speak(j)};
 const quiet=(j,z,w)=>{const r=ready;ready=0;say(j,z,w);ready=r};
 // 字幕平常收著：先用聽的，按圓鈕才看
 let ready=0;const cap=o=>{$('say').hidden=!o;const c=$('cap');c.ariaExpanded=!!o;c.ariaLabel=o?'收起字幕':'顯示字幕';if(o)c.classList.remove('new')};
 $('cap').onclick=()=>cap($('say').hidden);
-$('hear').onclick=()=>speak(last);
+$('hear').onclick=()=>speak(last);$('follow').onclick=()=>follow(last,lastZ);
 /* ── 書籤：字和句子 ──
    格式跟「走進畫裡」一樣放在 crystal_game_picks，主 App 同步完由 applyGamePicks 變成標籤「遊戲」的卡片 */
 const PICKS='crystal_game_picks',MARK='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg>';
@@ -106,7 +108,7 @@ let hinted=0;const veil=$('veil'),close=()=>{if(veil.hidden)return;hush();if(hin
 veil.onclick=e=>{if(e.target===veil)close();const u=e.target.closest('u');if(u)showWord(plain(u.innerHTML.replace(/<rt>.*?<\/rt>/g,'')),u.dataset.m)};
 addEventListener('keydown',e=>e.key==='Escape'&&close());
 // 一張放大的紙或面板；btns 是 [字, 做什麼, 次要]
-function sheet(cls,html,btns=[],voice,zh=''){FX.sfx('paper');if(voice){speak(FX.lead()+voice);btns=[...btns,['再聽一次',()=>speak(voice),1]]}else if(voice===0)hush();veil.hidden=false;
+function sheet(cls,html,btns=[],voice,zh=''){FX.sfx('paper');if(voice){speak(FX.lead()+voice);btns=[...btns,['再聽一次',()=>speak(voice),1],['跟讀',()=>follow(voice,zh),1]]}else if(voice===0)hush();veil.hidden=false;
  cur={src:html+(voice||''),lines:voice?lines(voice,zh):[]};
  veil.innerHTML=`<div class="memo ${cls}${voice?' hm':''}">${voice?`<button class="mk" id="mkAll" aria-label="加書籤" aria-expanded="false">${MARK}</button>`:''}${ruby(html)}<p class="tip" hidden></p><div id="marks" hidden></div><div class="row"></div></div>`;const r=veil.querySelector('.row');
  [...btns,['關上',close,btns.length]].forEach(([t,f,q])=>{const b=document.createElement('button');b.innerHTML=ruby(t);if(q)b.className='q';b.onclick=f;r.append(b)});
@@ -114,10 +116,10 @@ function sheet(cls,html,btns=[],voice,zh=''){FX.sfx('paper');if(voice){speak(FX.
   m.innerHTML='<b>句子</b>'+cur.lines.map((_,i)=>`<div><span></span><button data-l="${i}"></button></div>`).join('')+(w.length?'<b>生詞</b>'+w.map((_,i)=>`<div><span></span><button data-w="${i}"></button></div>`).join(''):'');
   m.querySelectorAll('div').forEach((d,i)=>{const b=d.lastChild,it=b.dataset.l?cur.lines[b.dataset.l]:w[b.dataset.w];d.firstChild.innerHTML=ruby(it.t)+(it.m?`<small>${esc(it.m)}</small>`:'');bindMark(b,it)})}}
 const each=(sel,f)=>veil.querySelectorAll(sel).forEach((b,i)=>b.onclick=()=>f(i,b));
-const has=x=>G.bag.includes(x),take=x=>{if(!has(x)){G.bag.push(x);FX.got(ruby(x))}hud()},drop=x=>{G.bag=G.bag.filter(y=>y!==x);hud()};
+const has=x=>G.bag.includes(x),take=x=>{if(!has(x)){G.bag.push(x);FX.got(ICON(x)+`<b>${ruby(x)}</b>`)}hud()},drop=x=>{G.bag=G.bag.filter(y=>y!==x);hud()};
 const note=(k,t,h,z='')=>{G.notes[k]=[t,h,z];save();return h};
 function hud(){$('got').innerHTML=Rm.slots().map(([c,t,o])=>`<span class="${o?'on':''}" style="--c:${c}">${t}</span>`).join('');
- $('seen').textContent=`看過 ${Object.keys(G.seen).length}／${spots.length} 個地方`;$('bag').innerHTML=G.bag.map(x=>`<span>${ruby(x)}</span>`).join('');spots.forEach(([b,,k])=>b.classList.toggle('old',!!G.seen[k]));FX.progress();dirty=1;save()}
+ $('seen').textContent=`看過 ${Object.keys(G.seen).length}／${spots.length} 個地方`;$('bag').innerHTML=G.bag.map(x=>`<span>${ICON(x)}<b>${ruby(x)}</b></span>`).join('');spots.forEach(([b,,k])=>b.classList.toggle('old',!!G.seen[k]));FX.progress();dirty=1;save()}
 
 let tipAt=0;
 $('help').onclick=()=>{hinted=1;if(G.done.lock&&!G.done.door)return sheet('p','<h2>提示</h2><p style="font-size:17px;line-height:1.8">線索都找齊了。回到門前，把最後的鎖打開就能出去。</p>');const l=TIPS.filter(t=>t[1]());if(!l.length)return;const t=l[tipAt%l.length];G.hints++;save();
@@ -152,7 +154,7 @@ function cardLock(open){G.done.lock=1;G.cards=G.cards||0;save();const{src,pool,d
    G.cards++;save();veil.querySelectorAll('.pins i')[G.cards-1]?.classList.add('on');veil.querySelector('.pick').remove();veil.querySelector('.tip').hidden=true;veil.querySelector('.ask').textContent=c.m;
    $('word').textContent=c.w;$('word').lang='ja';if(c.r&&c.r!==c.w){$('read').hidden=false;$('read').textContent=c.r}FX.sfx('get');read({ok:FX.praise()});
    const n=document.createElement('button');n.textContent=G.cards<all?'下一個':'開門';n.onclick=show;veil.querySelector('.row').replaceChildren(n);n.focus({preventScroll:true})};return b}));read(head);head=''};show()}
-const talkOn=()=>queue.length||!au.paused&&!au.ended;
+const talkOn=()=>Follow.on||queue.length||!au.paused&&!au.ended;
 // 過關：more 是下一個房間的 id
 function finish(more,line){if(talkOn()){const r=Rm;let n=0;const w=setInterval(()=>{if(r!==Rm||++n>60)return clearInterval(w);if(!talkOn()){clearInterval(w);speak(FX.DONE)}},200)}else speak(FX.DONE);try{localStorage.setItem(Rm.key+'_done','1')}catch{}const w=Object.entries(G.words);sheet('p',`<h2>脫出成功</h2>${line?`<p style="font-size:17px">${line}</p>`:''}<p style="font-size:16px;line-height:1.8">花了 ${Math.max(1,Math.round(G.t/60))} 分鐘，看了 ${G.hints} 次提示${G.due?`，複習了 ${G.due} 張到期的卡`:''}。</p><p style="font-size:14px;line-height:1.6;color:#665a80">語音：VOICEVOX:四国めたん</p>${w.length?`<hr><p style="font-size:14px;line-height:1.6">這次查過的字</p>${w.map(([a,b])=>`<p style="font-size:17px;line-height:1.8">${a}　<small>${b}</small></p>`).join('')}`:''}`,
  [...(more?[['走進下一個房間',()=>{close();enter(more)}]]:[]),['換一組答案再玩',()=>{close();G=null;enter(Rm.id,1)},more?1:0],...(HOMEPAGE?[['離開遊戲',()=>{location.href='index.html'},1]]:[])])}

@@ -1,0 +1,20 @@
+// 日文密室逃脫：物品圖示。名稱 → SVG，新房間有新物品就在 ICONS 加一筆；顏色跟房間裡的實物一樣
+const ICON=(()=>{
+const L='#2c2548',key=(c,d)=>`<g transform="rotate(-45 24 24)"><path d="M21 21h23v6h-4v5h-5v-5h-3v4h-5v-4h-6z" fill="${c}"/><circle cx="13" cy="24" r="10" fill="${c}"/><circle cx="11" cy="24" r="3.6" fill="#fff7ea"/>${d||''}</g>`;
+const ICONS={
+'マフラー':'<path d="M27 21l10 20-8 3-10-21z" fill="#b93a29"/><path d="M19 22l-4 21 9 1 4-20z" fill="#d8503d"/><path d="M7 14c0-6 34-6 34 0 0 11-34 11-34 0z" fill="#d8503d"/><path d="M13 13c4 3 18 3 22 0M17 37l6 1M31 38l5-2" fill="none"/>',
+'コート':'<path d="M18 6l-9 5-5 21 7 2 2-9-1 18h24l-1-18 2 9 7-2-5-21-9-5-6 6z" fill="#3a5f9c"/><path d="M18 6l6 13 6-13M24 19v24" fill="none"/><path d="M28 26h.1M28 33h.1" stroke-width="3.6"/>',
+'小さい鍵':`<g transform="translate(5 5) scale(.8)">${key('#c98a4b')}</g>`,'日記の鍵':key('#d87a9a','<path d="M13 15.5v3" stroke="#fff7ea"/>'),'金の鍵':key('#f0b72f'),'銀の鍵':key('#b9c2d3'),
+'鍵の入った氷':`<path d="M24 4l18 9v21l-18 10L6 34V13z" fill="#bfe6f7"/><path d="M6 13l18 9 18-9M24 22v22" fill="none" stroke="#7fb9d6"/><g transform="translate(11 13) scale(.54)">${key('#c98a4b')}</g><path d="M24 4l18 9v21l-18 10L6 34V13z" fill="none"/>`,
+'電池':['7','26'].map(x=>`<g transform="translate(${x} 0)"><path d="M4 6h7v5H4z" fill="#b9c2d3"/><path d="M0 11h15v31H0z" fill="#3f9160"/><path d="M0 11h15v9H0z" fill="#e0a21b"/><path d="M7.500 26v8M3.500 30h8" stroke="#fff7ea"/></g>`).join(''),
+'冷たいお茶':'<path d="M9 14h30l-3 25q-1 5-6 5H18q-5 0-6-5z" fill="#e9dcc3"/><ellipse cx="24" cy="14" rx="15" ry="5" fill="#8fae4a"/><path d="M13 26h22" stroke="#3a76c4" fill="none"/>',
+'リモコン':'<rect x="14" y="3" width="20" height="42" rx="5" fill="#fff"/><rect x="18" y="8" width="12" height="9" rx="1.500" fill="#9dc7b4"/><path d="M20 24h.1M28 24h.1M20 31h.1M28 31h.1M20 38h.1M28 38h.1" stroke-width="4.600"/><path d="M20 24h.1" stroke="#d8503d" stroke-width="4.600"/>',
+'魚':'<path d="M31 24l13-10v20z" fill="#3a76c4"/><path d="M4 24c7-14 23-14 30 0-7 14-23 14-30 0z" fill="#6fa3dc"/><path d="M19 16c3 5 3 11 0 16" fill="none"/><path d="M11.500 22h.1" stroke-width="4.200"/>',
+'チーズ':'<path d="M4 25L32 9q11 2 12 14v18H4z" fill="#ffd35c"/><path d="M4 25h40" fill="none"/><circle cx="14" cy="33" r="3.500" fill="#e0a21b"/><circle cx="28" cy="35" r="3" fill="#e0a21b"/><circle cx="36" cy="30" r="2.500" fill="#e0a21b"/>',
+'卵':'<path d="M24 5c9 0 15 14 15 23a15 15 0 0 1-30 0C9 19 15 5 24 5z" fill="#f6dcc0"/><path d="M17 20c1-4 3-6 5-7" stroke="#fff" fill="none"/>',
+'牛乳':'<path d="M13 17l5-10h12l5 10v27H13z" fill="#fff"/><path d="M18 3h12v5H18z" fill="#3a76c4"/><path d="M13 17h22v0M13 26h22v11H13z" fill="#8cb8ea"/>',
+'電球':'<path d="M24 4a14 14 0 0 1 8 25q-2 2-2 5H18q0-3-2-5a14 14 0 0 1 8-25z" fill="#8fb4ff"/><path d="M18 34h12v7q-6 6-12 0z" fill="#b9c2d3"/><path d="M18 38h12M20 20l4 4 4-4M24 24v10" fill="none"/>',
+'写真のかけら':'<path d="M7 7h32l-6 9 5 7-8 7 2 11H7z" fill="#fff"/><path d="M12 12h19l-3 5 4 6-7 6H12z" fill="#8cb8ea"/><path d="M12 29l6-9 6 7-1 2z" fill="#3f9160"/><circle cx="24" cy="16" r="2" fill="#ffd35c"/>'};
+const BOX='<path d="M6 15l18-9 18 9v19l-18 9-18-9z" fill="#c99a63"/><path d="M6 15l18 9 18-9M24 24v19" fill="none"/>';
+const f=t=>`<svg class="ico" viewBox="0 0 48 48" fill="none" stroke="${L}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[plain(t)]||BOX}</svg>`;
+f.has=t=>!!ICONS[plain(t)];return f})();
