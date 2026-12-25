@@ -11874,6 +11874,7 @@ const GAME_PAINTINGS = [
 const ESCAPE_ROOMS = [
   { series: 'escape', id: '1', key: 'escape_room2', clues: 4, art: 'artRoom1', name: '第一間', place: '深夜的房間', fresh: '門鎖住了，密碼藏在這個房間裡', mid: '門還鎖著，密碼還差幾個數字' },
   { series: 'escape', id: '203', key: 'escape_203', clues: 3, art: 'artRoom203', name: '第二間', place: '203 號室', fresh: '電話裡有三則留言，有一個人在說謊', mid: '說謊的人還沒找出來' },
+  { series: 'escape', id: '3', key: 'escape_3', clues: 3, art: 'artRoom3', name: '第三間', place: '地下室的洗衣間', fresh: '有一件寫著你名字的外套，在烘乾機裡轉', mid: '電梯還不能動，線索還沒找齊' },
 ];
 
 function escapeProgress(p) {
