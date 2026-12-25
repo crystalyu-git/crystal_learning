@@ -166,7 +166,7 @@ function wash(i){if(!G.got[0])return say('洗濯機《せんたくき》が、�
  const q='この洗濯機《せんたくき》です！カードが見《み》えます。どの順番《じゅんばん》で、ドアを開《あ》けますか。',m=mix([0,1,2,3]);let k=0;sheet('p',`<p style="font-size:18px;padding-right:44px">${q}</p><p style="font-size:14px;line-height:1.7;color:#665a80">照牆上的說明，依順序按。</p><div class="pick">${m.map(j=>`<button>${STEP[j]}</button>`).join('')}</div>`,[],q,'就是這台！看得到卡片。要用什麼順序開門？');
  each('.pick button',(j,b)=>{if(m[j]!==SEQ[G.step][k]){close();return say('順番《じゅんばん》が違《ちが》います。壁《かべ》の説明《せつめい》を、もう一度《いちど》読《よ》みましょう。','順序不對，再讀一次牆上的說明吧。')}FX.sfx(['switch','bubble','metal','door'][m[j]]);b.disabled=true;b.style.opacity=.35;if(++k===4){close();G.done.wash=1;take(DIRTY);say(FOUND(),FOUNDZ())}})}
 function leave(){G.done.door=1;on.door=1;drawFl();hud();say('コートを着《き》て、エレベーターに乗《の》りました。コンビニで、だれかがあなたを待《ま》っています。','你穿上外套，搭上電梯。便利商店裡，有人在等你。','旁白');
- walk(aim([.7,1.45,.95],[.7,1.4,2]),500,()=>setTimeout(()=>walk(aim([.7,1.45,2.45],[.7,1.5,4]),1500),still?0:600));setTimeout(()=>finish(null,'下一間是便利商店，還在準備。'),still?100:4200)}
+ walk(aim([.7,1.45,.95],[.7,1.4,2]),500,()=>setTimeout(()=>walk(aim([.7,1.45,2.45],[.7,1.5,4]),1500),still?0:600));setTimeout(()=>finish('4'),still?100:4200)}
 const TIPS=[
  ['bask',()=>!G.got[0]&&!G.seen.bask,()=>'まず、洗濯《せんたく》かごのメモを読《よ》みましょう。',()=>'先讀洗衣籃裡的紙條。'],
  ['bench',()=>!G.done.wal,()=>'いすの上《うえ》に、メモがあります。財布《さいふ》は、忘《わす》れ物《もの》の箱《はこ》の中《なか》です。',()=>`千圓鈔票在錢包裡。長椅上的紙條說是${['小','大'][G.wal[1]]}的、${['圓','方'][G.wal[2]]}形、${WC[G.wal[0]][1]}的錢包。`],
