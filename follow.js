@@ -7,6 +7,20 @@ window.Follow = (() => {
   const Rec = window.SpeechRecognition || window.webkitSpeechRecognition || null, synth = window.speechSynthesis;
   const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const SPLIT = IOS && !!Rec, KANJI = /[一-鿿々〇]/, END = /[。？！?!][」』）]*$/;
+  /* iPhone 還有一個錯誤（WebKit 331689）：辨識自己結束後麥克風不會關，之後的聲音都聽不到，stop()／abort() 也關不掉，
+     只有建立它的文件消失才會關。所以 iPhone 的辨識放在看不見的 iframe 裡，結束後呼叫 free() 把 iframe 拿掉 */
+  let framed = true;
+  function mic() {
+    let f = null, C = Rec;
+    if (IOS && framed) try {
+      f = document.createElement('iframe'); f.className = 'mic'; f.title = '語音辨識'; f.tabIndex = -1; f.setAttribute('aria-hidden', 'true'); f.allow = 'microphone';
+      f.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none'; document.body.append(f);
+      C = f.contentWindow.SpeechRecognition || f.contentWindow.webkitSpeechRecognition; if (!C) throw 0;
+    } catch { f?.remove(); f = null; C = Rec; }
+    const r = new C();
+    if (f) r.addEventListener?.('error', e => { if (/not-allowed/.test(e.error)) framed = false; }); // iframe 裡不給用，下次就用原本的方式
+    return { r, free: () => { const x = f; f = null; if (x) setTimeout(() => x.remove(), 0); } }; // 不在它自己的事件裡拿掉
+  }
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   /* ── 日文標記：漢字《かな》、[字詞|意思]、^ 是錄音的接縫 ── */
   const clean = s => s.replace(/<[^>]*>/g, '').replace(/\[([^|\]]+)\|[^\]]*\]/g, '$1');
@@ -171,7 +185,7 @@ window.Follow = (() => {
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { if (id !== take) return; live = null; paint(); tell(e?.name === 'NotAllowedError' ? '麥克風沒有開放，請在瀏覽器設定允許這個網站使用麥克風。' : '麥克風打不開，請再按一次。'); return; }
     if (id !== take || !box) { free(); return; }
     const bits = []; let rec, heard = '', err = '', recog = null, over = false, recogEnd = Promise.resolve();
-    const off = () => { over = true; clearTimeout(me.timer); if (rec && rec.state !== 'inactive') rec.stop(); else free(); try { recog?.stop(); } catch { /* 已經停了 */ } };
+    const off = () => { over = true; clearTimeout(me.timer); if (rec && rec.state !== 'inactive') { rec.stop(); setTimeout(free, 600); } else free(); try { recog?.stop(); } catch { /* 已經停了 */ } };
     me.cancel = () => { off(); free(); }; stopNow = off;
     try { rec = new MediaRecorder(stream); rec.ondataavailable = e => { if (e.data.size) bits.push(e.data); };
       rec.onstop = async () => {
@@ -194,15 +208,15 @@ window.Follow = (() => {
 
   /* iPhone 打分：先念「どうぞ。」，念完馬上聽，讓它自己結束 */
   function listen() {
-    if (live) return; stop(); const id = ++take, me = live = { kind: 'say', ready: false }; let r = null, heard = '', timer = 0, over = false, err = '';
+    if (live) return; stop(); const id = ++take, me = live = { kind: 'say', ready: false }; let r = null, free = () => {}, heard = '', timer = 0, over = false, err = '';
     paint(); tell('聽到「どうぞ」之後再說。');
-    const kill = () => { try { r?.abort(); } catch { /* 已經停了 */ } };
-    const end = async () => { if (over) return; over = true; clearTimeout(timer); if (id !== take || !box) return; live = null; deaf = !heard; paint();
+    const kill = () => { try { r?.abort(); } catch { /* 已經停了 */ } free(); };
+    const end = async () => { if (over) return; over = true; clearTimeout(timer); free(); if (id !== take || !box) return; live = null; deaf = !heard; paint();
       if (!await judge(heard, id)) tell(err || '沒有收到你的聲音，這是 iPhone 系統的問題。可以再按一次，或用下面的輸入框，按鍵盤上的麥克風說。'); };
     const limit = s => { clearTimeout(timer); timer = setTimeout(() => { end(); kill(); }, s * 1000); }; // 只有等太久才打斷
-    me.cancel = () => { over = true; clearTimeout(timer); if (r) { const late = setTimeout(kill, 6000); r.onend = () => clearTimeout(late); } };
+    me.cancel = () => { over = true; clearTimeout(timer); if (r) { const late = setTimeout(kill, 6000); r.onend = () => { clearTimeout(late); free(); }; } };
     let gone = false; const go = () => { if (gone || over) return; gone = true;
-      r = window.__follow = new Rec(); r.lang = 'ja-JP'; r.continuous = false; r.interimResults = true;
+      ({ r, free } = mic()); window.__follow = r; r.lang = 'ja-JP'; r.continuous = false; r.interimResults = true;
       r.onspeechstart = () => limit(20); r.onresult = e => { if (over) return; heard = [...e.results].map(x => x[0].transcript).join(''); tell(esc(heard)); limit(5); };
       r.onerror = e => { if (!/no-speech|aborted/.test(e.error)) { err = why(e.error); end(); } }; r.onend = end;
       try { r.start(); } catch { end(); return; } me.ready = true; paint(); tell('請說，說完會自動打分。'); limit(8); };
@@ -213,13 +227,13 @@ window.Follow = (() => {
   /* 遊戲裡開口回答用：做法跟 listen 一樣，不開跟讀畫面。on = { ready, text, end(聽到的話, 錯誤) } */
   let ear = null;
   function hear(on) {
-    ear?.(); let r = null, heard = '', timer = 0, over = false, err = '', gone = false;
-    const kill = () => { try { r?.abort(); } catch { /* 已經停了 */ } };
-    const end = () => { if (over) return; over = true; clearTimeout(timer); ear = null; on.end(heard.trim(), err); };
+    ear?.(); let r = null, free = () => {}, heard = '', timer = 0, over = false, err = '', gone = false;
+    const kill = () => { try { r?.abort(); } catch { /* 已經停了 */ } free(); };
+    const end = () => { if (over) return; over = true; clearTimeout(timer); free(); ear = null; setTimeout(() => on.end(heard.trim(), err), IOS ? 450 : 0); }; // 麥克風關好才能播下一句
     const limit = s => { clearTimeout(timer); timer = setTimeout(() => { end(); kill(); }, s * 1000); };
     ear = () => { over = true; clearTimeout(timer); kill(); ear = null; };
     const go = () => { if (gone || over) return; gone = true;
-      r = window.__hear = new Rec(); r.lang = 'ja-JP'; r.continuous = false; r.interimResults = true;
+      ({ r, free } = mic()); window.__hear = r; r.lang = 'ja-JP'; r.continuous = false; r.interimResults = true;
       r.onspeechstart = () => limit(20); r.onresult = e => { if (over) return; heard = [...e.results].map(x => x[0].transcript).join(''); on.text(heard); limit(5); };
       r.onerror = e => { if (!/no-speech|aborted/.test(e.error)) { err = why(e.error); end(); } }; r.onend = end;
       try { r.start(); } catch { end(); return; } on.ready(); limit(8); };
@@ -253,6 +267,6 @@ window.Follow = (() => {
   }
   addEventListener('keydown', e => { if (box && e.key === 'Escape') { e.stopImmediatePropagation(); close(); } }, { capture: true });
   addEventListener('visibilitychange', () => { if (document.hidden && box && live?.kind === 'rec') stopNow?.(); });
-  const api = { on: false, canHear: !!Rec, hear, open, close, units, score, plain, kana };
+  const api = { on: false, canHear: !!Rec, hear, mic, open, close, units, score, plain, kana };
   return api;
 })();
