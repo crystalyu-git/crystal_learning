@@ -117,9 +117,12 @@ window.Follow = (() => {
     const soft = async s => { try { return await read(s); } catch { note = '讀音字典載入失敗，漢字寫法不同的地方可能會算錯'; return s; } };
     const goal = [...norm(await soft(kana(src).replace(/\d+/g, count)))];
     for (const f of /\d/.test(said.normalize('NFKC')) ? [count, digits] : [count]) {
-      let s = said.normalize('NFKC').replace(/\d+/g, f); for (const [k, r] of pairs) s = s.replaceAll(k, r);
-      const got = [...norm(await soft(s))], { hit, common } = lcs(goal, got), n = goal.length + got.length, p = n ? Math.round(common * 200 / n) : 0;
-      if (!best || p > best.p) best = { p, hit };
+      const raw = said.normalize('NFKC').replace(/\d+/g, f); let s = raw; for (const [k, r] of pairs) s = s.replaceAll(k, r);
+      // 聽成同音的別的字（風 → 風邪）時，照題目換讀音會換壞，所以整句查字典的也算一次，取高的
+      for (const x of s === raw ? [s] : [s, raw]) {
+        const got = [...norm(await soft(x))], { hit, common } = lcs(goal, got), n = goal.length + got.length, p = n ? Math.round(common * 200 / n) : 0;
+        if (!best || p > best.p) best = { p, hit };
+      }
     }
     return { p: best.p, goal, hit: best.hit, note };
   }

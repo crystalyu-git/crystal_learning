@@ -11,7 +11,7 @@ window.Pictures = (() => {
   const ic = n => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none">${ICON[n]}</svg>`;
   const cover = c => `<svg viewBox="0 0 420 260" preserveAspectRatio="xMidYMid slice" fill="none" aria-hidden="true">${c.cover}</svg>`;
   // 背景往四周多畫一些，直式、橫式的框都用同一張圖，主體不會被切掉
-  const scene = (c, w) => `<svg viewBox="60 0 300 320" preserveAspectRatio="xMidYMid meet" fill="none" aria-hidden="true" style="overflow:visible"><rect x="-900" y="-900" width="2220" height="1136" fill="${c.bg[0]}"/><rect x="-900" y="236" width="2220" height="1000" fill="${c.bg[1]}"/><ellipse cx="210" cy="256" rx="84" ry="13" fill="#000" opacity=".16"/><g transform="translate(95 42) scale(1.15)">${w.art}</g></svg>`;
+  const scene = (c, w) => `<svg viewBox="60 0 300 320" preserveAspectRatio="xMidYMid meet" fill="none" aria-hidden="true" style="overflow:visible"><rect x="-900" y="-900" width="2220" height="1140" fill="${(w.bg || c.bg)[0]}"/><rect x="-900" y="236" width="2220" height="1000" fill="${(w.bg || c.bg)[1]}"/>${w.air ? '' : '<ellipse cx="210" cy="256" rx="84" ry="13" fill="#000" opacity=".16"/>'}<g transform="translate(95 42) scale(1.15)">${w.art}</g></svg>`;
 
   /* ── 進度 ── */
   const load = () => { try { const x = JSON.parse(localStorage.getItem(KEY)); return x && typeof x === 'object' ? x : {}; } catch { return {}; } };
