@@ -6925,6 +6925,8 @@ function renderLibrary() {
   // Update category filter
   updateCategoryFilter(activeCards);
   renderTagAudioBar(activeCards, filterCat);
+  // 看圖學日文：只看卡片實際的語言，主項目改過名也認得
+  window.Pictures?.mount($('#pictureStrip'), activeCards.length > 0 && activeCards.every(c => isJapaneseLang(c.lang)) && !searchTerm && !filterCat);
 
   // Filter cards
   let filtered = [...activeCards];

@@ -1,5 +1,6 @@
 /* 跟讀：兩個日文遊戲（game.html、escape.html）共用的口說練習。
-   Follow.open({ text 日文標記, zh, who, clip: 台詞 => base64 mp3 或 undefined, voice 手機語音, done 關掉時 })
+   Follow.open({ text 日文標記, zh, who, clip: 台詞 => base64 mp3 或 undefined, voice 手機語音, done 關掉時,
+   skin:'app' 用主 App 的顏色, into 蓋在哪個元素上（不給就是整個畫面）, show 一開始要不要顯示文字, next 按「下一張」要做的事 })
    一段話拆成一句一句：聽原音 → 自己說 → 聽自己的、看哪裡沒說到。只是練習，不影響遊戲和卡片。
    iPhone 的限制跟 app.js 的 SHADOW_SPLIT 一樣（WebKit 326069、321436）：錄音和辨識不能同時用，所以分成兩顆；
    辨識前先用手機語音念一句，念完馬上開始，而且不要打斷它 */
@@ -138,11 +139,17 @@ window.Follow = (() => {
 .flw .r{margin-top:12px;padding:10px 14px;border-radius:12px;background:#fff;min-height:48px}.flw .r b{font-size:20px}.flw .good{color:#2b6b40}.flw .bad{color:#b93a29}
 .flw mark{background:none;color:#b93a29;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:5px}.flw .k{font-size:18px;line-height:1.9;overflow-wrap:anywhere}
 .flw form{margin-top:10px;font-size:14px}.flw form div{display:flex;gap:8px;margin-top:4px}.flw input{flex:1;min-width:0;font:inherit;font-size:16px;padding:0 12px;border:1px solid #8d829f;border-radius:12px;background:#fff;color:inherit}
-.flw [hidden]{display:none!important}`;
+.flw [hidden]{display:none!important}
+.flw.app{--f:color-mix(in srgb,var(--text-primary) 5%,var(--bg-primary));--s:color-mix(in srgb,var(--text-primary) 78%,var(--bg-primary));--g:color-mix(in srgb,#2fae6b 70%,var(--text-primary));--b:color-mix(in srgb,#ff5b5b 70%,var(--text-primary));z-index:2100;background:#0008;font-family:Inter,"Noto Sans TC","Noto Sans JP",sans-serif}
+.flw.app>div{background:var(--f);color:var(--text-primary);border-top:1px solid color-mix(in srgb,var(--text-primary) 20%,var(--bg-primary))}
+.flw.app button{background:color-mix(in srgb,var(--text-primary) 12%,var(--bg-primary));color:var(--text-primary);font-weight:600}.flw.app .x{background:none}.flw.app .on{background:var(--accent-primary);color:#fff}.flw.app .rec{background:#b93a29;color:#fff}
+.flw.app .t{font-family:"Noto Sans JP","Hiragino Sans",sans-serif;font-size:32px;font-weight:700;line-height:1.7;text-align:center}.flw.app .z{color:var(--s)}.flw.app>div>.z{text-align:center;font-size:17px}.flw.app rt{color:var(--s)}
+.flw.app .r{background:color-mix(in srgb,var(--text-primary) 9%,var(--bg-primary))}.flw.app .good{color:var(--g)}.flw.app .bad,.flw.app mark{color:var(--b)}.flw.app input{background:var(--bg-primary);border-color:var(--s)}.flw.app button:focus-visible{outline-color:var(--accent-primary)}
+.flw.in{position:absolute;align-items:stretch;background:none}.flw.in>div{max-width:none;max-height:none;border:0;border-radius:inherit;padding:16px 20px}`;
   document.head.append(css);
   const SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
-  const A = new Audio(); let box = null, host = null, list = [], at = 0, mine = null, take = 0, live = null, deaf = false, stopNow = null, showText = true, was = null;
-  try { showText = localStorage.getItem('crystal_follow_text') !== '0'; } catch { /* 讀不到就顯示 */ }
+  const A = new Audio(); let box = null, host = null, list = [], at = 0, mine = null, take = 0, live = null, deaf = false, stopNow = null, showText = true, saved = true, was = null;
+  try { saved = localStorage.getItem('crystal_follow_text') !== '0'; } catch { /* 讀不到就顯示 */ }
   const q = s => box.querySelector(s), tell = h => { q('.r').innerHTML = h; };
 
   /* 播放：一次只播一個，新的會蓋掉舊的 */
@@ -154,6 +161,7 @@ window.Follow = (() => {
     const u = window.__say = new SpeechSynthesisUtterance(t); u.lang = 'ja-JP'; u.rate = rate; if (!IOS && host.voice) u.voice = host.voice; u.onend = u.onerror = end; synth.speak(u); setTimeout(end, 4000 + t.length * 400); });
   const model = (slow) => { const u = list[at]; if (!u) return Promise.resolve(false); if (!u.pcm) return phone(plain(u.t), slow ? .6 : .88); u.url ||= wav(u.pcm); return play(u.url, slow ? .72 : 1); };
 
+  const save = () => { try { localStorage.setItem('crystal_follow_text', saved ? '1' : '0'); } catch { /* 存不了就算了 */ } };
   function wipe() { take++; live?.cancel(); live = null; if (mine) URL.revokeObjectURL(mine); mine = null; }
   function paint() {
     if (!box) return; const u = list[at], b = !!live;
@@ -161,7 +169,7 @@ window.Follow = (() => {
     q('.t').innerHTML = u ? ruby(u.t) : ''; q('.z').textContent = u?.zh || ''; q('.t').hidden = q('.z').hidden = !showText; q('.eye').textContent = showText ? '蓋住文字' : '顯示文字';
     q('.a').disabled = q('.s').disabled = !u || b; q('.rec').disabled = !u || b && live.kind !== 'rec'; q('.rec').textContent = live?.kind === 'rec' ? (live.ready ? '說完了，停止' : '開啟麥克風…') : mine ? '再錄一次' : SPLIT ? '錄下來聽' : '換我說';
     q('.say').hidden = !SPLIT; q('.say').disabled = !u || b; q('.say').textContent = live?.kind === 'say' ? (live.ready ? '正在聽，請說…' : '等一下…') : '說一次打分';
-    q('.m').hidden = !mine || b; q('.nav').hidden = list.length < 2; q('.p').disabled = b || !at; q('.n').disabled = b || at >= list.length - 1; q('form').hidden = !deaf || b;
+    q('.m').hidden = !mine || b; q('.nav').hidden = list.length < 2; q('.p').disabled = b || !at; q('.n').disabled = b || at >= list.length - 1; q('form').hidden = !deaf || b; q('.go').hidden = !host.next; q('.go').disabled = b;
   }
   const START = SPLIT ? '先聽原音，再跟著說。「錄下來聽」可以聽自己的聲音，「說一次打分」看哪裡沒說到。' : '先聽原音，再按「換我說」跟著說一次。';
   function move(i) { wipe(); at = i; tell(START); paint(); model(); }
@@ -247,21 +255,21 @@ window.Follow = (() => {
   }
   // 一定要在點擊當下呼叫，iPhone 才放行聲音
   async function open(o) {
-    if (box || !o.text) return; host = o; api.on = true; was = document.activeElement; A.src = SILENT; A.play().catch(() => {});
-    box = document.createElement('div'); box.className = 'flw'; const me = box;
+    if (box || !o.text) return; host = o; api.on = true; showText = o.show ?? saved; deaf = false; was = document.activeElement; A.src = SILENT; A.play().catch(() => {});
+    box = document.createElement('div'); box.className = `flw${o.skin ? ` ${o.skin}` : ''}${o.into ? ' in' : ''}`; const me = box;
     box.innerHTML = `<div role="dialog" aria-modal="true" aria-label="跟讀練習"><header><b></b><button type="button" class="eye"></button><button type="button" class="x">關閉</button></header>
 <p class="t" lang="ja"></p><p class="z"></p><div class="two"><button type="button" class="a">聽原音</button><button type="button" class="s">慢速</button></div>
 <div class="two"><button type="button" class="rec"></button><button type="button" class="say on" hidden></button></div><div class="two m" hidden><button type="button" class="me">聽我的</button><button type="button" class="both">原音＋我的</button></div>
 <div class="r" aria-live="polite">準備中…</div><form hidden><label for="flwT">切到日文鍵盤，按鍵盤上的麥克風說</label><div><input id="flwT" lang="ja" autocomplete="off" autocapitalize="off" enterkeyhint="send"><button>打分</button></div></form>
-<div class="two nav" hidden><button type="button" class="p">上一句</button><button type="button" class="n">下一句</button></div></div>`;
+<div class="two nav" hidden><button type="button" class="p">上一句</button><button type="button" class="n">下一句</button></div><div class="two"><button type="button" class="go" hidden>下一張</button></div></div>`;
     const on = (c, f) => { q(c).onclick = f; };
     on('.x', close); box.onclick = e => { if (e.target === me && !live) close(); };
-    on('.eye', () => { showText = !showText; try { localStorage.setItem('crystal_follow_text', showText ? '1' : '0'); } catch { /* 存不了就算了 */ } paint(); });
+    on('.eye', () => { showText = !showText; if (host.show === undefined) saved = showText, save(); paint(); });
     on('.a', () => model()); on('.s', () => model(true)); on('.rec', record); on('.say', listen); on('.me', () => play(mine));
     on('.both', async () => { const id = take; if (await model() && id === take && mine) { await new Promise(ok => setTimeout(ok, 350)); if (id === take && mine && !live) play(mine); } });
-    on('.p', () => move(at - 1)); on('.n', () => move(at + 1));
+    on('.go', () => { const f = host.next; close(); f?.(); }); on('.p', () => move(at - 1)); on('.n', () => move(at + 1));
     q('form').onsubmit = e => { e.preventDefault(); const i = q('input'), v = i.value; if (!v.trim() || live) return; i.value = ''; i.blur(); judge(v, ++take); };
-    list = []; at = 0; document.body.append(box); paint(); q('.x').focus({ preventScroll: true });
+    list = []; at = 0; (o.into || document.body).append(box); paint(); q('.x').focus({ preventScroll: true });
     const l = await units(o.text, o.zh, o.clip || (() => undefined)); if (box !== me) return;
     list = l; move(0);
   }
