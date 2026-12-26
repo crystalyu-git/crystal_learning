@@ -67,14 +67,17 @@ const findVoice=()=>{if(IOS||!synth)return;const a=synth.getVoices().filter(x=>/
 if(synth){findVoice();synth.addEventListener?.('voiceschanged',findVoice)}
 let last='',lastZ='',pack={},queue=[];const au=new Audio(),miss=[];
 const segs=t=>plain(t).split('^').map(x=>x.trim()).filter(Boolean);
-const next=()=>{const t=queue.shift();if(!t)return;if(pack[t]){au.src='data:audio/mpeg;base64,'+pack[t];au.play().catch(()=>{})}else{try{const u=new SpeechSynthesisUtterance(t);u.lang='ja-JP';if(voice)u.voice=voice;u.onend=next;speechSynthesis.speak(u)}catch{}}};
-au.onended=next;const hush=()=>{queue=[];au.pause();try{speechSynthesis.cancel()}catch{}};
+// 剛進網頁、還沒碰過畫面時瀏覽器不給播：句子放回去（blocked），第一次碰畫面再說。opening 是進房間的第一句，沒說完就點東西的話接在後面念
+let blocked=0,opening=null;
+const next=()=>{const q=queue,t=q.shift();if(!t)return;if(pack[t]){au.src='data:audio/mpeg;base64,'+pack[t];au.play().catch(e=>{if(e.name==='NotAllowedError'&&queue===q){q.unshift(t);blocked=1}})}else{try{const u=new SpeechSynthesisUtterance(t);u.lang='ja-JP';if(voice)u.voice=voice;u.onend=next;speechSynthesis.speak(u)}catch{}}};
+au.onended=()=>{if(!loaded)next()};const hush=()=>{queue=[];blocked=0;au.pause();try{speechSynthesis.cancel()}catch{}};
 let loaded=null;const loadVoice=f=>{const p=loaded=fetch(f).then(r=>r.json()).then(d=>{Object.assign(pack,d)}).catch(()=>{}).then(()=>{if(loaded===p)loaded=null})};
 // 跟讀練習開著的時候先不說話，關掉再說
 let held='';const follow=(t,z)=>{hush();Follow.open({text:t,zh:z,voice,clip:async s=>{if(!pack[s]&&loaded)await loaded;return pack[s]},done:()=>{const h=held;held='';if(h)speak(h)}})};
-const speak=t=>{if(Follow.on){held=t;return}hush();const q=queue=segs(t),run=()=>{if(queue!==q)return;miss.push(...q.filter(x=>!pack[x]));next()};loaded?loaded.then(run):run()};
+const speak=t=>{if(Follow.on){held=t;return}if(opening&&queue===opening&&(loaded||blocked||!au.paused&&!au.ended)){opening=null;queue.push(...segs(t));return}hush();const q=queue=segs(t),run=()=>{if(queue!==q)return;miss.push(...q.filter(x=>!pack[x]));next()};loaded?loaded.then(run):run()};
 // iPhone 要在手指點下去的當下放過一次聲音，之後才能自動播
-addEventListener('pointerup',()=>{if(!queue.length&&au.paused){au.src='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';au.play().catch(()=>{})}
+['pointerup','keydown'].forEach(e=>addEventListener(e,()=>{if(blocked){blocked=0;next()}},{capture:true}));
+addEventListener('pointerup',()=>{if((!queue.length||loaded)&&au.paused){au.src='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';au.play().catch(()=>{})}
  if(synth){const u=new SpeechSynthesisUtterance(' ');u.lang='ja-JP';u.volume=0;synth.speak(u)}},{once:true,capture:true});
 const say=(j,z,w='あなた')=>{last=j;lastZ=z;$('follow').hidden=false;paintMark($('mark'),plain(j).replace(/\^/g,''));$('who').textContent=w;$('jp').innerHTML=ruby(j);$('zh').textContent=z;if(/違《ちが》(います|うよう)|金庫《きんこ》は開《あ》きません|食《た》べません。|少《すこ》し変《へん》/.test(j))FX.wrong();cap(0);const c=$('cap');c.classList.remove('new');void c.offsetWidth;c.classList.add('new');if(ready)speak(j)};
 const quiet=(j,z,w)=>{const r=ready;ready=0;say(j,z,w);ready=r};
@@ -176,7 +179,7 @@ function enter(id,again){const f=$('fade');f.className='on';hush();setTimeout(()
  $('rooms').querySelector('span').textContent=d.title;$('spots').replaceChildren();
  spots=Rm.places.map(([k,t,p])=>{const b=document.createElement('button');b.className='spot';b.ariaLabel=t;b.dataset.k=k;b.onclick=()=>go(k);$('spots').append(b);return[b,new T.Vector3(...p),k]});
  try{localStorage.setItem('escape_at',id)}catch{}
- Object.assign(eye,{x:HOME[0],y:HOME[1],z:HOME[2],yaw:Rm.look[0],pit:-.12});FX.room();Rm.start();Object.assign(v,on);dirty=1;f.className='';if(still)eye.yaw=Rm.look[1];else walk({yaw:Rm.look[1]},2600);ready=1},still?0:450)}
+ Object.assign(eye,{x:HOME[0],y:HOME[1],z:HOME[2],yaw:Rm.look[0],pit:-.12});FX.room();ready=1;opening=null;Rm.start();opening=queue.length?queue:null;Object.assign(v,on);dirty=1;f.className='';if(still)eye.yaw=Rm.look[1];else walk({yaw:Rm.look[1]},2600)},still?0:450)}
 setInterval(()=>{if(!document.hidden&&G&&!G.done.door){G.t+=5;save()}},5000);
 window.demo={miss,au,eye,G:()=>G,Rm:()=>Rm,allVoice:()=>Rm.allVoice(),get on(){return on},go:k=>go(k),enter,left:()=>queue.length,face:k=>{Object.assign(eye,aim(HOME,spots.find(a=>a[2]===k)[1].toArray()));dirty=1},home:()=>{Object.assign(eye,{x:HOME[0],y:HOME[1],z:HOME[2]});dirty=1}};
 function boot(){fetch('voice/escape-common.json').then(r=>r.json()).then(d=>Object.assign(pack,d)).catch(()=>{});$('home').hidden=!HOMEPAGE;size();let at=location.hash.slice(1);if(!ROOMS.some(d=>d.id===at))try{at=localStorage.getItem('escape_at')||'1'}catch{at='1'}history.replaceState(null,'',location.pathname+location.search);(document.fonts?.load?document.fonts.load('700 40px "Zen Maru Gothic"','一七十二月').catch(()=>{}):Promise.resolve()).then(()=>{enter(at);tick()})}
