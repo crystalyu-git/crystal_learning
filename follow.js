@@ -210,6 +210,23 @@ window.Follow = (() => {
     const u = window.__say = new SpeechSynthesisUtterance('どうぞ。'); u.lang = 'ja-JP'; u.onend = u.onerror = go; synth.speak(u); setTimeout(go, 3000);
   }
 
+  /* 遊戲裡開口回答用：做法跟 listen 一樣，不開跟讀畫面。on = { ready, text, end(聽到的話, 錯誤) } */
+  let ear = null;
+  function hear(on) {
+    ear?.(); let r = null, heard = '', timer = 0, over = false, err = '', gone = false;
+    const kill = () => { try { r?.abort(); } catch { /* 已經停了 */ } };
+    const end = () => { if (over) return; over = true; clearTimeout(timer); ear = null; on.end(heard.trim(), err); };
+    const limit = s => { clearTimeout(timer); timer = setTimeout(() => { end(); kill(); }, s * 1000); };
+    ear = () => { over = true; clearTimeout(timer); kill(); ear = null; };
+    const go = () => { if (gone || over) return; gone = true;
+      r = window.__hear = new Rec(); r.lang = 'ja-JP'; r.continuous = false; r.interimResults = true;
+      r.onspeechstart = () => limit(20); r.onresult = e => { if (over) return; heard = [...e.results].map(x => x[0].transcript).join(''); on.text(heard); limit(5); };
+      r.onerror = e => { if (!/no-speech|aborted/.test(e.error)) { err = why(e.error); end(); } }; r.onend = end;
+      try { r.start(); } catch { end(); return; } on.ready(); limit(8); };
+    if (!synth) return go();
+    const u = window.__say = new SpeechSynthesisUtterance('どうぞ。'); u.lang = 'ja-JP'; u.onend = u.onerror = go; synth.speak(u); setTimeout(go, 3000);
+  }
+
   function close() {
     if (!box) return; wipe(); stop(); list.forEach(u => u.url && URL.revokeObjectURL(u.url)); list = []; box.remove(); box = null; api.on = false;
     const d = host.done; host = null; was?.focus?.({ preventScroll: true }); d?.();
@@ -236,6 +253,6 @@ window.Follow = (() => {
   }
   addEventListener('keydown', e => { if (box && e.key === 'Escape') { e.stopImmediatePropagation(); close(); } }, { capture: true });
   addEventListener('visibilitychange', () => { if (document.hidden && box && live?.kind === 'rec') stopNow?.(); });
-  const api = { on: false, open, close, units, score, plain, kana };
+  const api = { on: false, canHear: !!Rec, hear, open, close, units, score, plain, kana };
   return api;
 })();

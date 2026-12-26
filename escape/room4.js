@@ -150,7 +150,7 @@ function receipt(){const q='[レシート|收據]に、買《か》っていな�
 function setup(){const q='何色《なにいろ》で、何枚《なんまい》印刷《いんさつ》しますか。';let c=-1,n=0;sheet('p',`<h2>コピー機《き》</h2><p style="font-size:18px">${q}</p><div class="pick" id="clr"><button style="--b:#4a4658">白黒《しろくろ》</button><button style="--b:linear-gradient(100deg,#c8452f,#a87a1c,#2f7a52,#3a62b4)">カラー</button></div><div class="pick" id="num" style="grid-template-columns:repeat(3,1fr)">${MAI.slice(1).map(x=>`<button style="padding:0">${x}</button>`).join('')}</div>`,[['印刷《いんさつ》する',()=>{if(c<0||!n)return;close();if(c!==G.cl||n!==G.cp)return say('放送《ほうそう》と違《ちが》うようです。色《いろ》と数《かず》を、もう一度《いちど》聞《き》いてください。','好像跟廣播說的不一樣。再聽一次顏色和張數。');G.got[1]=1;take(MAP);say('地図《ちず》が出《で》てきました！ラーメン屋《や》までの道《みち》がわかります。','地圖印出來了！可以知道去拉麵店的路。')}]],q,'要用什麼顏色、印幾張？');
  const sel=(id,k)=>veil.querySelectorAll(id+' button').forEach((b,i)=>b.style.outline=i===k?'4px solid #2c2548':'');each('#clr button',i=>{c=i;sel('#clr',i)});each('#num button',i=>{n=i+1;sel('#num',i)})}
 function leave(){G.done.door=1;on.door=1;hud();say('自動《じどう》ドアが開《あ》きました。ミケと一緒《いっしょ》に、雪《ゆき》の道《みち》を歩《ある》きます。ラーメン屋《や》で、友《とも》だちが待《ま》っています。','自動門開了。你和ミケ一起走在雪地裡，朋友在拉麵店等你。','旁白');
- walk(aim([.42,1.5,1.0],[.42,1.35,2.4]),500,()=>setTimeout(()=>walk(aim([.42,1.5,2.4],[.15,1.45,5]),1700),still?0:600));setTimeout(()=>finish(null,'下一間是拉麵店，還在準備。'),still?100:4400)}
+ walk(aim([.42,1.5,1.0],[.42,1.35,2.4]),500,()=>setTimeout(()=>walk(aim([.42,1.5,2.4],[.15,1.45,5]),1700),still?0:600));setTimeout(()=>finish('5'),still?100:4400)}
 const TIPS=[
  ['reji',()=>!G.done.memo,()=>'まず、レジの店員《てんいん》さんと話《はな》してください。',()=>'先跟收銀台的店員說話。'],
  ['oni',()=>G.done.memo&&!G.done.oni,()=>'おにぎりの中《なか》には、何《なに》が入《はい》っていますか。メモと比《くら》べてください。',()=>`御飯糰買${ONZ[G.oni]}的。`],

@@ -25,6 +25,10 @@ const ICONS={
 'くじ':'<path d="M5 14h38v7a4 4 0 0 0 0 8v7H5v-7a4 4 0 0 0 0-8z" fill="#ffd35c"/><path d="M32 15v20" stroke-dasharray="3 4"/><path d="M18 18l2 5 5 .4-4 3.200 1.400 5-4.400-2.800-4.400 2.800 1.400-5-4-3.200 5-.4z" fill="#d8503d" stroke="none"/>',
 '傘':'<path d="M24 6v32q0 6 5 6t5-5" fill="none" stroke-width="3"/><path d="M4 25Q7 8 24 8t20 17q-5-4-10 0-5-4-10 0-5-4-10 0-5-4-10 0z" fill="#d8503d"/>',
 '地図':'<path d="M4 11l13-5 14 5 13-5v31l-13 5-14-5-13 5z" fill="#e9f3dc"/><path d="M17 6v31M31 11v31" stroke-width="1.800"/><path d="M9 31q6-10 13-6t12-10" fill="none" stroke="#d8503d" stroke-dasharray="4 4"/><circle cx="35" cy="14" r="3" fill="#d8503d"/>',
+'傘立ての鍵':key('#e0a21b','<circle cx="11" cy="24" r="6.500" fill="none" stroke="#c8402f"/>'),
+'食券':'<path d="M8 6h22v36H8z" fill="#fff3d6"/><path d="M18 9h22v34H18z" fill="#ffe58a"/><path d="M23 17h12M23 24h12M23 31h7" stroke="#c8402f"/>',
+'ラーメン':'<path d="M4 23h40q0 13-11 18v3H15v-3Q4 36 4 23z" fill="#c8402f"/><ellipse cx="24" cy="23" rx="20" ry="7" fill="#e0ab55"/><path d="M28 17l7-10 5 3-5 12z" fill="#22332c"/><circle cx="17" cy="22" r="5" fill="#fffdf6"/><circle cx="17" cy="22" r="1.800" fill="#f0a030" stroke="none"/>',
+'写真':'<rect x="5" y="8" width="38" height="32" rx="2" fill="#fff"/><rect x="10" y="13" width="28" height="20" fill="#2b3466"/><path d="M10 13h28v5H10z" fill="#d8503d" stroke="none"/><circle cx="19" cy="25" r="3.500" fill="#f7d3b0"/><circle cx="29" cy="25" r="3.500" fill="#f7d3b0"/><path d="M26 30h6" stroke="#d8503d" stroke-width="4"/>',
 '写真のかけら':'<path d="M7 7h32l-6 9 5 7-8 7 2 11H7z" fill="#fff"/><path d="M12 12h19l-3 5 4 6-7 6H12z" fill="#8cb8ea"/><path d="M12 29l6-9 6 7-1 2z" fill="#3f9160"/><circle cx="24" cy="16" r="2" fill="#ffd35c"/>'};
 const BOX='<path d="M6 15l18-9 18 9v19l-18 9-18-9z" fill="#c99a63"/><path d="M6 15l18 9 18-9M24 24v19" fill="none"/>';
 const f=t=>`<svg class="ico" viewBox="0 0 48 48" fill="none" stroke="${L}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[plain(t)]||BOX}</svg>`;
