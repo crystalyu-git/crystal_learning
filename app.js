@@ -11853,6 +11853,7 @@ const GAME_SERIES = [
   { title: '二杯目のコーヒー', zh: '第二杯咖啡，N5' },
   { title: '京都の春', zh: '京都的春天，N5' },
   { title: '雪の宿', zh: '雪之宿，N4' },
+  { title: '奈良の手紙', zh: '奈良的信，N5' },
 ];
 const GAME_PAINTINGS = [
   { series: 0, id: 'cafe', art: 'artCafe', name: '第一夜', place: '夜晚的咖啡館', fresh: '有人請你喝第二杯咖啡，是誰？', mid: '第二杯咖啡是誰請的？' },
@@ -11861,6 +11862,8 @@ const GAME_PAINTINGS = [
   { series: 0, id: 'station', art: 'artStation', name: '第四夜', place: '夜車車站', fresh: '口袋裡有兩張票，另一張是誰的？', mid: '火車九點就要開了' },
   { series: 0, id: 'field', art: 'artField', name: '第五夜', place: '早上的麥田', fresh: '樹下的畫裡，有一個沒有顏色的人', mid: '畫裡的那張臉，好像在哪裡見過' },
   { series: 0, id: 'again', art: 'artAgain', name: '第六夜', place: '再一次，咖啡館', fresh: '這次換你點兩杯咖啡，等一個人', mid: '紅外套的客人，還沒有臉' },
+  { series: 0, id: 'sea', art: 'artSea', name: '第七夜', place: '早上五點的海', fresh: '第三杯咖啡旁的信，約你天亮前到海邊', mid: '沙灘上的字，快被浪沖掉了' },
+  { series: 0, id: 'serve', art: 'artServe', name: '第八夜', place: '今晚的店員', fresh: '今晚店裡沒有人，換你穿上圍裙', mid: '九點還沒到，店員還不能下班' },
   { series: 1, id: 'kyoto1', art: 'artKyoto', name: '第一幅', place: '櫻花水路', fresh: '長椅上有一本沒有顏色的素描本', mid: '素描本的主人還沒找到' },
   { series: 1, id: 'kyoto2', art: 'artTemple', name: '第二幅', place: '清水寺', fresh: '五十年前，有人在這裡等她', mid: '舞台上的繪馬，字還沒回來' },
   { series: 1, id: 'kyoto3', art: 'artStation3', name: '第三幅', place: '京都車站', fresh: '九點的電車，健要回東京了', mid: '最後一頁的櫻花，還沒有顏色' },
@@ -11868,6 +11871,12 @@ const GAME_PAINTINGS = [
   { series: 1, id: 'kyoto5', art: 'artArashi', name: '第五幅', place: '嵐山', fresh: '傍晚的橋上，奶奶在等你', mid: '橋上的燈籠還沒有亮' },
   { series: 2, id: 'snow1', art: 'artSnow', name: '第一幅', place: '雪地小車站', fresh: '電車停在不認識的車站，旅館名簿上卻有你的名字', mid: '雪燈籠還沒有亮' },
   { series: 2, id: 'snow2', art: 'artInn', name: '第二幅', place: '旅館玄關', fresh: '名簿上每年都有你的名字，可是你沒有來過', mid: '雪兔還沒有眼睛和耳朵' },
+  { series: 2, id: 'snow3', art: 'artTown', name: '第三幅', place: '溫泉小鎮', fresh: '鐘響了，有人在熱氣裡等你去找', mid: '捉迷藏還沒有結束' },
+  { series: 2, id: 'snow4', art: 'artBlackout', name: '第四幅', place: '停電的夜晚', fresh: '燈熄了，黑暗裡有人在叫你', mid: '蠟燭還沒有拿回來' },
+  { series: 2, id: 'snow5', art: 'artDawn', name: '第五幅', place: '早晨的雪原', fresh: '雪停了，雪地上只有小小的腳印', mid: '那個名字還沒有想起來' },
+  { series: 3, id: 'nara1', art: 'artNara', name: '第一幅', place: '奈良公園', fresh: '剛到奈良，車票就被鹿咬走了', mid: '咬走車票的鹿，還沒找到' },
+  { series: 3, id: 'nara2', art: 'artNaraMachi', name: '第二幅', place: '老街', fresh: '同一隻貓，每家店叫的名字都不一樣', mid: '貓的筆記，還沒寫完' },
+  { series: 3, id: 'nara3', art: 'artNaraFude', name: '第三幅', place: '筆墨老店', fresh: '跟著貓走進老店，寫車票的人在等你', mid: '抽屜裡的信，還沒送完' },
 ];
 
 // 密室逃脫（escape.html）的房間。key、clues 要跟 escape/room*.js 一樣
