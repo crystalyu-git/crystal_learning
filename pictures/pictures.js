@@ -55,6 +55,7 @@ window.Pictures = (() => {
   function refresh() { host?.querySelectorAll('.pics-card').forEach((el, i) => { const c = CATS[i], n = seen(c).length; el.querySelector('small').textContent = facts(c, n); el.querySelector('.pic-bar i').style.width = `${n * 100 / c.words.length}%`; }); }
   function arrange() {
     const row = host?.querySelector('.pics-row'); if (!row || host.hidden) return; const more = row.scrollWidth - row.clientWidth > 4, i = nearest(row);
+    CATS.slice(i, i + 3).forEach(fetchPack); // 只先下載看得到的幾類，滑過去再下載
     host.querySelector('.pics-arrows').hidden = host.querySelector('.pics-dots').hidden = !more;
     host.querySelectorAll('.pics-dots i').forEach((d, k) => d.classList.toggle('on', k === i));
     const [l, r] = host.querySelectorAll('.pics-arrows button'); l.disabled = row.scrollLeft < 4; r.disabled = row.scrollLeft > row.scrollWidth - row.clientWidth - 4;
@@ -71,7 +72,7 @@ window.Pictures = (() => {
   function mount(el, on) {
     if (!el || !CATS.length) return; if (host !== el) { host = el; build(); }
     const was = !host.hidden, before = host.offsetHeight; host.hidden = !on;
-    if (on) { refresh(); arrange(); CATS.forEach(fetchPack); }
+    if (on) { refresh(); arrange(); }
     if (was !== on && scrollY > 0) scrollBy({ top: on ? host.offsetHeight : -before, behavior: 'instant' });
   }
 
@@ -83,7 +84,7 @@ window.Pictures = (() => {
     window.stopAudioPlayback?.(); document.body.append(box); document.documentElement.style.overflow = 'hidden'; fill(c); q('.pic-back').focus({ preventScroll: true });
   }
   function fill(c) {
-    hush(); cat = c; const s = seen(c), first = c.words.findIndex(w => !s.includes(w)); at = Math.max(0, first); shown = false; // 從還沒學過的那張開始
+    hush(); cat = c; fetchPack(c); const s = seen(c), first = c.words.findIndex(w => !s.includes(w)); at = Math.max(0, first); shown = false; // 從還沒學過的那張開始
     box.innerHTML = `<div class="pic-in"><div class="pic-top"><button type="button" class="pic-round pic-back" aria-label="回知識庫">${innerWidth >= 900 && innerHeight > 520 ? ic('l') : ic('x')}<span>知識庫</span></button><div><h1>${c.name}</h1><p aria-live="polite"></p></div><span class="pic-bar"><i></i></span></div>
 <div class="pic-cats">${CATS.map(x => `<button type="button" aria-pressed="${x === c}">${x.name}</button>`).join('')}</div>
 <div class="pic-main"><div class="pic-stage"><div class="pic-track">${c.words.map((w, i) => `<button type="button" class="pic-card" aria-label="第 ${i + 1} 張，點圖聽聲音">${scene(c, w)}<span class="pic-say">${ic('say')}<span>點圖聽聲音</span></span></button>`).join('')}</div>
