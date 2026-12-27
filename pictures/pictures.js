@@ -92,7 +92,8 @@ window.Pictures = (() => {
 <div class="pic-side"><div class="pic-text" aria-live="polite"></div><div class="pic-acts"><button type="button" class="pic-btn pic-again">${ic('say')}再聽一次</button><button type="button" class="pic-btn pic-eye">${ic('eye')}<span></span></button><button type="button" class="pic-btn main pic-mic">${ic('mic')}跟讀</button><button type="button" class="pic-btn pic-end" hidden></button></div><p class="pic-credit">語音 VOICEVOX:四国めたん</p></div></div></div>`;
     const track = q('.pic-track');
     q('.pic-back').onclick = close; q('.pic-again').onclick = say; q('.pic-mic').onclick = follow; q('.pic-eye').onclick = () => { shown = !shown; paint(); };
-    [...q('.pic-cats').children].forEach((b, i) => { b.onclick = () => { if (CATS[i] !== cat) { fill(CATS[i]); q('.pic-cats').children[i].focus(); } }; });
+    [...q('.pic-cats').children].forEach((b, i) => { b.onclick = () => { if (CATS[i] !== cat) { fill(CATS[i]); q('.pic-cats').children[i].focus({ preventScroll: true }); } }; });
+    const tabs = q('.pic-cats'), tab = tabs.children[CATS.indexOf(c)]; draggable(tabs, () => tabs.classList.remove('dragging')); tabs.scrollLeft = tab.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - tab.offsetWidth) / 2; // 類別多，目前這類捲到看得到的地方
     cards().forEach((b, i) => { b.onclick = () => i === at ? say() : go(i); }); [...q('.pic-thumbs').children].forEach((b, i) => { b.onclick = () => go(i); });
     const [l, r] = q('.pic-step').children; l.onclick = () => go(at - 1); r.onclick = () => go(at + 1);
     q('.pic-end').onclick = () => { const i = CATS.indexOf(cat); if (CATS.length > 1) fill(CATS[(i + 1) % CATS.length]); else go(0); };
