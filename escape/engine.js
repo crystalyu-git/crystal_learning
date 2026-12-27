@@ -53,7 +53,7 @@ const cv=R.domElement,ray=new T.Raycaster();
 cv.onpointerdown=e=>{mvd=0;spin=0;if(tw&&!tw.cb)tw.look=0;g=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId)};
 cv.onpointermove=e=>{if(!g)return;mvd+=Math.abs(e.clientX-g[0])+Math.abs(e.clientY-g[1]);if(tw&&tw.look)return;const q=1.35*C.fov*Math.PI/180/innerHeight,dx=e.clientX-g[0],dy=e.clientY-g[1];spin=still?0:dx*q*.7;eye.yaw+=dx*q;eye.pit=Math.min(1,Math.max(-1.2,eye.pit+dy*q));g=[e.clientX,e.clientY];dirty=1};
 cv.onpointercancel=()=>g=null;
-cv.onpointerup=e=>{g=null;if(mvd>9||on.door||tw&&tw.cb)return;const X=e.clientX,Y=e.clientY;
+cv.onpointerup=e=>{g=null;if(mvd>9)return;if(on.door){if(exit&&veil.hidden)exit();return}if(tw&&tw.cb)return;const X=e.clientX,Y=e.clientY;
  let near=null,best=99;spots.forEach(([b,p,k])=>{const q=p.clone().project(C),d=q.z>1?99:Math.hypot((q.x+1)/2*innerWidth-X,(1-q.y)/2*innerHeight-Y);if(d<best){best=d;near=k}});
  if(best>17){ray.setFromCamera({x:X/innerWidth*2-1,y:1-Y/innerHeight*2},C);let o=ray.intersectObjects(S.children,true).find(h=>!h.object.material.transparent)?.object;while(o&&!o.userData.k)o=o.parent;if(o)near=o.userData.k;else if(best>34)near=null}
  if(near){FX.ring(X,Y);go(near)}};
@@ -68,16 +68,16 @@ if(synth){findVoice();synth.addEventListener?.('voiceschanged',findVoice)}
 let last='',lastZ='',pack={},queue=[];const au=new Audio(),miss=[];
 const segs=t=>plain(t).split('^').map(x=>x.trim()).filter(Boolean);
 // 剛進網頁、還沒碰過畫面時瀏覽器不給播：句子放回去（blocked），第一次碰畫面再說。opening 是進房間的第一句，沒說完就點東西的話接在後面念
-let blocked=0,opening=null;
+let blocked=0,opening=null;const SILENT='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
 const next=()=>{const q=queue,t=q.shift();if(!t)return;if(pack[t]){au.src='data:audio/mpeg;base64,'+pack[t];au.play().catch(e=>{if(e.name==='NotAllowedError'&&queue===q){q.unshift(t);blocked=1}})}else{try{const u=new SpeechSynthesisUtterance(t);u.lang='ja-JP';if(voice)u.voice=voice;u.onend=next;speechSynthesis.speak(u)}catch{}}};
 au.onended=()=>{if(!loaded)next()};const hush=()=>{queue=[];blocked=0;au.pause();try{speechSynthesis.cancel()}catch{}};
-let loaded=null;const loadVoice=f=>{const p=loaded=fetch(f).then(r=>r.json()).then(d=>{Object.assign(pack,d)}).catch(()=>{}).then(()=>{if(loaded===p)loaded=null})};
+let loaded=null;const voices={};const loadVoice=f=>{if(voices[f])return;voices[f]=1;const p=loaded=fetch(f).then(r=>r.json()).then(d=>{Object.assign(pack,d)}).catch(()=>{voices[f]=0}).then(()=>{if(loaded===p)loaded=null})};
 // 跟讀練習開著的時候先不說話，關掉再說
 let held='';const follow=(t,z)=>{hush();Follow.open({text:t,zh:z,voice,clip:async s=>{if(!pack[s]&&loaded)await loaded;return pack[s]},done:()=>{const h=held;held='';if(h)speak(h)}})};
 const speak=t=>{if(Follow.on){held=t;return}if(opening&&queue===opening&&(loaded||blocked||!au.paused&&!au.ended)){opening=null;queue.push(...segs(t));return}hush();const q=queue=segs(t),run=()=>{if(queue!==q)return;miss.push(...q.filter(x=>!pack[x]));next()};loaded?loaded.then(run):run()};
 // iPhone 要在手指點下去的當下放過一次聲音，之後才能自動播
 ['pointerup','keydown'].forEach(e=>addEventListener(e,()=>{if(blocked){blocked=0;next()}},{capture:true}));
-addEventListener('pointerup',()=>{if((!queue.length||loaded)&&au.paused){au.src='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';au.play().catch(()=>{})}
+addEventListener('pointerup',()=>{if((!queue.length||loaded)&&au.paused){au.src=SILENT;au.play().catch(()=>{})}
  if(synth){const u=new SpeechSynthesisUtterance(' ');u.lang='ja-JP';u.volume=0;synth.speak(u)}},{once:true,capture:true});
 const say=(j,z,w='あなた')=>{last=j;lastZ=z;$('follow').hidden=false;paintMark($('mark'),plain(j).replace(/\^/g,''));$('who').textContent=w;$('jp').innerHTML=ruby(j);$('zh').textContent=z;if(/違《ちが》(います|うよう)|金庫《きんこ》は開《あ》きません|食《た》べません。|少《すこ》し変《へん》/.test(j))FX.wrong();cap(0);const c=$('cap');c.classList.remove('new');void c.offsetWidth;c.classList.add('new');if(ready)speak(j)};
 const quiet=(j,z,w)=>{const r=ready;ready=0;say(j,z,w);ready=r};
@@ -108,7 +108,7 @@ const bindMark=(b,x)=>{b.className='mk';b.innerHTML=MARK;paintMark(b,x.w);b.oncl
 $('mark').innerHTML=MARK;$('mark').onclick=()=>{const t=last.replace(/\^/g,'');cur={src:'',lines:[]};toggleMark({kind:'line',w:bare(t),r:kana(t),m:lastZ});paintMark($('mark'),bare(t))};
 function showWord(w,m){const t=veil.querySelector('.tip'),x=glosses(cur.src).find(y=>y.w===w)||{kind:'word',w,r:w,m};G.words[w]=m;save();t.hidden=false;t.innerHTML=`<span>${esc(m)}</span><button></button>`;bindMark(t.lastChild,x)}
 let hinted=0;const veil=$('veil'),close=()=>{if(veil.hidden)return;hush();if(hinted){hinted=0;FX.peek()}veil.hidden=true;veil.innerHTML='';if(!on.door)back()};
-veil.onclick=e=>{if(e.target===veil)close();const u=e.target.closest('u');if(u)showWord(plain(u.innerHTML.replace(/<rt>.*?<\/rt>/g,'')),u.dataset.m)};
+veil.onclick=e=>{if(e.target===veil&&!exit)close();const u=e.target.closest('u');if(u)showWord(plain(u.innerHTML.replace(/<rt>.*?<\/rt>/g,'')),u.dataset.m)};
 addEventListener('keydown',e=>e.key==='Escape'&&close());
 // 一張放大的紙或面板；btns 是 [字, 做什麼, 次要]
 function sheet(cls,html,btns=[],voice,zh=''){FX.sfx('paper');if(voice){speak(FX.lead()+voice);btns=[...btns,['再聽一次',()=>speak(voice),1],['跟讀',()=>follow(voice,zh),1]]}else if(voice===0)hush();veil.hidden=false;
@@ -168,11 +168,12 @@ function askUp(o){let busy=0,bad=0;sheet('p',`<h2>${o.who}</h2><p style="font-si
  const judge=(t,err)=>{const n=t.normalize('NFKC').replace(/[\s、。！？!?,.・「」]/g,'');if(n&&o.want.test(n))return win(t);bad++;if(!t){ear(err||'沒有收到你的聲音。再按一次「開口說」，或用下面的輸入框。');q('#typ').hidden=false;return}FX.wrong();ear(`聽到的是「<span lang="ja">${esc(t)}</span>」。${ruby(o.hint)}`);if(bad>1){q('#typ').hidden=false;choose()}};
  function talk(){if(busy)return;hush();lock(1);ear('聽到「どうぞ」之後再說。');Follow.hear({ready:()=>me.isConnected&&ear('請說…'),text:t=>me.isConnected&&ear(esc(t)),end:(t,err)=>{if(!me.isConnected)return;lock(0);judge(t,err)}})}
  q('#typ').onsubmit=e=>{e.preventDefault();const t=q('#typT').value.trim();if(!t||busy)return;q('#typT').value='';q('#typT').blur();judge(t)};if(!Follow.canHear){q('#typ').hidden=false;choose()}}
-// 過關：more 是下一個房間的 id
-function finish(more,line){if(talkOn()){const r=Rm;let n=0;const w=setInterval(()=>{if(r!==Rm||++n>60)return clearInterval(w);if(!talkOn()){clearInterval(w);speak(FX.DONE)}},200)}else speak(FX.DONE);try{localStorage.setItem(Rm.key+'_done','1')}catch{}const w=Object.entries(G.words);sheet('p',`<h2>脫出成功</h2>${line?`<p style="font-size:17px">${line}</p>`:''}<p style="font-size:16px;line-height:1.8">花了 ${Math.max(1,Math.round(G.t/60))} 分鐘，看了 ${G.hints} 次提示${G.due?`，複習了 ${G.due} 張到期的卡`:''}。</p><p style="font-size:14px;line-height:1.6;color:#665a80">語音：VOICEVOX:四国めたん</p>${w.length?`<hr><p style="font-size:14px;line-height:1.6">這次查過的字</p>${w.map(([a,b])=>`<p style="font-size:17px;line-height:1.8">${a}　<small>${b}</small></p>`).join('')}`:''}`,
- [...(more?[['走進下一個房間',()=>{close();enter(more)}]]:[]),['換一組答案再玩',()=>{close();G=null;enter(Rm.id,1)},more?1:0],...(HOMEPAGE?[['離開遊戲',()=>{location.href='index.html'},1]]:[])])}
+// 過關：more 是下一個房間的 id。過關視窗關掉後，點畫面任何地方會再打開（exit），不然門開著就哪裡都點不了
+let exit=null;
+function finish(more,line){if(!G.done.door)return;if(talkOn()){const r=Rm;let n=0;const w=setInterval(()=>{if(r!==Rm||++n>60)return clearInterval(w);if(!talkOn()){clearInterval(w);speak(FX.DONE)}},200)}else speak(FX.DONE);try{localStorage.setItem(Rm.key+'_done','1')}catch{}const w=Object.entries(G.words);exit=()=>sheet('p',`<h2>脫出成功</h2>${line?`<p style="font-size:17px">${line}</p>`:''}<p style="font-size:16px;line-height:1.8">花了 ${Math.max(1,Math.round(G.t/60))} 分鐘，看了 ${G.hints} 次提示${G.due?`，複習了 ${G.due} 張到期的卡`:''}。</p><p style="font-size:14px;line-height:1.6;color:#665a80">語音：VOICEVOX:四国めたん</p>${w.length?`<hr><p style="font-size:14px;line-height:1.6">這次查過的字</p>${w.map(([a,b])=>`<p style="font-size:17px;line-height:1.8">${a}　<small>${b}</small></p>`).join('')}`:''}`,
+ [...(more?[['走進下一個房間',()=>{close();enter(more)}]]:[]),['換一組答案再玩',()=>{close();G=null;enter(Rm.id,1)},more?1:0],...(HOMEPAGE?[['離開遊戲',()=>{location.href='index.html'},1]]:[])]);exit()}
 // 換房間：畫面先變暗，拆掉舊的再蓋新的
-function enter(id,again){const f=$('fade');f.className='on';hush();setTimeout(()=>{
+function enter(id,again){const f=$('fade');f.className='on';hush();exit=null;setTimeout(()=>{
  if(S)S.traverse(o=>{o.geometry?.dispose();[].concat(o.material||[]).forEach(m=>{m.map?.dispose();m.dispose()});o.shadow?.map?.dispose()});
  const d=ROOMS.find(x=>x.id===id)||ROOMS[0];let g=null;try{g=JSON.parse(localStorage.getItem(d.key))}catch{}
  G=again||!g||!g.got||g.done.door?d.fresh():g;S=new T.Scene();Rm={def:d,id:d.id,key:d.key,title:d.title};Object.assign(Rm,d.build());({on,v,act,NEAR,HOME,TIPS}=Rm);tw=null;spin=0;tipAt=0;loadVoice(d.voice);
@@ -182,4 +183,7 @@ function enter(id,again){const f=$('fade');f.className='on';hush();setTimeout(()
  Object.assign(eye,{x:HOME[0],y:HOME[1],z:HOME[2],yaw:Rm.look[0],pit:-.12});FX.room();ready=1;opening=null;Rm.start();opening=queue.length?queue:null;Object.assign(v,on);dirty=1;f.className='';if(still)eye.yaw=Rm.look[1];else walk({yaw:Rm.look[1]},2600)},still?0:450)}
 setInterval(()=>{if(!document.hidden&&G&&!G.done.door){G.t+=5;save()}},5000);
 window.demo={miss,au,eye,G:()=>G,Rm:()=>Rm,allVoice:()=>Rm.allVoice(),get on(){return on},go:k=>go(k),enter,left:()=>queue.length,face:k=>{Object.assign(eye,aim(HOME,spots.find(a=>a[2]===k)[1].toArray()));dirty=1},home:()=>{Object.assign(eye,{x:HOME[0],y:HOME[1],z:HOME[2]});dirty=1}};
-function boot(){fetch('voice/escape-common.json').then(r=>r.json()).then(d=>Object.assign(pack,d)).catch(()=>{});$('home').hidden=!HOMEPAGE;size();let at=location.hash.slice(1);if(!ROOMS.some(d=>d.id===at))try{at=localStorage.getItem('escape_at')||'1'}catch{at='1'}history.replaceState(null,'',location.pathname+location.search);(document.fonts?.load?document.fonts.load('700 40px "Zen Maru Gothic"','一七十二月').catch(()=>{}):Promise.resolve()).then(()=>{enter(at);tick()})}
+function boot(){fetch('voice/escape-common.json').then(r=>r.json()).then(d=>Object.assign(pack,d)).catch(()=>{});$('home').hidden=!HOMEPAGE;size();let at=location.hash.slice(1);if(!ROOMS.some(d=>d.id===at))try{at=localStorage.getItem('escape_at')||'1'}catch{at='1'}history.replaceState(null,'',location.pathname+location.search);(document.fonts?.load?document.fonts.load('700 40px "Zen Maru Gothic"','一七十二月').catch(()=>{}):Promise.resolve()).then(async()=>{const d=ROOMS.find(x=>x.id===at)||ROOMS[0];loadVoice(d.voice);tick();
+ // 瀏覽器不給自動播（手機幾乎都是）：先放一個按鈕，按了再進房間，旁白才能馬上說
+ const ok=await Promise.race([(()=>{const a=new Audio(SILENT);return a.play().then(()=>1,()=>0)})(),new Promise(f=>setTimeout(f,600,0))]);if(ok)return enter(at);
+ const b=$('gate');b.querySelector('b').textContent=d.title;b.hidden=false;const u=b.querySelector('button');u.onclick=()=>{b.hidden=true;enter(at)};u.focus({preventScroll:true})})}
