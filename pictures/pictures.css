@@ -23,7 +23,7 @@
 .pics-name small { font-size: 0.85rem; color: var(--p-soft); }
 .pic-bar { display: block; height: 6px; border-radius: 3px; background: var(--p-line); overflow: hidden; }
 .pic-bar i { display: block; height: 100%; border-radius: 3px; background: var(--p-bar); transition: width .25s; }
-.pics-dots { display: flex; justify-content: center; gap: 7px; margin-top: 12px; }
+.pics-dots { display: flex; justify-content: center; gap: min(7px, 1.1vw); margin-top: 12px; }
 .pics-dots i { width: 8px; height: 8px; border-radius: 4px; background: var(--p-line); transition: width .2s; }
 .pics-dots i.on { width: 22px; background: var(--p-bar); }
 
