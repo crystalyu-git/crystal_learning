@@ -54,9 +54,9 @@ textarea{width:100%;box-sizing:border-box;height:150px;margin-top:10px;font:13px
   }
   const listen = (k, fast) => new Promise(ok => {
     const t0 = performance.now(), t = {}, log = e => { if (e === 'result' || !(e in t)) t[e] = performance.now() - t0; };
-    Follow.hear({ trial: { cue: k.cue, fast }, auto: 1, quick: 0, wait: s => /願い|ねがい/.test(s) ? .7 : 0, log,
+    Follow.hear({ trial: { cue: k.cue, fast }, auto: 1, quick: 0, wait: s => { const f = /願い|ねがい/.test(s); if (f) t.full ??= performance.now() - t0; return f ? .7 : 0; }, log,
       ready() { $('big').textContent = '請說：はい、お願いします'; }, text(s) { $('got').textContent = s; },
-      end(s, err) { ok({ heard: s, err, open: t.audiostart ?? t.start, tail: 'result' in t ? t.end - t.result : null, speech: 'speechstart' in t }); } });
+      end(s, err) { ok({ heard: s, err, open: t.audiostart ?? t.start, tail: 'full' in t ? t.end - t.full : null, speech: 'speechstart' in t }); } });
   });
 
   async function go(k) {
@@ -79,7 +79,7 @@ textarea{width:100%;box-sizing:border-box;height:150px;margin-top:10px;font:13px
     const done = KINDS.filter(k => res[k.id]), bad = done.some(k => res[k.id].rounds.some(x => !x.heard));
     $('st').textContent = !Follow.canHear ? '這個瀏覽器不能辨識語音，請用 iPhone 的 Safari 或主畫面圖示打開。' : bad ? '有一次沒收到聲音。先把 App 完全關掉再打開，再測下一種，不然後面的結果會不準。' : done.length === 4 ? '四種都測完了，按「複製結果」貼給 Claude。' : `測了 ${done.length}／4 種。`;
     const app = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-    $('out').value = [`收音測試 ${app ? '主畫面圖示' : '瀏覽器'}`, (navigator.userAgent.match(/OS [\d_]+|Version\/[\d.]+/g) || []).join(' '), ...done.map(k => { const r = res[k.id]; return `${k.name}：${good(r) ? '可以用' : '不行'}，店員聲音${r.sound === 'ok' ? '正常' : '有問題'}，播放 ${r.play.map(x => x ? 'O' : 'X').join('')}\n` + r.rounds.map((x, i) => `  ${i + 1}${i === 2 ? '（提早收）' : ''} 開麥克風 ${sec(x.open)}，說完等 ${sec(x.tail)}，${x.heard ? `聽到「${x.heard}」` : x.speech ? '有聲音但沒有字' : '沒收到聲音'}${x.err ? '，' + x.err : ''}`).join('\n'); })].join('\n');
+    $('out').value = [`收音測試 ${app ? '主畫面圖示' : '瀏覽器'}`, (navigator.userAgent.match(/OS [\d_]+|Version\/[\d.]+/g) || []).join(' '), ...done.map(k => { const r = res[k.id]; return `${k.name}：${good(r) ? '可以用' : '不行'}，店員聲音${r.sound === 'ok' ? '正常' : '有問題'}，播放 ${r.play.map(x => x ? 'O' : 'X').join('')}\n` + r.rounds.map((x, i) => `  ${i + 1}${i === 2 ? '（提早收）' : ''} 開麥克風 ${sec(x.open)}，聽懂後等 ${sec(x.tail)}，${x.heard ? `聽到「${x.heard}」` : x.speech ? '有聲音但沒有字' : '沒收到聲音'}${x.err ? '，' + x.err : ''}`).join('\n'); })].join('\n');
     let now = null; try { now = JSON.parse(localStorage.getItem('crystal_mic_try')); } catch { /* 當作沒有 */ }
     $('now').textContent = `現在用的是：${now?.cue === 'none' ? '不念どうぞ' : now?.cue === 'silent' ? '聽不到的短聲音' : now?.fast ? '念どうぞ' : '原本的做法'}${now?.fast ? '，說完就馬上收' : ''}。只影響這支手機。`;
     const set = (name, v, cls) => { const b = document.createElement('button'); b.textContent = name; b.className = cls; b.onclick = () => { v ? localStorage.setItem('crystal_mic_try', JSON.stringify(v)) : localStorage.removeItem('crystal_mic_try'); draw(); }; return b; };
