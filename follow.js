@@ -20,7 +20,7 @@ window.Follow = (() => {
     } catch { f?.remove(); f = null; C = Rec; }
     const r = new C();
     if (f) r.addEventListener?.('error', e => { if (/not-allowed/.test(e.error)) framed = false; }); // iframe 裡不給用，下次就用原本的方式
-    return { r, free: () => { const x = f; f = null; if (x) setTimeout(() => x.remove(), 0); } }; // 不在它自己的事件裡拿掉
+    return { r, boxed: !!f, free: () => { const x = f; f = null; if (x) setTimeout(() => x.remove(), 0); } }; // 不在它自己的事件裡拿掉
   }
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   /* ── 日文標記：漢字《かな》、[字詞|意思]、^ 是錄音的接縫 ── */
@@ -243,20 +243,28 @@ window.Follow = (() => {
 
   /* 遊戲裡開口回答用：做法跟 listen 一樣，不開跟讀畫面。on = { ready, text, end(聽到的話, 錯誤) }
      模擬對話多給：quick 電腦上不先念「どうぞ」（iPhone 一定要念）、auto 不是按按鈕開始的、wait(聽到的話) 回幾秒沒新的字就收 */
+  /* 試用中（mic-test.html 選了才有，平常不變）：{ cue: 'none' 不念どうぞ｜'silent' 換成聽不到的短聲音, fast: 答案完整就提早收 }
+     只用在模擬對話。沒收到聲音就改回念どうぞ，到重新整理為止 */
+  let trial = null, cueBad = false; try { trial = JSON.parse(localStorage.getItem('crystal_mic_try')); } catch { /* 壞掉就當作沒有 */ }
+  const cueOf = t => cueBad ? 'full' : t?.cue || 'full';
   let ear = null;
   function hear(on) {
+    const T = on.trial || (on.quick ? trial : null), cue = on.trial ? T.cue || 'full' : cueOf(T);
     ear?.(); let r = null, free = () => {}, heard = '', timer = 0, over = false, err = '', gone = false;
     const kill = () => { try { r?.abort(); } catch { /* 已經停了 */ } free(); };
-    const end = () => { if (over) return; over = true; clearTimeout(timer); free(); ear = null; setTimeout(() => on.end(heard.trim(), err), IOS ? 450 : 0); }; // 麥克風關好才能播下一句
-    const limit = s => { clearTimeout(timer); timer = setTimeout(() => { end(); kill(); }, s * 1000); };
+    const end = () => { if (over) return; over = true; clearTimeout(timer); free(); ear = null; if (IOS && cue !== 'full' && !on.trial && !heard && !err) cueBad = true; on.log?.('end'); setTimeout(() => on.end(heard.trim(), err), IOS ? 450 : 0); }; // 麥克風關好才能播下一句
+    const limit = (s, soft) => { clearTimeout(timer); timer = setTimeout(() => { end(); if (!soft) kill(); }, s * 1000); }; // soft：只拿掉 iframe，不打斷
     ear = () => { over = true; clearTimeout(timer); kill(); ear = null; };
     const go = () => { if (gone || over) return; gone = true;
-      const was = framed; ({ r, free } = mic()); window.__hear = r; r.lang = 'ja-JP'; r.continuous = false; r.interimResults = true;
-      r.onspeechstart = () => limit(20); r.onresult = e => { if (over) return; heard = [...e.results].map(x => x[0].transcript).join(''); on.text(heard); limit(!IOS && on.wait?.(heard) || 5); };
+      const was = framed; let boxed; ({ r, free, boxed } = mic());
+      if (on.log) for (const k of ['start', 'audiostart', 'speechstart', 'speechend', 'audioend']) r.addEventListener(k, () => on.log(k)); window.__hear = r; r.lang = 'ja-JP'; r.continuous = false; r.interimResults = true;
+      r.onspeechstart = () => limit(20); r.onresult = e => { if (over) return; heard = [...e.results].map(x => x[0].transcript).join(''); on.log?.('result'); on.text(heard);
+        const full = on.wait?.(heard), soon = T?.fast && (!IOS || boxed); if (full && soon) limit(.7, IOS); else limit(!IOS && full || 5); };
       r.onerror = e => { if (on.auto) framed = was; if (!/no-speech|aborted/.test(e.error)) { err = why(e.error); end(); } }; r.onend = end;
       try { r.start(); } catch { if (on.auto) err = '麥克風沒有打開。'; end(); return; } on.ready(); limit(8); };
-    if (!synth || on.quick && !IOS) return go();
-    const u = window.__say = new SpeechSynthesisUtterance('どうぞ。'); u.lang = 'ja-JP'; u.onend = u.onerror = go; synth.speak(u); setTimeout(go, 3000);
+    if (!synth || on.quick && !IOS || cue === 'none') return go();
+    const u = window.__say = new SpeechSynthesisUtterance(cue === 'silent' ? 'あ' : 'どうぞ。'); u.lang = 'ja-JP'; if (cue === 'silent') { u.volume = 0; u.rate = 2; }
+    u.onend = u.onerror = go; synth.speak(u); setTimeout(go, cue === 'silent' ? 1200 : 3000);
   }
 
   function close() {
@@ -285,6 +293,6 @@ window.Follow = (() => {
   }
   addEventListener('keydown', e => { if (box && e.key === 'Escape') { e.stopImmediatePropagation(); close(); } }, { capture: true });
   addEventListener('visibilitychange', () => { if (document.hidden && box && live?.kind === 'rec') stopNow?.(); });
-  const api = { on: false, canHear: !!Rec, ios: IOS, get hearing() { return !!ear; }, rest: () => ear?.(), hear, mic, open, close, units, score, plain, kana };
+  const api = { on: false, canHear: !!Rec, ios: IOS, get cue() { return IOS ? cueOf(trial) : 'none'; }, get fast() { return !!trial?.fast; }, get hearing() { return !!ear; }, rest: () => ear?.(), hear, mic, open, close, units, score, plain, kana };
   return api;
 })();

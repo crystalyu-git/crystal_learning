@@ -40,10 +40,10 @@ const ready=()=>{const b=B.querySelector('.main');if(b){b.textContent='開口說
 const ears=()=>[...(Follow.canHear?[btn('開口說',()=>talk(),'main')]:[]),btn('打字',()=>{rest();typing($('typ').hidden);if(!$('typ').hidden)$('typT').focus()})];
 function turn(html,wait){rest();state='turn';armed=!wait&&Follow.canHear;panel(html||(step().open?.(m)??''),ears());if(!Follow.canHear)typing(1)}
 // 店員講完就自動收音（a=1），不用按。連續兩次沒聲音就停下來等你按
-function talk(a){if(state!=='turn')return;if(!a){hush();quietN=0}armed=0;state='hear';const r=run,k=++earN,live=()=>r===run&&k===earN;typing(0);
- const b=B.querySelector('.main');if(b){b.textContent=Follow.ios?'聽到「どうぞ」再說':'準備中…';b.onclick=()=>{rest();armed=0}}
+function talk(a){if(state!=='turn')return;if(!a){hush();quietN=0}armed=0;state='hear';const r=run,k=++earN,live=()=>r===run&&k===earN;typing(0);let got=0;
+ const b=B.querySelector('.main');if(b){b.textContent=Follow.cue==='full'?'聽到「どうぞ」再說':'準備中…';b.onclick=()=>{rest();armed=0}}
  Follow.hear({quick:1,auto:a,wait:t=>{const x=hearAs(step(),t);return x&&('v'in x||x.sos)?1.2:0},
-  ready:()=>{if(live()&&b){b.textContent='正在聽，請說…';b.classList.add('live')}},text:t=>{if(live())T.textContent=t},
+  ready:()=>{if(live()&&b){b.textContent='正在聽，請說…';b.classList.add('live')}},text:t=>{if(!live())return;T.textContent=t;if(Follow.fast&&!got&&b){const x=hearAs(step(),t);if(x&&('v'in x||x.sos)){got=1;b.textContent='聽到了';b.classList.remove('live');nod(1)}}},
   end:(t,err)=>{if(!live())return;state='turn';ready();if(t){quietN=0;return judge(t)}
    if(err){turn(`<p>${esc(err)}</p><p>按「開口說」再試一次，或用打字的。</p>`,1);if(!a)typing(1);return}
    if(++quietN<2){armed=1;return}
