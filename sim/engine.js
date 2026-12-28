@@ -63,7 +63,8 @@ function judge(t){rest();quietN=0;const s=step(),L=rec(s),r=hearAs(s,t),heard=`<
   tell(r?.amb?join(EH,s.easy(m,log)):r?.off?join(OFF,s.easy(m,log)):L.bad>1?join(LOST[1],s.easy(m,log)):LOST[0]);return turn(heard+more)}
  if(r.sos){nod(1);tell(r.sos==='again'?join(AGAIN,q):r.sos==='slow'?join(SLOW,q):join(EASY,s.easy(m,log)),D.who,r.sos==='slow'?.75:1);return turn(heard)}
  if(r.ask){part=r.part||part;nod(1);tell(r.ask);L.said=t;return turn(heard)}
- part=null;L.said=t;L.v=r.v;const w=wantOf(s),ok=w===undefined||same(w,r.v);nod(1);FX.sfx(ok?'ok':'soft');
+ part=null;L.said=t;L.v=r.v;const w=wantOf(s),ok=w===undefined||same(w,r.v);nod(1);if(!Follow.web)FX.sfx(ok?'ok':'soft'); // iPhone 上會跟店員的聲音搶音量，看點頭和「聽到了」就好
+ 
  if(!ok){state='choose';L.bad++;tell(s.ok(r.v,m,log));return panel(`${heard}<p>店員聽成：${s.heard(r.v)}。你的清單是：${zhOf(s)}。</p>`,[btn('重說一次',()=>{L.v=undefined;tell(q);turn()},'main'),btn('就這樣吧',()=>{L.off=1;next(['',''])})])}
  L.off=0;next(s.ok(r.v,m,log))}
 const skip=()=>{while(order[at]?.when&&!order[at].when(m,log))order.splice(at,1);pins()};

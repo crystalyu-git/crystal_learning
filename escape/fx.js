@@ -1,7 +1,7 @@
 // 日文密室逃脫：互動特效、音效、旁白。房間用 sfx（音效）、move（點到的動作）、intro、views（旁白）、snow、idle 設定
 const FX=(()=>{
 /* ── 音效：全部用程式合成，不用音檔 ── */
-let ac=null;const wake=()=>{try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();if(ac.state!=='running')ac.resume()}catch{}};
+let ac=null;const wake=()=>{try{ac=ac||Follow.audio()||new(window.AudioContext||window.webkitAudioContext)();if(ac.state!=='running')ac.resume()}catch{}};
 ['pointerdown','pointerup','click'].forEach(e=>addEventListener(e,wake,{capture:true}));
 const env=(n,t,d,g)=>{const a=ac.createGain();a.gain.setValueAtTime(.0001,t);a.gain.exponentialRampToValueAtTime(g,t+.008);a.gain.exponentialRampToValueAtTime(.0001,t+d);n.connect(a);a.connect(ac.destination)};
 const tone=(f,t,d,g=.1,type='sine',to)=>{const o=ac.createOscillator(),s=ac.currentTime+t;o.type=type;o.frequency.setValueAtTime(f,s);if(to)o.frequency.exponentialRampToValueAtTime(to,s+d);env(o,s,d,g);o.start(s);o.stop(s+d+.02)};

@@ -17,7 +17,7 @@ window.Follow = (() => {
   let trial = null; try { trial = JSON.parse(localStorage.getItem('crystal_mic_try')); } catch { /* 壞掉就當作沒有 */ }
   const WEB = IOS && !!trial?.web && !!window.SIM_TALK && !!(window.AudioContext || window.webkitAudioContext);
   const mode = v => { try { if (WEB && navigator.audioSession) navigator.audioSession.type = v; } catch { /* 不支援 */ } };
-  let ctx = null;
+  let ctx = null; const audio = () => WEB ? ctx ||= new (window.AudioContext || window.webkitAudioContext)() : null; // 音效也用同一個，兩個一起開店員會忽大忽小
   // 放慢但不變低沉：切成一小段一小段重疊，每段找跟前面最接得上的位置
   function stretch(x, rate, sr) {
     const W = Math.round(sr * .04) & ~1, H = W / 2, S = Math.round(sr * .01), out = new Float32Array(Math.ceil(x.length / rate) + W); let last = 0;
@@ -35,7 +35,7 @@ window.Follow = (() => {
     pause() { this.n++; this.paused = true; const s = this.node; this.node = null; if (s) { s.onended = null; try { s.stop(); } catch { /* 已經停了 */ } } }
     async play() {
       this.pause(); const n = this.n, src = this.src, rate = this.playbackRate; this.paused = this.ended = false; mode('playback');
-      ctx ||= new (window.AudioContext || window.webkitAudioContext)();
+      audio();
       if (ctx.state !== 'running') await Promise.race([ctx.resume().catch(() => {}), new Promise(ok => setTimeout(ok, 800))]); // 要在點擊當下叫，所以放最前面
       if (n !== this.n) return; if (ctx.state !== 'running') { this.paused = true; throw new DOMException('還沒碰過畫面', 'NotAllowedError'); }
       let b; try { const raw = await (await fetch(src)).arrayBuffer(); b = await new Promise((ok, no) => { ctx.decodeAudioData(raw, ok, no)?.catch?.(no); }); }
@@ -336,6 +336,6 @@ window.Follow = (() => {
   }
   addEventListener('keydown', e => { if (box && e.key === 'Escape') { e.stopImmediatePropagation(); close(); } }, { capture: true });
   addEventListener('visibilitychange', () => { if (document.hidden && box && live?.kind === 'rec') stopNow?.(); });
-  const api = { on: false, canHear: !!Rec, ios: IOS, get cue() { return IOS ? cueOf(trial) : 'none'; }, get fast() { return !!trial?.fast; }, get hearing() { return !!ear; }, rest: () => ear?.(), player, warm, hear, mic, open, close, units, score, plain, kana };
+  const api = { on: false, canHear: !!Rec, ios: IOS, get cue() { return IOS ? cueOf(trial) : 'none'; }, get fast() { return !!trial?.fast; }, get hearing() { return !!ear; }, rest: () => ear?.(), web: WEB, audio, player, warm, hear, mic, open, close, units, score, plain, kana };
   return api;
 })();
