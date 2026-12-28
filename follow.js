@@ -241,7 +241,8 @@ window.Follow = (() => {
     const u = window.__say = new SpeechSynthesisUtterance('どうぞ。'); u.lang = 'ja-JP'; u.onend = u.onerror = go; synth.speak(u); setTimeout(go, 3000);
   }
 
-  /* 遊戲裡開口回答用：做法跟 listen 一樣，不開跟讀畫面。on = { ready, text, end(聽到的話, 錯誤) } */
+  /* 遊戲裡開口回答用：做法跟 listen 一樣，不開跟讀畫面。on = { ready, text, end(聽到的話, 錯誤) }
+     模擬對話多給：quick 電腦上不先念「どうぞ」（iPhone 一定要念）、auto 不是按按鈕開始的、wait(聽到的話) 回幾秒沒新的字就收 */
   let ear = null;
   function hear(on) {
     ear?.(); let r = null, free = () => {}, heard = '', timer = 0, over = false, err = '', gone = false;
@@ -250,11 +251,11 @@ window.Follow = (() => {
     const limit = s => { clearTimeout(timer); timer = setTimeout(() => { end(); kill(); }, s * 1000); };
     ear = () => { over = true; clearTimeout(timer); kill(); ear = null; };
     const go = () => { if (gone || over) return; gone = true;
-      ({ r, free } = mic()); window.__hear = r; r.lang = 'ja-JP'; r.continuous = false; r.interimResults = true;
-      r.onspeechstart = () => limit(20); r.onresult = e => { if (over) return; heard = [...e.results].map(x => x[0].transcript).join(''); on.text(heard); limit(5); };
-      r.onerror = e => { if (!/no-speech|aborted/.test(e.error)) { err = why(e.error); end(); } }; r.onend = end;
-      try { r.start(); } catch { end(); return; } on.ready(); limit(8); };
-    if (!synth) return go();
+      const was = framed; ({ r, free } = mic()); window.__hear = r; r.lang = 'ja-JP'; r.continuous = false; r.interimResults = true;
+      r.onspeechstart = () => limit(20); r.onresult = e => { if (over) return; heard = [...e.results].map(x => x[0].transcript).join(''); on.text(heard); limit(!IOS && on.wait?.(heard) || 5); };
+      r.onerror = e => { if (on.auto) framed = was; if (!/no-speech|aborted/.test(e.error)) { err = why(e.error); end(); } }; r.onend = end;
+      try { r.start(); } catch { if (on.auto) err = '麥克風沒有打開。'; end(); return; } on.ready(); limit(8); };
+    if (!synth || on.quick && !IOS) return go();
     const u = window.__say = new SpeechSynthesisUtterance('どうぞ。'); u.lang = 'ja-JP'; u.onend = u.onerror = go; synth.speak(u); setTimeout(go, 3000);
   }
 
@@ -284,6 +285,6 @@ window.Follow = (() => {
   }
   addEventListener('keydown', e => { if (box && e.key === 'Escape') { e.stopImmediatePropagation(); close(); } }, { capture: true });
   addEventListener('visibilitychange', () => { if (document.hidden && box && live?.kind === 'rec') stopNow?.(); });
-  const api = { on: false, canHear: !!Rec, hear, mic, open, close, units, score, plain, kana };
+  const api = { on: false, canHear: !!Rec, ios: IOS, get hearing() { return !!ear; }, rest: () => ear?.(), hear, mic, open, close, units, score, plain, kana };
   return api;
 })();

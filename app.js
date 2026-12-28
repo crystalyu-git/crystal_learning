@@ -11895,6 +11895,17 @@ const ESCAPE_ROOMS = [
   { series: 'escape', id: '5', key: 'escape_5', clues: 3, art: 'artRoom5', name: '第五間', place: '朋友在等的拉麵店', fresh: '紙門後面，有人圍著紅圍巾在等你', mid: '紙門還沒開，拉麵和暗號還沒準備好' },
 ];
 
+// 模擬對話（sim.html）。id 要跟 sim/ 裡的 SIMS 一樣
+const SIM_TALKS = [
+  { id: 'konbini-guest', art: 'artSimKonbini', name: '你是客人', place: '便利商店' },
+];
+
+function simCardHtml(p) {
+  let s = null;
+  try { s = JSON.parse(localStorage.getItem(`sim_${p.id}`)); } catch (e) { /* 壞掉就當沒玩過 */ }
+  return gameCardHtml({ ...p, series: 'sim' }, s?.plays ? 100 : 0, s?.plays ? `去過 ${s.plays} 次，上次 ${s.all} 句裡 ${s.ok} 句一次說對` : '還沒去過');
+}
+
 function escapeProgress(p) {
   let g = null;
   try { g = JSON.parse(localStorage.getItem(p.key)); } catch (e) { /* 壞掉就當沒玩過 */ }
@@ -11914,7 +11925,7 @@ function gameInScope() {
   return currentLangFilter === 'all' || currentLangFilter === getLangLabel('ja-JP');
 }
 
-const gameHref = p => p.series === 'escape' ? `escape.html#${p.id}` : `game.html#${p.id}`;
+const gameHref = p => p.series === 'sim' ? `sim.html#${p.id}` : p.series === 'escape' ? `escape.html#${p.id}` : `game.html#${p.id}`;
 
 function gameCardHtml(p, color, state) {
   return `<a class="game-card story-art" href="${gameHref(p)}">
@@ -11932,7 +11943,10 @@ function renderGameGallery() {
   if (box.hidden) return;
   const list = GAME_PAINTINGS.map(p => ({ p, ...gameProgress(p) }));
   const rooms = ESCAPE_ROOMS.map(p => ({ p, ...escapeProgress(p) }));
-  box.innerHTML = `<h2>密室逃脫</h2>
+  box.innerHTML = `<h2>模擬對話</h2>
+    <p class="story-hint">先學這個場合會用到的句子，再走進店裡，用說的跟店員對話。約 5 分鐘。</p>
+    <div class="game-row">${SIM_TALKS.map(simCardHtml).join('')}</div>
+    <h2 class="game-next">密室逃脫</h2>
     <p class="story-hint">你被關在日本的公寓裡。讀紙條、聽電話，找出線索開門。N4，一間約 15 分鐘。</p>
     <div class="game-row">${rooms.map(({ p, at, found, done }) => gameCardHtml(p,
       done ? 100 : Math.round(found / p.clues * 100),
@@ -11946,7 +11960,7 @@ function renderGameGallery() {
       return gameCardHtml(p, color, state);
     }).join('')}</div>`).join('')}`;
   // 前面的玩完了，就直接捲到玩到一半或下一幅還沒玩的
-  box.querySelectorAll('.game-row').forEach((row, i) => {
+  [...box.querySelectorAll('.game-row')].slice(1).forEach((row, i) => { // 第一排是模擬對話，沒有先後
     const group = i ? list.filter(x => x.p.series === i - 1) : rooms;
     const mid = group.findIndex(x => x.at);
     const next = mid >= 0 ? mid : group.findIndex(x => !x.done);

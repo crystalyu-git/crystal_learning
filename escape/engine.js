@@ -6,7 +6,7 @@ R.setPixelRatio(Math.min(devicePixelRatio,2));
 R.outputEncoding=T.sRGBEncoding;R.toneMapping=T.ACESFilmicToneMapping;R.toneMappingExposure=1.25;
 R.shadowMap.enabled=true;R.shadowMap.autoUpdate=false;R.shadowMap.type=T.PCFShadowMap;
 const rnd=n=>Math.random()*n|0,mix=a=>{a=[...a];for(let i=a.length;i>1;){const j=rnd(i--);[a[i],a[j]]=[a[j],a[i]]}return a};
-const HOMEPAGE=/\/escape\.html$/.test(location.pathname);
+const HOMEPAGE=/\/(escape|sim)\.html$/.test(location.pathname);
 const ROOMS=[];let G,Rm={},S,on={},v={},act={},spots=[],NEAR={},HOME=[0,1.5,0],TIPS=[],dirty=1;
 const C=new T.PerspectiveCamera(20,1,.1,80);
 const save=()=>{try{localStorage.setItem(Rm.key,JSON.stringify(G))}catch{}};
@@ -77,7 +77,7 @@ let held='';const follow=(t,z)=>{hush();Follow.open({text:t,zh:z,voice,clip:asyn
 const speak=t=>{if(Follow.on){held=t;return}if(opening&&queue===opening&&(loaded||blocked||!au.paused&&!au.ended)){opening=null;queue.push(...segs(t));return}hush();const q=queue=segs(t),run=()=>{if(queue!==q)return;miss.push(...q.filter(x=>!pack[x]));next()};loaded?loaded.then(run):run()};
 // iPhone 要在手指點下去的當下放過一次聲音，之後才能自動播
 ['pointerup','keydown'].forEach(e=>addEventListener(e,()=>{if(blocked){blocked=0;next()}},{capture:true}));
-addEventListener('pointerup',()=>{if((!queue.length||loaded)&&au.paused){au.src=SILENT;au.play().catch(()=>{})}
+addEventListener('pointerup',()=>{if((!queue.length||loaded)&&au.paused&&!Follow.hearing){au.src=SILENT;au.play().catch(()=>{})}
  if(synth){const u=new SpeechSynthesisUtterance(' ');u.lang='ja-JP';u.volume=0;synth.speak(u)}},{once:true,capture:true});
 const say=(j,z,w='あなた')=>{last=j;lastZ=z;$('follow').hidden=false;paintMark($('mark'),plain(j).replace(/\^/g,''));$('who').textContent=w;$('jp').innerHTML=ruby(j);$('zh').textContent=z;if(/違《ちが》(います|うよう)|金庫《きんこ》は開《あ》きません|食《た》べません。|少《すこ》し変《へん》/.test(j))FX.wrong();cap(0);const c=$('cap');c.classList.remove('new');void c.offsetWidth;c.classList.add('new');if(ready)speak(j)};
 const quiet=(j,z,w)=>{const r=ready;ready=0;say(j,z,w);ready=r};
@@ -179,7 +179,7 @@ function enter(id,again){const f=$('fade');f.className='on';hush();exit=null;set
  G=again||!g||!g.got||g.done.door?d.fresh():g;S=new T.Scene();Rm={def:d,id:d.id,key:d.key,title:d.title};Object.assign(Rm,d.build());({on,v,act,NEAR,HOME,TIPS}=Rm);tw=null;spin=0;tipAt=0;loadVoice(d.voice);
  $('rooms').querySelector('span').textContent=d.title;$('spots').replaceChildren();
  spots=Rm.places.map(([k,t,p])=>{const b=document.createElement('button');b.className='spot';b.ariaLabel=t;b.dataset.k=k;b.onclick=()=>go(k);$('spots').append(b);return[b,new T.Vector3(...p),k]});
- try{localStorage.setItem('escape_at',id)}catch{}
+ if(!d.sim)try{localStorage.setItem('escape_at',id)}catch{}
  Object.assign(eye,{x:HOME[0],y:HOME[1],z:HOME[2],yaw:Rm.look[0],pit:-.12});FX.room();ready=1;opening=null;Rm.start();opening=queue.length?queue:null;Object.assign(v,on);dirty=1;f.className='';if(still)eye.yaw=Rm.look[1];else walk({yaw:Rm.look[1]},2600)},still?0:450)}
 setInterval(()=>{if(!document.hidden&&G&&!G.done.door){G.t+=5;save()}},5000);
 window.demo={miss,au,eye,G:()=>G,Rm:()=>Rm,allVoice:()=>Rm.allVoice(),get on(){return on},go:k=>go(k),enter,left:()=>queue.length,face:k=>{Object.assign(eye,aim(HOME,spots.find(a=>a[2]===k)[1].toArray()));dirty=1},home:()=>{Object.assign(eye,{x:HOME[0],y:HOME[1],z:HOME[2]});dirty=1}};

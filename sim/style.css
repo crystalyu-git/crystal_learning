@@ -1,0 +1,36 @@
+/* 模擬對話：對話表、店裡的回答區、結果。底色和字型沿用 escape/style.css */
+#me{pointer-events:auto;background:#fff7ea;color:#2c2548;border-radius:18px;padding:12px 14px 14px;margin-top:10px}
+#meT{font-size:15px;line-height:1.7}#meT:empty{display:none}#meT p{margin:0}#meT .j{font-size:19px;line-height:2}
+#meB{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}#meT:empty+#meB{margin-top:0}
+#meB button,#typ button{min-height:50px;padding:0 16px;border-radius:13px;font-weight:700;background:#efe3cf}
+#meB .main{flex:1 1 150px;background:#b93a29;color:#fff;font-size:18px}#meB button:disabled{opacity:.6;cursor:default}
+#typ{margin-top:10px;font-size:14px}#typ div{display:flex;gap:8px;margin-top:4px}
+#typ input{flex:1;min-width:0;font:inherit;font-size:16px;padding:0 12px;border:1px solid #8d829f;border-radius:12px;background:#fff;color:inherit}
+#typ button{background:#2c2548;color:#fff}
+#pins{margin:4px 0 0!important}#pins{width:max-content;padding:5px 7px;border-radius:9px;background:#1f173a99}#pins i{width:13px;height:7px;background:#fff7ea59}#pins .on{background:#ffd35c}
+#foot:has(#me:not([hidden])) #bar{margin-top:8px}
+/* 對話表和結果：整頁的紙 */
+#page{position:fixed;inset:0;overflow-y:auto;overscroll-behavior:contain;background:#fff7ea;color:#2c2548;z-index:3;touch-action:pan-y}
+#page>div{max-width:620px;margin:0 auto;padding:calc(10px + env(safe-area-inset-top,0px)) 20px 28px}
+#page .top{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin-left:-4px;padding:0 4px;color:inherit;font-size:15px;font-weight:700;text-decoration:none}
+#page h1{display:block;text-shadow:none;font-size:28px;margin:6px 0 4px;pointer-events:auto}#page h2{font-size:19px;line-height:1.5;margin:28px 0 4px}#page p{margin:0}
+#page .sub{font-size:15px;line-height:1.7;color:#5b5075}
+.want{margin:16px 0 0;padding:14px 18px;background:#ffe58a;border-radius:4px 4px 16px 4px}.want b{font-size:16px}.want ul,#veil .want ul{margin:4px 0 0;padding-left:1.2em;font-size:16px;line-height:1.8}
+#page .want+.sub{margin-top:10px}
+.sop{list-style:none;margin:0;padding:0;counter-reset:s}.sop>li{counter-increment:s;padding:18px 0 14px;border-bottom:1px solid #2c254826}.sop>li:last-child{border:0}
+.sop h3{margin:0 0 6px;font-size:16px;line-height:1.5}.sop h3::before{content:counter(s) ". "}.sop.no h3::before{content:none}
+.ln{display:flex;align-items:center;gap:6px}.ln+.ln{margin-top:4px}
+.ln .go{flex:1;text-align:left;background:none;border-radius:12px;padding:6px 10px;min-height:48px;font-size:19px;line-height:1.9}.ln .go small,.ln .go em{display:block;font-style:normal;font-size:14px;line-height:1.5;color:#5b5075}
+.ln.st .go{font-size:17px;color:#2f6a48}.ln.st .go::before{content:"店員";font-size:13px;font-weight:700;margin-right:8px}
+.ln .go:hover,.ln .go.now{background:#efe3cf}.ln .mk{width:46px;height:46px}
+.sop .vary{padding:4px 10px 0;font-size:14px;line-height:1.8;color:#5b5075}
+.enter{position:sticky;bottom:0;margin:20px -20px -28px;padding:14px 20px calc(14px + env(safe-area-inset-bottom,0px));background:#fff7ea;border-top:1px solid #2c254826;display:flex;gap:10px}
+.enter button{flex:1;min-height:54px;border-radius:14px;background:#efe3cf;font-size:17px;font-weight:700}.enter .main{background:#b93a29;color:#fff;font-size:19px;flex:2}
+.res{list-style:none;margin:14px 0 0;padding:0}.res li{padding:14px 0;border-bottom:1px solid #2c254826}.res h3{display:flex;justify-content:space-between;gap:12px;margin:0;font-size:16px;line-height:1.5}
+.res h3 span{flex:none;font-size:14px;color:#2b6b40}.res .bad h3 span{color:#a83222}.res .said{font-size:15px;line-height:1.7;color:#5b5075}
+#page button:focus-visible,#page a:focus-visible,#me button:focus-visible{outline-color:#b93a29}
+#talk{margin-left:auto}
+
+#meB .live{background:#2b6b40}#meB .live::before{content:"";display:inline-block;width:11px;height:11px;margin-right:9px;border-radius:50%;background:#fff;animation:ear 1.1s ease-in-out infinite}
+@keyframes ear{50%{opacity:.25}}@media (prefers-reduced-motion:reduce){#meB .live::before{animation:none}}
+.routes{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 12px}.routes button{min-height:46px;padding:0 18px;border-radius:13px;background:#efe3cf;font-size:16px;font-weight:700}.routes [aria-pressed=true]{background:#2c2548;color:#fff}

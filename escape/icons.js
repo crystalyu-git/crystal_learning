@@ -2,6 +2,11 @@
 const ICON=(()=>{
 const L='#2c2548',key=(c,d)=>`<g transform="rotate(-45 24 24)"><path d="M21 21h23v6h-4v5h-5v-5h-3v4h-5v-4h-6z" fill="${c}"/><circle cx="13" cy="24" r="10" fill="${c}"/><circle cx="11" cy="24" r="3.6" fill="#fff7ea"/>${d||''}</g>`;
 const ICONS={
+'アイス':'<path d="M15 24l9 20 9-20z" fill="#e0a24e"/><path d="M12 25c-4-19 28-19 24 0-3 4-6 0-8 1s-5 3-8 0-5 2-8-1z" fill="#f3b7c6"/><path d="M20 31l7 5M28 30l-6 6" fill="none"/>',
+'雑誌':'<path d="M10 5h28v38H10z" fill="#3a76c4"/><path d="M15 11h18" stroke="#fff" stroke-width="4"/><circle cx="24" cy="27" r="8" fill="#ffd35c"/><path d="M15 5v38" fill="none"/>',
+'新聞':'<path d="M6 9h36v31H6z" fill="#f4f0e4"/><path d="M11 15h16" stroke-width="4"/><path d="M11 23h12v11H11z" fill="#b9c2d3"/><path d="M28 23h9M28 28h9M28 34h9M32 15h5" fill="none"/>',
+'ビール':'<path d="M13 8h22l2 5v26l-3 5H14l-3-5V13z" fill="#ffd35c"/><path d="M11 14h26M11 38h26" fill="none"/><path d="M16 19h16v13H16z" fill="#fff"/><path d="M20 25h8" fill="none"/>',
+'お茶':'<path d="M19 4h10v7H19z" fill="#fff"/><path d="M19 11h10l5 7v26H14V18z" fill="#5aa86a"/><path d="M14 23h20v12H14z" fill="#fff"/><path d="M20 31c0-5 4-6 8-6 0 5-3 7-8 6z" fill="#3f9160"/>',
 'マフラー':'<path d="M27 21l10 20-8 3-10-21z" fill="#b93a29"/><path d="M19 22l-4 21 9 1 4-20z" fill="#d8503d"/><path d="M7 14c0-6 34-6 34 0 0 11-34 11-34 0z" fill="#d8503d"/><path d="M13 13c4 3 18 3 22 0M17 37l6 1M31 38l5-2" fill="none"/>',
 'コート':'<path d="M18 6l-9 5-5 21 7 2 2-9-1 18h24l-1-18 2 9 7-2-5-21-9-5-6 6z" fill="#3a5f9c"/><path d="M18 6l6 13 6-13M24 19v24" fill="none"/><path d="M28 26h.1M28 33h.1" stroke-width="3.6"/>',
 '小さい鍵':`<g transform="translate(5 5) scale(.8)">${key('#c98a4b')}</g>`,'日記の鍵':key('#d87a9a','<path d="M13 15.5v3" stroke="#fff7ea"/>'),'金の鍵':key('#f0b72f'),'銀の鍵':key('#b9c2d3'),
