@@ -288,14 +288,16 @@ window.Follow = (() => {
      模擬對話多給：quick 電腦上不先念「どうぞ」（iPhone 一定要念）、auto 不是按按鈕開始的、wait(聽到的話) 回幾秒沒新的字就收 */
   // cue 'silent' 是換成聽不到的短聲音。沒收到聲音就改回念どうぞ，到重新整理為止；換了播放方式的不用，念了也沒幫助
   let cueBad = false; const cueOf = t => WEB ? 'none' : cueBad ? 'full' : t?.cue || 'full';
+  // 麥克風關好才能播下一句。iPhone 關麥克風時系統會「嘟」一聲、把別的聲音壓小，關不掉，所以先切回播放模式，等它過了再說
+  const GAP = WEB ? 900 : IOS ? 450 : 0, back = () => { if (WEB) setTimeout(() => { if (!ear) mode('playback'); }, 150); };
   let ear = null;
   function hear(on) {
     const T = on.trial || (on.quick ? trial : null), cue = on.trial ? T.cue || 'full' : cueOf(T);
     ear?.(); let r = null, free = () => {}, heard = '', timer = 0, over = false, err = '', gone = false;
     const kill = () => { try { r?.abort(); } catch { /* 已經停了 */ } free(); };
-    const end = () => { if (over) return; over = true; clearTimeout(timer); free(); ear = null; if (IOS && cue !== 'full' && !on.trial && !heard && !err) cueBad = true; on.log?.('end'); setTimeout(() => on.end(heard.trim(), err), IOS ? 450 : 0); }; // 麥克風關好才能播下一句
+    const end = () => { if (over) return; over = true; clearTimeout(timer); free(); ear = null; if (IOS && cue !== 'full' && !on.trial && !heard && !err) cueBad = true; on.log?.('end'); back(); setTimeout(() => on.end(heard.trim(), err), GAP); };
     const limit = (s, soft) => { clearTimeout(timer); timer = setTimeout(() => { end(); if (!soft) kill(); }, s * 1000); }; // soft：只拿掉 iframe，不打斷
-    ear = () => { over = true; clearTimeout(timer); kill(); ear = null; };
+    ear = () => { over = true; clearTimeout(timer); kill(); ear = null; back(); };
     const go = () => { if (gone || over) return; gone = true;
       const was = framed; let boxed; ({ r, free, boxed } = mic());
       if (on.log) for (const k of ['start', 'audiostart', 'speechstart', 'speechend', 'audioend']) r.addEventListener(k, () => on.log(k)); window.__hear = r; r.lang = 'ja-JP'; r.continuous = false; r.interimResults = true;
@@ -336,6 +338,6 @@ window.Follow = (() => {
   }
   addEventListener('keydown', e => { if (box && e.key === 'Escape') { e.stopImmediatePropagation(); close(); } }, { capture: true });
   addEventListener('visibilitychange', () => { if (document.hidden && box && live?.kind === 'rec') stopNow?.(); });
-  const api = { on: false, canHear: !!Rec, ios: IOS, get cue() { return IOS ? cueOf(trial) : 'none'; }, get fast() { return !!trial?.fast; }, get hearing() { return !!ear; }, rest: () => ear?.(), web: WEB, audio, player, warm, hear, mic, open, close, units, score, plain, kana };
+  const api = { on: false, canHear: !!Rec, ios: IOS, get cue() { return IOS ? cueOf(trial) : 'none'; }, get fast() { return !!trial?.fast; }, get hearing() { return !!ear; }, rest: () => ear?.(), web: WEB, gap: GAP, audio, player, warm, hear, mic, open, close, units, score, plain, kana };
   return api;
 })();

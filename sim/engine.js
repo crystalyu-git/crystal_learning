@@ -35,7 +35,7 @@ const btn=(t,f,c='')=>{const b=document.createElement('button');b.type='button';
 const panel=(html,btns)=>{$('me').hidden=false;T.innerHTML=html;B.replaceChildren(...btns)};
 const typing=o=>{$('typ').hidden=!o};
 // 正在收音時要做別的事：先關麥克風。iPhone 要等一下才放得出聲音
-const rest=()=>{if(state!=='hear')return 0;earN++;Follow.rest();state='turn';armed=1;ready();return 1},after=f=>()=>{const r=run;rest()&&Follow.ios?setTimeout(()=>{if(r===run)f()},450):f()};
+const rest=()=>{if(state!=='hear')return 0;earN++;Follow.rest();state='turn';armed=1;ready();return 1},after=f=>()=>{const r=run;rest()&&Follow.ios?setTimeout(()=>{if(r===run)f()},Follow.gap):f()};
 const ready=()=>{const b=B.querySelector('.main');if(b){b.textContent='開口說';b.classList.remove('live');b.onclick=()=>talk()}};
 const ears=()=>[...(Follow.canHear?[btn('開口說',()=>talk(),'main')]:[]),btn('打字',()=>{rest();typing($('typ').hidden);if(!$('typ').hidden)$('typT').focus()})];
 function turn(html,wait){rest();state='turn';armed=!wait&&Follow.canHear;panel(html||(step().open?.(m)??''),ears());if(!Follow.canHear)typing(1)}
