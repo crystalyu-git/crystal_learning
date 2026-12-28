@@ -23,7 +23,7 @@ textarea{width:100%;box-sizing:border-box;height:150px;margin-top:10px;font:13px
 <main>
 <h1>收音測試</h1>
 <p>店員會說三次話。每次店員講完，看到「請說」就說：<br><b lang="ja">はい、お願《ねが》いします。</b></p>
-<p>先關掉靜音模式，每種約 30 秒。<b>先測 ②A、②B、②C</b>，有一種可以用就能停。</p>
+<p>先關掉靜音模式，每種約 30 秒。<b>先測 ②C、②D</b>。每測一種之前，先把 App 完全關掉再打開。</p>
 <div id="list"></div>
 <section id="run" hidden><h2 id="nm"></h2><p id="big" aria-live="polite"></p><p id="got" lang="ja"></p><div id="ask" hidden><p>店員四次說話，都聽得到、一樣大聲嗎？</p><button id="allok">四次都正常</button><p>不是的話，每次選一個：</p><div id="each"></div><button class="k" id="send">送出</button></div><button class="k" id="stop">停止</button></section>
 <section id="sum"><h2>結果</h2><p id="st"></p><textarea id="out" readonly aria-label="測試結果"></textarea><button id="copy">複製結果</button><button class="k" id="clear">清掉重測</button></section>
@@ -40,6 +40,7 @@ textarea{width:100%;box-sizing:border-box;height:150px;margin-top:10px;font:13px
     { id: 'web2', name: '②A 每次換新播放器', cue: 'none', web: 'new' },
     { id: 'web3', name: '②B 收音時暫停播放器', cue: 'none', web: 'pause' },
     { id: 'web4', name: '②C 告訴 iPhone 現在要播放', cue: 'none', web: 'mode' },
+    { id: 'web5', name: '②D 固定音量模式＋放大', cue: 'none', web: 'loud' },
     { id: 'silent', name: '③ 聽不到的短聲音', cue: 'silent' },
     { id: 'full', name: '④ 現在的做法（念どうぞ）', cue: 'full' }];
   const LINES = ['もう一度、お願いします。', 'よく聞こえませんでした。', 'もう一度、言いますね。', 'ゆっくり、言いますね。'];
@@ -54,10 +55,11 @@ textarea{width:100%;box-sizing:border-box;height:150px;margin-top:10px;font:13px
   async function byWeb(t, kind) {
     if (kind === 'new' && !ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
     if (kind === 'mode') mode('playback');
+    if (kind === 'loud') mode('play-and-record');
     if (ctx.state !== 'running') await Promise.race([ctx.resume().catch(() => {}), wait(800)]);
     if (ctx.state !== 'running') return false;
     const raw = Uint8Array.from(atob(pack[t]), c => c.charCodeAt(0)), buf = await new Promise((ok, bad) => { ctx.decodeAudioData(raw.buffer, ok, bad)?.catch?.(bad); });
-    return new Promise(ok => { const s = ctx.createBufferSource(); s.buffer = buf; s.connect(ctx.destination); s.onended = () => ok(true); s.start(); setTimeout(() => ok(false), buf.duration * 1000 + 1500); });
+    return new Promise(ok => { const s = ctx.createBufferSource(); s.buffer = buf; if (kind === 'loud') { const g = ctx.createGain(), c = ctx.createDynamicsCompressor(); g.gain.value = 3; c.threshold.value = -12; c.ratio.value = 12; s.connect(g); g.connect(c); c.connect(ctx.destination); } else s.connect(ctx.destination); s.onended = () => ok(true); s.start(); setTimeout(() => ok(false), buf.duration * 1000 + 1500); });
   }
   const listen = (k, fast) => new Promise(ok => {
     const t0 = performance.now(), t = {}, log = e => { if (e === 'result' || !(e in t)) t[e] = performance.now() - t0; };
@@ -79,7 +81,7 @@ textarea{width:100%;box-sizing:border-box;height:150px;margin-top:10px;font:13px
       $('big').textContent = x.heard ? '聽到了' : '沒有收到聲音';
     }
     $('big').textContent = '說完了'; $('ask').hidden = false; $('stop').hidden = true;
-    if (k.web === 'mode') mode('auto');
+    if (k.web === 'mode' || k.web === 'loud') mode('auto');
     $('each').innerHTML = [1, 2, 3, 4].map(n => `<label>第 ${n} 次<select><option>正常<option>變小聲<option>沒聲音<option>開頭被切掉<option>斷斷續續</select></label>`).join('');
     [$('allok'), $('send')].forEach(b => { b.onclick = () => { const v = [...$('each').querySelectorAll('select')].map(x => x.value); r.sound = b.id === 'allok' || v.every(x => x === '正常') ? 'ok' : v.map((x, i) => `${i + 1} ${x}`).join('、'); res[k.id] = r; try { localStorage.setItem(KEY, JSON.stringify(res)); } catch { /* 存不了就只留在畫面上 */ } $('run').hidden = true; draw(); }; });
   }
