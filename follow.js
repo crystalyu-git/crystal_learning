@@ -11,6 +11,47 @@ window.Follow = (() => {
   /* iPhone 還有一個錯誤（WebKit 331689）：辨識自己結束後麥克風不會關，之後的聲音都聽不到，stop()／abort() 也關不掉，
      只有建立它的文件消失才會關。所以 iPhone 的辨識放在看不見的 iframe 裡，結束後呼叫 free() 把 iframe 拿掉 */
   let framed = true;
+  /* 試用中（mic-test.html 選了才有，平常不變）：{ cue: 'none' 不念どうぞ, fast: 答案完整就提早收, web: 換播放方式 }，只用在模擬對話。
+     iOS 27 用 <audio> 播過聲音後，第二次起辨識就收不到（真 iPhone 測過，念どうぞ也一樣）。web 改用 AudioContext 播就沒事，
+     但要自己切換聲音模式：說話前 playback（不然會變小聲），收音前 play-and-record */
+  let trial = null; try { trial = JSON.parse(localStorage.getItem('crystal_mic_try')); } catch { /* 壞掉就當作沒有 */ }
+  const WEB = IOS && !!trial?.web && !!window.SIM_TALK && !!(window.AudioContext || window.webkitAudioContext);
+  const mode = v => { try { if (WEB && navigator.audioSession) navigator.audioSession.type = v; } catch { /* 不支援 */ } };
+  let ctx = null;
+  // 放慢但不變低沉：切成一小段一小段重疊，每段找跟前面最接得上的位置
+  function stretch(x, rate, sr) {
+    const W = Math.round(sr * .04) & ~1, H = W / 2, S = Math.round(sr * .01), out = new Float32Array(Math.ceil(x.length / rate) + W); let last = 0;
+    for (let k = 0, o = 0; o + W < out.length; k++, o += H) {
+      let p = Math.round(o * rate); if (p + W >= x.length) break;
+      if (k) { let top = -1e9, at = p; const want = last + H; for (let d = -S; d <= S; d += 4) { const q = p + d; if (q < 0 || q + W >= x.length || want + H >= x.length) continue; let c = 0; for (let i = 0; i < H; i += 4) c += x[q + i] * x[want + i]; if (c > top) { top = c; at = q; } } p = at; }
+      for (let i = 0; i < W; i++) out[o + i] += x[p + i] * (k || i >= H ? .5 - .5 * Math.cos(2 * Math.PI * i / W) : 1);
+      last = p;
+    }
+    return out;
+  }
+  // 跟 Audio 一樣用（src、play、pause、paused、ended、onended、onerror、playbackRate），裡面用 AudioContext 播
+  class Player {
+    paused = true; ended = false; playbackRate = 1; defaultPlaybackRate = 1; src = ''; onended = null; onerror = null; node = null; n = 0;
+    pause() { this.n++; this.paused = true; const s = this.node; this.node = null; if (s) { s.onended = null; try { s.stop(); } catch { /* 已經停了 */ } } }
+    async play() {
+      this.pause(); const n = this.n, src = this.src, rate = this.playbackRate; this.paused = this.ended = false; mode('playback');
+      ctx ||= new (window.AudioContext || window.webkitAudioContext)();
+      if (ctx.state !== 'running') await Promise.race([ctx.resume().catch(() => {}), new Promise(ok => setTimeout(ok, 800))]); // 要在點擊當下叫，所以放最前面
+      if (n !== this.n) return; if (ctx.state !== 'running') { this.paused = true; throw new DOMException('還沒碰過畫面', 'NotAllowedError'); }
+      let b; try { const raw = await (await fetch(src)).arrayBuffer(); b = await new Promise((ok, no) => { ctx.decodeAudioData(raw, ok, no)?.catch?.(no); }); }
+      catch (e) { if (n === this.n) { this.paused = true; this.onerror?.(); } throw e; }
+      if (n !== this.n) return;
+      if (Math.abs(rate - 1) > .01) { const y = stretch(b.getChannelData(0), rate, b.sampleRate); b = ctx.createBuffer(1, y.length, b.sampleRate); b.getChannelData(0).set(y); }
+      const s = this.node = ctx.createBufferSource(); s.buffer = b; s.connect(ctx.destination);
+      s.onended = () => { if (n !== this.n) return; this.node = null; this.ended = true; this.onended?.(); }; s.start();
+    }
+  }
+  const player = () => WEB ? new Player() : new Audio();
+  // 在點擊當下先開關一次麥克風，不然第一次收音容易失敗
+  async function warm() {
+    if (!WEB || !navigator.mediaDevices?.getUserMedia) return; mode('play-and-record');
+    try { const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true } }); setTimeout(() => s.getTracks().forEach(t => t.stop()), 300); } catch { /* 沒開放麥克風，收音時會說明 */ }
+  }
   function mic() {
     let f = null, C = Rec;
     if (IOS && framed) try {
@@ -157,7 +198,7 @@ window.Follow = (() => {
 .flw.in{position:absolute;align-items:stretch;background:none}.flw.in>div{max-width:none;max-height:none;border:0;border-radius:inherit;padding:16px 20px}`;
   document.head.append(css);
   const SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
-  const A = new Audio(); let box = null, host = null, list = [], at = 0, mine = null, take = 0, live = null, deaf = false, stopNow = null, showText = true, saved = true, was = null;
+  const A = player(); let box = null, host = null, list = [], at = 0, mine = null, take = 0, live = null, deaf = false, stopNow = null, showText = true, saved = true, was = null;
   try { saved = localStorage.getItem('crystal_follow_text') !== '0'; } catch { /* 讀不到就顯示 */ }
   const q = s => box.querySelector(s), tell = h => { q('.r').innerHTML = h; };
 
@@ -198,7 +239,7 @@ window.Follow = (() => {
     stop(); if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) { tell('這個瀏覽器不能錄音，請用 Safari 或 Chrome。'); return; }
     if (mine) URL.revokeObjectURL(mine); mine = null;
     const id = ++take, me = live = { kind: 'rec', ready: false, cancel() {} }; paint(); tell('準備中…');
-    let stream; const free = () => stream?.getTracks().forEach(t => t.stop());
+    mode('play-and-record'); let stream; const free = () => stream?.getTracks().forEach(t => t.stop());
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { if (id !== take) return; live = null; paint(); tell(e?.name === 'NotAllowedError' ? '麥克風沒有開放，請在瀏覽器設定允許這個網站使用麥克風。' : '麥克風打不開，請再按一次。'); return; }
     if (id !== take || !box) { free(); return; }
     const bits = []; let rec, heard = '', err = '', recog = null, over = false, recogEnd = Promise.resolve();
@@ -226,7 +267,7 @@ window.Follow = (() => {
   /* iPhone 打分：先念「どうぞ。」，念完馬上聽，讓它自己結束 */
   function listen() {
     if (live) return; stop(); const id = ++take, me = live = { kind: 'say', ready: false }; let r = null, free = () => {}, heard = '', timer = 0, over = false, err = '';
-    paint(); tell('聽到「どうぞ」之後再說。');
+    paint(); tell(WEB ? '等一下…' : '聽到「どうぞ」之後再說。');
     const kill = () => { try { r?.abort(); } catch { /* 已經停了 */ } free(); };
     const end = async () => { if (over) return; over = true; clearTimeout(timer); free(); if (id !== take || !box) return; live = null; deaf = !heard; paint();
       if (!await judge(heard, id)) tell(err || '沒有收到你的聲音，這是 iPhone 系統的問題。可以再按一次，或用下面的輸入框，按鍵盤上的麥克風說。'); };
@@ -236,17 +277,17 @@ window.Follow = (() => {
       ({ r, free } = mic()); window.__follow = r; r.lang = 'ja-JP'; r.continuous = false; r.interimResults = true;
       r.onspeechstart = () => limit(20); r.onresult = e => { if (over) return; heard = [...e.results].map(x => x[0].transcript).join(''); tell(esc(heard)); limit(5); };
       r.onerror = e => { if (!/no-speech|aborted/.test(e.error)) { err = why(e.error); end(); } }; r.onend = end;
-      try { r.start(); } catch { end(); return; } me.ready = true; paint(); tell('請說，說完會自動打分。'); limit(8); };
-    if (!synth) return go();
+      mode('play-and-record'); const said = () => { if (over || me.ready) return; me.ready = true; paint(); tell('請說，說完會自動打分。'); limit(8); };
+      if (WEB) { r.addEventListener('audiostart', said); setTimeout(said, 2500); }
+      try { r.start(); } catch { end(); return; } if (WEB) limit(11); else said(); };
+    if (!synth || WEB) return go();
     const u = window.__say = new SpeechSynthesisUtterance('どうぞ。'); u.lang = 'ja-JP'; u.onend = u.onerror = go; synth.speak(u); setTimeout(go, 3000);
   }
 
   /* 遊戲裡開口回答用：做法跟 listen 一樣，不開跟讀畫面。on = { ready, text, end(聽到的話, 錯誤) }
      模擬對話多給：quick 電腦上不先念「どうぞ」（iPhone 一定要念）、auto 不是按按鈕開始的、wait(聽到的話) 回幾秒沒新的字就收 */
-  /* 試用中（mic-test.html 選了才有，平常不變）：{ cue: 'none' 不念どうぞ｜'silent' 換成聽不到的短聲音, fast: 答案完整就提早收 }
-     只用在模擬對話。沒收到聲音就改回念どうぞ，到重新整理為止 */
-  let trial = null, cueBad = false; try { trial = JSON.parse(localStorage.getItem('crystal_mic_try')); } catch { /* 壞掉就當作沒有 */ }
-  const cueOf = t => cueBad ? 'full' : t?.cue || 'full';
+  // cue 'silent' 是換成聽不到的短聲音。沒收到聲音就改回念どうぞ，到重新整理為止；換了播放方式的不用，念了也沒幫助
+  let cueBad = false; const cueOf = t => WEB ? 'none' : cueBad ? 'full' : t?.cue || 'full';
   let ear = null;
   function hear(on) {
     const T = on.trial || (on.quick ? trial : null), cue = on.trial ? T.cue || 'full' : cueOf(T);
@@ -261,7 +302,9 @@ window.Follow = (() => {
       r.onspeechstart = () => limit(20); r.onresult = e => { if (over) return; heard = [...e.results].map(x => x[0].transcript).join(''); on.log?.('result'); on.text(heard);
         const full = on.wait?.(heard), soon = T?.fast && (!IOS || boxed); if (full && soon) limit(.7, IOS); else limit(!IOS && full || 5); };
       r.onerror = e => { if (on.auto) framed = was; if (!/no-speech|aborted/.test(e.error)) { err = why(e.error); end(); } }; r.onend = end;
-      try { r.start(); } catch { if (on.auto) err = '麥克風沒有打開。'; end(); return; } on.ready(); limit(8); };
+      // 麥克風真的開了才叫人說，不然第一個字會漏掉
+      if (WEB) { mode('play-and-record'); let told = false; const tellReady = () => { if (told || over || heard) return; told = true; on.ready(); limit(8); }; r.addEventListener('audiostart', tellReady); setTimeout(tellReady, 2500); }
+      try { r.start(); } catch { if (on.auto) err = '麥克風沒有打開。'; end(); return; } if (WEB) limit(11); else { on.ready(); limit(8); } };
     if (!synth || on.quick && !IOS || cue === 'none') return go();
     const u = window.__say = new SpeechSynthesisUtterance(cue === 'silent' ? 'あ' : 'どうぞ。'); u.lang = 'ja-JP'; if (cue === 'silent') { u.volume = 0; u.rate = 2; }
     u.onend = u.onerror = go; synth.speak(u); setTimeout(go, cue === 'silent' ? 1200 : 3000);
@@ -293,6 +336,6 @@ window.Follow = (() => {
   }
   addEventListener('keydown', e => { if (box && e.key === 'Escape') { e.stopImmediatePropagation(); close(); } }, { capture: true });
   addEventListener('visibilitychange', () => { if (document.hidden && box && live?.kind === 'rec') stopNow?.(); });
-  const api = { on: false, canHear: !!Rec, ios: IOS, get cue() { return IOS ? cueOf(trial) : 'none'; }, get fast() { return !!trial?.fast; }, get hearing() { return !!ear; }, rest: () => ear?.(), hear, mic, open, close, units, score, plain, kana };
+  const api = { on: false, canHear: !!Rec, ios: IOS, get cue() { return IOS ? cueOf(trial) : 'none'; }, get fast() { return !!trial?.fast; }, get hearing() { return !!ear; }, rest: () => ear?.(), player, warm, hear, mic, open, close, units, score, plain, kana };
   return api;
 })();

@@ -104,7 +104,7 @@ function lobby(keep){run++;earN++;Follow.rest();armed=0;state='';hush();cap(0);c
 <h2>對話順序</h2><ol class="sop">${plan.map(item).join('')}</ol><h2>聽不懂的時候</h2><p class="sub">隨時可以說，不扣分。</p><div class="sop no">${SOS.map(x=>line(x)).join('')}</div>
 ${may.length?`<h2>看你怎麼回答，可能多問的</h2><ul class="sop no">${may.map(item).join('')}</ul>`:''}<h2>突發狀況</h2><p class="sub">同一件事做第二次開始會遇到，一次最多一種。</p><ul class="sop no">${odd.map(item).join('')}</ul><p class="sub">語音：VOICEVOX:${D.credit}</p>
 <div class="enter"><button type="button" class="main">進去</button></div></div>`;wire();page.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{route=b.dataset.r;m=D.mission(times(route),route);lobby(1);page.querySelector(`[data-r="${route}"]`).focus()});page.querySelector('.enter .main').onclick=open}
-function open(){hush();const r=++run;at=0;log={};part=null;quietN=0;order=lineUp(m);pins();enter(D.id,1);setTimeout(()=>{if(r===run)page.hidden=true},still?0:430)}
+function open(){hush();Follow.warm();const r=++run;at=0;log={};part=null;quietN=0;order=lineUp(m);pins();enter(D.id,1);setTimeout(()=>{if(r===run)page.hidden=true},still?0:430)}
 function start(){const r=run;hud();view.on.gate=on.gate=1;FX.sfx('door');v.gate=still?1:0;setTimeout(()=>{if(r!==run)return;HOME=view.counter[0];walk(aim(...view.counter),1900,()=>{if(r!==run)return;on.gate=0;begin()})},still?0:700)}
 
 /* ── 結果 ── */

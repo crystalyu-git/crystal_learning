@@ -65,7 +65,7 @@ const IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||navigator.platform==='Ma
 const findVoice=()=>{if(IOS||!synth)return;const a=synth.getVoices().filter(x=>/^ja/i.test(x.lang)),base=n=>n.split(' (')[0];let mine='';try{mine=JSON.parse(localStorage.getItem('crystal_tts_voices')||'{}')?.['ja-JP']||''}catch{}
  voice=(mine&&(a.find(x=>x.name===mine)||a.find(x=>base(x.name)===base(mine))))||a.find(x=>/kyoko|o-ren|google|nanami/i.test(x.name))||a[0]||null};
 if(synth){findVoice();synth.addEventListener?.('voiceschanged',findVoice)}
-let last='',lastZ='',pack={},queue=[];const au=new Audio(),miss=[];
+let last='',lastZ='',pack={},queue=[];const au=Follow.player(),miss=[];
 const segs=t=>plain(t).split('^').map(x=>x.trim()).filter(Boolean);
 // 剛進網頁、還沒碰過畫面時瀏覽器不給播：句子放回去（blocked），第一次碰畫面再說。opening 是進房間的第一句，沒說完就點東西的話接在後面念
 let blocked=0,opening=null;const SILENT='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
