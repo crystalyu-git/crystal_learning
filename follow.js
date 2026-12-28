@@ -11,10 +11,12 @@ window.Follow = (() => {
   /* iPhone 還有一個錯誤（WebKit 331689）：辨識自己結束後麥克風不會關，之後的聲音都聽不到，stop()／abort() 也關不掉，
      只有建立它的文件消失才會關。所以 iPhone 的辨識放在看不見的 iframe 裡，結束後呼叫 free() 把 iframe 拿掉 */
   let framed = true;
-  /* 試用中（mic-test.html 選了才有，平常不變）：{ cue: 'none' 不念どうぞ, fast: 答案完整就提早收, web: 換播放方式 }，只用在模擬對話。
+  /* 模擬對話在 iPhone 上的收音方式：{ cue: 'none' 不念どうぞ, fast: 答案完整就提早收, web: 換播放方式, gap: 收完隔多久才說話 }。
+     2026-12-28 使用者用真 iPhone 比過後定的；mic-test.html 可以換成別的，{ off: 1 } 是改回舊做法。
      iOS 27 用 <audio> 播過聲音後，第二次起辨識就收不到（真 iPhone 測過，念どうぞ也一樣）。web 改用 AudioContext 播就沒事，
      但要自己切換聲音模式：說話前 playback（不然會變小聲），收音前 play-and-record */
   let trial = null; try { trial = JSON.parse(localStorage.getItem('crystal_mic_try')); } catch { /* 壞掉就當作沒有 */ }
+  if (trial?.off) trial = null; else if (IOS) trial ||= { cue: 'none', fast: 1, web: 1, gap: 900 };
   const WEB = IOS && !!trial?.web && !!window.SIM_TALK && !!(window.AudioContext || window.webkitAudioContext);
   const mode = v => { try { if (WEB && navigator.audioSession) navigator.audioSession.type = v; } catch { /* 不支援 */ } };
   let ctx = null; const audio = () => WEB ? ctx ||= new (window.AudioContext || window.webkitAudioContext)() : null; // 音效也用同一個，兩個一起開店員會忽大忽小
