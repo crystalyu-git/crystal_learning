@@ -181,7 +181,8 @@ h1 { font-size: 34px; line-height: 1.15; margin: 4px 0 2px; }
   <div id="acts"></div>
   <p id="credit">語音：VOICEVOX:四国めたん、VOICEVOX:剣崎雌雄、VOICEVOX:黒沢冴白、VOICEVOX:離途、VOICEVOX:冥鳴ひまり、VOICEVOX:春日部つむぎ、VOICEVOX:夜語トバリ、VOICEVOX:麒ヶ島宗麟、VOICEVOX:九州そら、VOICEVOX:東北イタコ、VOICEVOX:満別花丸、VOICEVOX:栗田まろん、VOICEVOX:後鬼、VOICEVOX:波音リツ、VOICEVOX:東北きりたん、VOICEVOX:小夜/SAYO、VOICEVOX:猫使ビィ</p>
 </main>
-<script src="follow.js?v=2.86"></script>
+<script>window.JP_GAME=1</script>
+<script src="follow.js?v=2.87"></script>
 <script>
 {
 const $ = s => document.querySelector(s);
@@ -2482,7 +2483,7 @@ const canHear = (jp, who) => !!findClip(plain(jp || ''), who) || !!synth && (IOS
 /* 錄好的語音（VOICEVOX）：固定台詞先查這裡，沒有的（卡片、還沒錄的畫）才用手機語音。
    音檔包是 voice/{畫}-{聲音 id}.json，內容 {台詞: mp3 的 base64}，用 painting skill 的 voice.py 產生 */
 const SILENT = 'data:audio/wav;base64,' + btoa('RIFF\x44\x03\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x40\x1f\0\0\x01\0\x08\0data\x20\x03\0\0' + '\x80'.repeat(800));
-const player = new Audio();
+const player = Follow.player();
 let clips = [{}, {}, {}, {}], packs = [null, null, null, null], second = '', third = ''; // [旁白（你也是）, 這一幅的角色, 第二個, 第三個]；packs 是還在下載的；second、third 是角色的名字
 const pack = id => fetch(`voice/${id}.json`).then(x => { if (!x.ok) throw 0; return x.json(); });
 // 每一幅的開場第一句，打開遊戲就先下載，點進去馬上有聲音
@@ -2506,6 +2507,7 @@ function loadVoices(N, from) {
 // 麥克風關好才播下一句
 let micOff = null;
 function micOn(r) {
+  if (Follow.web) return () => { Follow.back(); const p = micOff = new Promise(ok => setTimeout(ok, Follow.gap)).then(() => { if (micOff === p) micOff = null; }); };
   let free; const p = micOff = new Promise(ok => { free = ok; }).then(() => new Promise(ok => setTimeout(ok, 400))).then(() => { if (micOff === p) micOff = null; });
   r.addEventListener('end', free);
   return () => setTimeout(free, 1500); // 有時不會通知關掉了，最多等 1.5 秒
@@ -2796,26 +2798,30 @@ function speak(q) {
     const listen = () => {
       sayNo++; talking = false; hush(); if (synth && (synth.speaking || synth.pending)) synth.cancel(); // 自己的聲音不要被錄進去
       lock(true); setHint(q.hint);
+      if (Follow.web) { Follow.ready(record); return; }
       if (!IOS || !synth) { record(); return; }
       let gone = false; const go = () => { if (gone) return; gone = true; record(); };
       const u = window.__say = new SpeechSynthesisUtterance('どうぞ。'); u.lang = 'ja-JP'; u.onend = u.onerror = go; synth.speak(u); setTimeout(go, 3000);
     };
     const record = () => {
-      const { r, free } = Follow.mic(), close = micOn(r); let all = [], heard = '', over = false, timer = 0;
+      const { r, free, boxed } = Follow.mic(), close = micOn(r); let all = [], heard = '', over = false, timer = 0;
       const finish = fn => { if (over) return; over = true; clearTimeout(timer); r.onresult = r.onend = r.onerror = r.onspeechstart = null; close(); fn(); free(); };
       const judge = () => { const hit = all.find(t => q.good.test(t)) || all.find(t => q.want.test(t)); if (heard) deaf = false; if (hit) done(hit); else if (heard) failed(heard); else silent(); };
       // 只有等太久才打斷
-      const limit = s => { clearTimeout(timer); timer = setTimeout(() => finish(() => { try { r.abort(); } catch { /* 已經停了 */ } judge(); }), s * 1000); };
+      const limit = (s, soft) => { clearTimeout(timer); timer = setTimeout(() => finish(() => { if (!soft) try { r.abort(); } catch { /* 已經停了 */ } judge(); }), s * 1000); };
       r.lang = 'ja-JP'; r.interimResults = true; r.maxAlternatives = 3; r.continuous = false;
       r.onspeechstart = () => limit(9);
       r.onresult = e => {
         all = [...e.results].flatMap(x => [...x].map(a => bare(a.transcript))); heard = [...e.results].map(x => x[0].transcript).join('');
-        mic.textContent = '聽到了，等一下…'; limit(4);
+        mic.textContent = '聽到了，等一下…';
+        if (Follow.web && boxed && all.some(t => q.good.test(t) || q.want.test(t))) limit(.8, true); else limit(4); // 意思到了就提早收，只拿掉 iframe、不打斷
       };
       r.onerror = e => { if (e.error === 'no-speech' || e.error === 'aborted') finish(judge); else finish(() => { lock(false); choose(/not-allowed/.test(e.error) ? '麥克風或聽寫沒有開，先用選的。' : '現在沒辦法聽你說話，先用選的。'); }); };
       r.onend = () => finish(judge);
+      const told = () => { if (over || heard) return; mic.textContent = '正在聽，請說…'; limit(8); };
+      if (Follow.web) { let once = false; const go = () => { if (!once) { once = true; told(); } }; Follow.prep(); r.addEventListener('audiostart', go); setTimeout(go, 2500); } // 麥克風真的開了才叫人說
       try { r.start(); } catch { finish(() => { lock(false); choose('現在沒辦法聽你說話，先用選的。'); }); return; }
-      mic.textContent = '正在聽，請說…'; limit(8);
+      if (Follow.web) limit(11); else told();
     };
     acts.replaceChildren(form, mic, model, other); lock(false);
   });

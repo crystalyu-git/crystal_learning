@@ -21,7 +21,7 @@ textarea{width:100%;box-sizing:border-box;height:150px;margin-top:10px;font:13px
 </head>
 <body>
 <main>
-<h1>收音測試 <small>第 10 版</small></h1>
+<h1>收音測試 <small>第 11 版</small></h1>
 <p>店員會說三次話。每次店員講完，看到「請說」就說：<br><b lang="ja">はい、お願《ねが》いします。</b></p>
 <p>先關掉靜音模式，每種約 30 秒。<b>照 ②E、②G、②H 的順序測</b>，看到「請說」才開口，有一種可以用就能停。每測一種之前，先把 App 完全關掉再打開。</p>
 <div id="list"></div>
@@ -29,7 +29,7 @@ textarea{width:100%;box-sizing:border-box;height:150px;margin-top:10px;font:13px
 <section id="sum"><h2>結果</h2><p id="st"></p><textarea id="out" readonly aria-label="測試結果"></textarea><button id="copy">複製結果</button><button class="k" id="clear">清掉重測</button></section>
 <section id="use"><h2>用新方法玩模擬對話</h2><p id="now"></p><div id="pick"></div></section>
 </main>
-<script src="follow.js?v=2.86"></script>
+<script src="follow.js?v=2.87"></script>
 <script>
 (() => {
   document.querySelector('p b').innerHTML = 'はい、<ruby>お願<rt>ねが</rt></ruby>いします。';
@@ -101,12 +101,14 @@ textarea{width:100%;box-sizing:border-box;height:150px;margin-top:10px;font:13px
     const done = KINDS.filter(k => res[k.id]), bad = done.some(k => res[k.id].rounds.some(x => !x.heard));
     $('st').textContent = !Follow.canHear ? '這個瀏覽器不能辨識語音，請用 iPhone 的 Safari 或主畫面圖示打開。' : bad ? '有一次沒收到聲音。先把 App 完全關掉再打開，再測下一種，不然後面的結果會不準。' : `測了 ${done.length} 種。按「複製結果」貼給 Claude。`;
     const app = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-    $('out').value = [`收音測試（第 10 版） ${app ? '主畫面圖示' : '瀏覽器'}`, (navigator.userAgent.match(/OS [\d_]+|Version\/[\d.]+/g) || []).join(' '), ...done.map(k => { const r = res[k.id]; return `${k.name}：${good(r) ? '可以用' : '不行'}，店員聲音${r.sound === 'ok' ? '正常' : r.sound === 'low' ? '有問題' : `（${r.sound}）`}${r.warm ? `，暖機 ${r.warm}` : ''}，播放 ${r.play.map(x => x ? 'O' : 'X').join('')}\n` + r.rounds.map((x, i) => `  ${i + 1}${i === 2 ? '（提早收）' : ''} 開麥克風 ${sec(x.open)}，聽懂後等 ${sec(x.tail)}，${x.heard ? `聽到「${x.heard}」` : x.speech ? '有聲音但沒有字' : '沒收到聲音'}${x.err ? '，' + x.err : ''}`).join('\n'); })].join('\n');
+    $('out').value = [`收音測試（第 11 版） ${app ? '主畫面圖示' : '瀏覽器'}`, (navigator.userAgent.match(/OS [\d_]+|Version\/[\d.]+/g) || []).join(' '), ...done.map(k => { const r = res[k.id]; return `${k.name}：${good(r) ? '可以用' : '不行'}，店員聲音${r.sound === 'ok' ? '正常' : r.sound === 'low' ? '有問題' : `（${r.sound}）`}${r.warm ? `，暖機 ${r.warm}` : ''}，播放 ${r.play.map(x => x ? 'O' : 'X').join('')}\n` + r.rounds.map((x, i) => `  ${i + 1}${i === 2 ? '（提早收）' : ''} 開麥克風 ${sec(x.open)}，聽懂後等 ${sec(x.tail)}，${x.heard ? `聽到「${x.heard}」` : x.speech ? '有聲音但沒有字' : '沒收到聲音'}${x.err ? '，' + x.err : ''}`).join('\n'); })].join('\n');
     let now = null; try { now = JSON.parse(localStorage.getItem('crystal_mic_try')); } catch { /* 當作沒有 */ }
-    $('now').textContent = `現在用的是：${now?.web ? `新做法${{ 900: '甲', 1500: '乙', 2200: '丙' }[now.gap] || ''}，店員等 ${(now.gap || 900) / 1000} 秒再說` : now?.cue === 'none' ? '不念どうぞ' : now?.cue === 'silent' ? '聽不到的短聲音' : now?.off ? '舊的做法' : now?.fast ? '念どうぞ' : '預設（甲），店員等 0.9 秒再說'}${!now?.off ? '，說完就馬上收' : ''}。只影響這支手機。`;
+    $('now').textContent = `現在用的是：${now?.web ? `新做法${{ 900: '甲', 1500: '乙', 2200: '丙' }[now.gap] || ''}，店員等 ${(now.gap || 900) / 1000} 秒再說${now.all ? '，三個遊戲都用' : ''}` : now?.cue === 'none' ? '不念どうぞ' : now?.cue === 'silent' ? '聽不到的短聲音' : now?.off ? '舊的做法' : now?.fast ? '念どうぞ' : '預設（甲），店員等 0.9 秒再說'}${!now?.off ? '，說完就馬上收' : ''}。只影響這支手機。`;
     const set = (name, v, cls) => { const b = document.createElement('button'); b.textContent = name; b.className = cls; b.onclick = () => { v ? localStorage.setItem('crystal_mic_try', JSON.stringify(v)) : localStorage.removeItem('crystal_mic_try'); draw(); }; return b; };
     const link = document.createElement('a'); link.className = 'b'; link.href = 'sim.html'; link.textContent = '去玩模擬對話';
-    $('pick').replaceChildren(...[900, 1500, 2200].map((g, i) => set(`${'甲乙丙'[i]}：店員等 ${g / 1000} 秒再說`, { cue: 'none', fast: 1, web: 1, gap: g }, 'k')), set('改回舊的做法（念どうぞ）', { off: 1 }, 'k'), set('用預設（甲）', null, 'k'), link);
+    const both = document.createElement('div'); both.innerHTML = '<p style="margin-top:18px"><b>另外兩個遊戲</b></p>'; const all = !!now?.all;
+    both.append(set(all ? '走進畫裡、密室逃脫改回舊的做法' : '走進畫裡、密室逃脫也用新做法', all ? null : { cue: 'none', fast: 1, web: 1, gap: 900, all: 1 }, 'k'), ...(all ? [['game.html', '去玩走進畫裡'], ['escape.html', '去玩密室逃脫']].map(([u, t]) => { const a = document.createElement('a'); a.className = 'b'; a.href = u; a.textContent = t; return a; }) : []));
+    $('pick').replaceChildren(...[900, 1500, 2200].map((g, i) => set(`${'甲乙丙'[i]}：店員等 ${g / 1000} 秒再說`, { cue: 'none', fast: 1, web: 1, gap: g }, 'k')), set('改回舊的做法（念どうぞ）', { off: 1 }, 'k'), set('用預設（甲）', null, 'k'), link, both);
   }
   $('stop').onclick = () => { no++; Follow.rest(); A.pause(); $('run').hidden = true; draw(); };
   $('copy').onclick = async () => { try { await navigator.clipboard.writeText($('out').value); $('copy').textContent = '複製好了'; } catch { $('out').select(); $('copy').textContent = '請長按上面的文字複製'; } setTimeout(() => { $('copy').textContent = '複製結果'; }, 2500); };
