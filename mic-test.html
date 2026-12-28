@@ -21,9 +21,9 @@ textarea{width:100%;box-sizing:border-box;height:150px;margin-top:10px;font:13px
 </head>
 <body>
 <main>
-<h1>收音測試</h1>
+<h1>收音測試 <small>第 5 版</small></h1>
 <p>店員會說三次話。每次店員講完，看到「請說」就說：<br><b lang="ja">はい、お願《ねが》いします。</b></p>
-<p>先關掉靜音模式，每種約 30 秒。<b>照 ②E、②F、②D 的順序測</b>，有一種可以用就能停。每測一種之前，先把 App 完全關掉再打開。</p>
+<p>先關掉靜音模式，每種約 30 秒。<b>照 ②E、②G、②H 的順序測</b>，看到「請說」才開口，有一種可以用就能停。每測一種之前，先把 App 完全關掉再打開。</p>
 <div id="list"></div>
 <section id="run" hidden><h2 id="nm"></h2><p id="big" aria-live="polite"></p><p id="got" lang="ja"></p><div id="ask" hidden><p>店員四次說話，都聽得到、一樣大聲嗎？</p><button id="allok">四次都正常</button><p>不是的話，每次選一個：</p><div id="each"></div><button class="k" id="send">送出</button></div><button class="k" id="stop">停止</button></section>
 <section id="sum"><h2>結果</h2><p id="st"></p><textarea id="out" readonly aria-label="測試結果"></textarea><button id="copy">複製結果</button><button class="k" id="clear">清掉重測</button></section>
@@ -43,6 +43,8 @@ textarea{width:100%;box-sizing:border-box;height:150px;margin-top:10px;font:13px
     { id: 'web5', name: '②D 固定音量模式＋放大', cue: 'none', web: 'loud' },
     { id: 'web6', name: '②E 說話、收音各用各的模式', cue: 'none', web: 'swap' },
     { id: 'web7', name: '②F 同 ②E，切換後等 0.3 秒', cue: 'none', web: 'swap', gap: 300 },
+    { id: 'web8', name: '②G 同 ②E，開始前先暖機', cue: 'none', web: 'swap', warm: 1 },
+    { id: 'web9', name: '②H 麥克風整段開著', cue: 'none', web: 'loud', warm: 1, hold: 1 },
     { id: 'silent', name: '③ 聽不到的短聲音', cue: 'silent' },
     { id: 'full', name: '④ 現在的做法（念どうぞ）', cue: 'full' }];
   const LINES = ['もう一度、お願いします。', 'よく聞こえませんでした。', 'もう一度、言いますね。', 'ゆっくり、言いますね。'];
@@ -64,9 +66,9 @@ textarea{width:100%;box-sizing:border-box;height:150px;margin-top:10px;font:13px
     return new Promise(ok => { const s = ctx.createBufferSource(); s.buffer = buf; if (kind === 'loud') { const g = ctx.createGain(), c = ctx.createDynamicsCompressor(); g.gain.value = 3; c.threshold.value = -12; c.ratio.value = 12; s.connect(g); g.connect(c); c.connect(ctx.destination); } else s.connect(ctx.destination); s.onended = () => ok(true); s.start(); setTimeout(() => ok(false), buf.duration * 1000 + 1500); });
   }
   const listen = (k, fast) => new Promise(ok => {
-    const t0 = performance.now() - (k.gap || 0), t = {}, log = e => { if (e === 'result' || !(e in t)) t[e] = performance.now() - t0; };
+    const t0 = performance.now() - (k.gap || 0), t = {}, log = e => { if (e === 'result' || !(e in t)) t[e] = performance.now() - t0; if (e === 'audiostart') $('big').textContent = '請說：はい、お願いします'; };
     Follow.hear({ trial: { cue: k.cue, fast }, auto: 1, quick: 0, wait: s => { const f = /願い|ねがい/.test(s); if (f) t.full ??= performance.now() - t0; return f ? .7 : 0; }, log,
-      ready() { $('big').textContent = '請說：はい、お願いします'; }, text(s) { $('got').textContent = s; },
+      ready() { $('big').textContent = '等一下…'; }, text(s) { $('got').textContent = s; },
       end(s, err) { ok({ heard: s, err, open: t.audiostart ?? t.start, tail: 'full' in t ? t.end - t.full : null, speech: 'speechstart' in t }); } });
   });
 
@@ -74,16 +76,22 @@ textarea{width:100%;box-sizing:border-box;height:150px;margin-top:10px;font:13px
     const id = ++no, off = () => id !== no; Follow.rest(); $('run').hidden = false; $('ask').hidden = true; $('stop').hidden = false; $('nm').textContent = k.name; $('got').textContent = ''; draw(true); $('run').scrollIntoView({ block: 'center' });
     const play = k.web ? byWeb : byTag, r = { at: new Date().toLocaleString('zh-TW'), rounds: [], play: [] };
     if (k.web) { ctx ||= new (window.AudioContext || window.webkitAudioContext)(); ctx.resume().catch(() => {}); } else { A.src = SILENT; A.play().catch(() => {}); }
+    let mic = null; const drop = () => { mic?.getTracks().forEach(t => t.stop()); mic = null; };
+    if (k.warm) { // 在點擊當下先開一次麥克風；hold 就一直開到這一種測完
+      $('big').textContent = '準備中…'; mode('play-and-record');
+      try { mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true } }); r.warm = 'O'; } catch (e) { r.warm = e.name; }
+      if (off()) return drop(); await wait(300); if (!k.hold) { drop(); await wait(300); } if (off()) return drop();
+    }
     for (let i = 0; i < 4; i++) {
       $('big').textContent = `店員第 ${i + 1} 次說話…`; $('got').textContent = '';
-      let p = false; try { p = await play(LINES[i], k.web); } catch { /* 播不出來就記失敗 */ } if (off()) return; r.play.push(p); if (i === 3) break;
+      let p = false; try { p = await play(LINES[i], k.web); } catch { /* 播不出來就記失敗 */ } if (off()) return drop(); r.play.push(p); if (i === 3) break;
       $('big').textContent = k.cue === 'full' ? '等「どうぞ」…' : '準備中…';
       if (k.web === 'new') { ctx.close().catch(() => {}); ctx = null; } if (k.web === 'pause') await Promise.race([ctx.suspend().catch(() => {}), wait(300)]); if (k.web === 'mode') mode('auto'); if (k.web === 'swap') { mode('play-and-record'); if (k.gap) await wait(k.gap); }
-      if (off()) return; const x = await listen(k, i === 2); if (off()) return; r.rounds.push(x); r.sess = navigator.audioSession?.type; // 第三次試提早收
+      if (off()) return drop(); const x = await listen(k, i === 2); if (off()) return drop(); r.rounds.push(x); r.sess = navigator.audioSession?.type; // 第三次試提早收
       $('big').textContent = x.heard ? '聽到了' : '沒有收到聲音';
     }
     $('big').textContent = '說完了'; $('ask').hidden = false; $('stop').hidden = true;
-    if (/mode|loud|swap/.test(k.web)) mode('auto');
+    drop(); if (/mode|loud|swap/.test(k.web)) mode('auto');
     $('each').innerHTML = [1, 2, 3, 4].map(n => `<label>第 ${n} 次<select><option>正常<option>變小聲<option>沒聲音<option>開頭被切掉<option>斷斷續續</select></label>`).join('');
     [$('allok'), $('send')].forEach(b => { b.onclick = () => { const v = [...$('each').querySelectorAll('select')].map(x => x.value); r.sound = b.id === 'allok' || v.every(x => x === '正常') ? 'ok' : v.map((x, i) => `${i + 1} ${x}`).join('、'); res[k.id] = r; try { localStorage.setItem(KEY, JSON.stringify(res)); } catch { /* 存不了就只留在畫面上 */ } $('run').hidden = true; draw(); }; });
   }
@@ -93,7 +101,7 @@ textarea{width:100%;box-sizing:border-box;height:150px;margin-top:10px;font:13px
     const done = KINDS.filter(k => res[k.id]), bad = done.some(k => res[k.id].rounds.some(x => !x.heard));
     $('st').textContent = !Follow.canHear ? '這個瀏覽器不能辨識語音，請用 iPhone 的 Safari 或主畫面圖示打開。' : bad ? '有一次沒收到聲音。先把 App 完全關掉再打開，再測下一種，不然後面的結果會不準。' : `測了 ${done.length} 種。按「複製結果」貼給 Claude。`;
     const app = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-    $('out').value = [`收音測試 ${app ? '主畫面圖示' : '瀏覽器'}`, (navigator.userAgent.match(/OS [\d_]+|Version\/[\d.]+/g) || []).join(' '), ...done.map(k => { const r = res[k.id]; return `${k.name}：${good(r) ? '可以用' : '不行'}，店員聲音${r.sound === 'ok' ? '正常' : r.sound === 'low' ? '有問題' : `（${r.sound}）`}，播放 ${r.play.map(x => x ? 'O' : 'X').join('')}\n` + r.rounds.map((x, i) => `  ${i + 1}${i === 2 ? '（提早收）' : ''} 開麥克風 ${sec(x.open)}，聽懂後等 ${sec(x.tail)}，${x.heard ? `聽到「${x.heard}」` : x.speech ? '有聲音但沒有字' : '沒收到聲音'}${x.err ? '，' + x.err : ''}`).join('\n'); })].join('\n');
+    $('out').value = [`收音測試（第 5 版） ${app ? '主畫面圖示' : '瀏覽器'}`, (navigator.userAgent.match(/OS [\d_]+|Version\/[\d.]+/g) || []).join(' '), ...done.map(k => { const r = res[k.id]; return `${k.name}：${good(r) ? '可以用' : '不行'}，店員聲音${r.sound === 'ok' ? '正常' : r.sound === 'low' ? '有問題' : `（${r.sound}）`}${r.warm ? `，暖機 ${r.warm}` : ''}，播放 ${r.play.map(x => x ? 'O' : 'X').join('')}\n` + r.rounds.map((x, i) => `  ${i + 1}${i === 2 ? '（提早收）' : ''} 開麥克風 ${sec(x.open)}，聽懂後等 ${sec(x.tail)}，${x.heard ? `聽到「${x.heard}」` : x.speech ? '有聲音但沒有字' : '沒收到聲音'}${x.err ? '，' + x.err : ''}`).join('\n'); })].join('\n');
     let now = null; try { now = JSON.parse(localStorage.getItem('crystal_mic_try')); } catch { /* 當作沒有 */ }
     $('now').textContent = `現在用的是：${now?.cue === 'none' ? '不念どうぞ' : now?.cue === 'silent' ? '聽不到的短聲音' : now?.fast ? '念どうぞ' : '原本的做法'}${now?.fast ? '，說完就馬上收' : ''}。只影響這支手機。`;
     const set = (name, v, cls) => { const b = document.createElement('button'); b.textContent = name; b.className = cls; b.onclick = () => { v ? localStorage.setItem('crystal_mic_try', JSON.stringify(v)) : localStorage.removeItem('crystal_mic_try'); draw(); }; return b; };
