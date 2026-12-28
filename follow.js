@@ -289,7 +289,12 @@ window.Follow = (() => {
   // cue 'silent' 是換成聽不到的短聲音。沒收到聲音就改回念どうぞ，到重新整理為止；換了播放方式的不用，念了也沒幫助
   let cueBad = false; const cueOf = t => WEB ? 'none' : cueBad ? 'full' : t?.cue || 'full';
   // 麥克風關好才能播下一句。iPhone 關麥克風時系統會「嘟」一聲、把別的聲音壓小，關不掉，所以先切回播放模式，等它過了再說
-  const GAP = WEB ? 900 : IOS ? 450 : 0, back = () => { if (WEB) setTimeout(() => { if (!ear) mode('playback'); }, 150); };
+  const GAP = WEB ? trial.gap || 900 : IOS ? 450 : 0, back = () => { if (WEB) setTimeout(() => { if (!ear) { mode('playback'); prime(); } }, 150); };
+  // 等的時候先播一段聽不到的極小雜音：iPhone 要真的有聲音在播，才會把音量拉回來。沒有這段的話，店員的開頭會變小聲
+  function prime() {
+    try { const c = audio(), n = Math.round(c.sampleRate * (GAP / 1000 + .3)), b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() - .5) * .001;
+      if (c.state !== 'running') c.resume().catch(() => {}); const s = c.createBufferSource(); s.buffer = b; s.connect(c.destination); s.start(); } catch { /* 沒有就算了 */ }
+  }
   let ear = null;
   function hear(on) {
     const T = on.trial || (on.quick ? trial : null), cue = on.trial ? T.cue || 'full' : cueOf(T);
