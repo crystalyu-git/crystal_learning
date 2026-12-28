@@ -2095,6 +2095,25 @@ select.form-input {
   text-decoration: underline;
 }
 
+/* 國定假日：紅字，日期下面一行短名（最長三個字，要放得進 34px 的格子） */
+.habit-day-col {
+  vertical-align: top;
+}
+
+.habit-day-col.is-holiday {
+  color: color-mix(in srgb, var(--accent-danger) 75%, var(--text-primary));
+  font-weight: 800;
+}
+
+.habit-day-col.is-holiday small {
+  display: inline-block;
+  width: 100%;
+  font-size: 0.625rem;
+  line-height: 1.3;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .habit-day-col.is-today {
   color: var(--accent-primary);
   position: relative;

@@ -3837,17 +3837,21 @@ function renderTrackerHead(monthRow, dayRow, cols, today, nameLabel, clickableDa
     const cls = ['habit-day-col'];
     if (isToday) cls.push('is-today');
     if (isWeekend) cls.push('is-weekend');
+    // 台灣國定假日（holidays.js）。沒內建的年份會先下載，好了再重畫一次
+    const holiday = window.Holidays?.get(key, () => renderHabitTracker());
+    if (holiday) cls.push('is-holiday');
+    const dayName = weekdays[d.getDay()] + (holiday ? `・${escapeHtml(holiday.name)}` : '');
 
-    let attrs = `title="${weekdays[d.getDay()]}"`;
+    let attrs = `title="${dayName}"`;
     if (clickableDays) {
       cls.push('is-clickable');
       // 已解鎖才標記圓點：鎖著的時候 beliefs 是空的，畫出來會誤導成「這天沒寫過」
       const hasBelief = !beliefLocked && dateHasBelief(key);
       if (hasBelief) cls.push('has-belief');
-      attrs = `title="${d.getMonth() + 1}/${d.getDate()}（${weekdays[d.getDay()]}）· 點擊記錄集合A"`
+      attrs = `title="${d.getMonth() + 1}/${d.getDate()}（${dayName}）· 點擊記錄集合A"`
         + ` data-date="${key}" role="button" tabindex="0"`;
     }
-    dayHtml += `<th class="${cls.join(' ')}" ${attrs}>${d.getDate()}</th>`;
+    dayHtml += `<th class="${cls.join(' ')}" ${attrs}>${d.getDate()}${holiday ? `<small>${escapeHtml(holiday.short)}</small>` : ''}</th>`;
   });
   dayHtml += '<th class="habit-streak-col">最高連續</th>';
   dayRow.innerHTML = dayHtml;
@@ -5624,7 +5628,8 @@ function openBeliefModal(dateKey) {
   }
   const modal = $('#beliefModal');
   modal.dataset.date = dateKey;
-  $('#beliefModalTitle').textContent = `${formatBeliefDate(dateKey)} · 集合A`;
+  const holiday = window.Holidays?.get(dateKey);
+  $('#beliefModalTitle').textContent = `${formatBeliefDate(dateKey)}${holiday ? ` ${holiday.name}` : ''} · 集合A`;
   beliefEditingId = null;
   renderBeliefModalBody();
   modal.classList.add('active');
