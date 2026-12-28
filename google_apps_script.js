@@ -802,7 +802,7 @@ function debugWaterSheet() {
 const BREAK_TZ = 'Asia/Taipei';
 const BREAK_SHEET_NAME = '休息紀錄';
 const BREAK_PAGE_URL = 'https://crystalyu-git.github.io/crystal_learning/break.html';
-// 平日這些小時內才提醒（12 點午休不提醒）
+// 平日這些小時內才提醒（12 點午休不提醒；國定假日整天不提醒，見 isTwHoliday）
 const BREAK_WORK_HOURS = [9, 10, 11, 13, 14, 15, 16, 17];
 // 加班：平日 18 點以後照同樣的 :10／:30／:50 繼續提醒，直到
 //   在 TG 打「下班了」（當天剩下的提醒全部停掉，18 點前打也有效），或
@@ -940,6 +940,42 @@ function formatBreakTime(ms) {
     return Utilities.formatDate(new Date(Number(ms)), BREAK_TZ, 'HH:mm');
 }
 
+// ── 台灣國定假日（平日放假的日子，含補假）。當天不發上班用的提醒 ──
+// 2026、2027 直接寫在這裡（人事行政總處的辦公日曆），之後的年份第一次用到時下載，存在 Script Property TW_HOLIDAYS_年份。
+// 下載不到就當作平常日照發，一小時後再試。Crystal Learning Server 和 Flow 兩個專案放同一份
+const TW_HOLIDAYS = {
+    2026: '0101 0216 0217 0218 0219 0220 0227 0403 0406 0501 0619 0925 0928 1009 1026 1225',
+    2027: '0101 0204 0205 0208 0209 0210 0301 0405 0406 0430 0609 0915 0928 1011 1025 1224 1231',
+};
+
+// day：'yyyy-MM-dd'（台灣時間）
+function isTwHoliday(day) {
+    const year = day.slice(0, 4), key = 'TW_HOLIDAYS_' + year;
+    let list = TW_HOLIDAYS[year];
+    if (!list) {
+        const props = PropertiesService.getScriptProperties();
+        list = props.getProperty(key);
+        if (!list) {
+            const cache = CacheService.getScriptCache();
+            if (cache.get(key)) return false;
+            cache.put(key, '1', 3600);
+            try {
+                const res = UrlFetchApp.fetch('https://cdn.jsdelivr.net/gh/ruyut/TaiwanCalendar/data/' + year + '.json', { muteHttpExceptions: true });
+                if (res.getResponseCode() !== 200) return false;
+                list = JSON.parse(res.getContentText())
+                    .filter(x => x.isHoliday && x.week !== '六' && x.week !== '日')
+                    .map(x => String(x.date).slice(4)).join(' ');
+                if (!list) return false;
+                props.setProperty(key, list);
+            } catch (e) {
+                Logger.log('假日資料下載失敗：' + e);
+                return false;
+            }
+        }
+    }
+    return list.split(' ').indexOf(day.slice(5, 7) + day.slice(8, 10)) !== -1;
+}
+
 // 每分鐘執行
 function breakTick() {
     const lock = LockService.getScriptLock();
@@ -950,7 +986,8 @@ function breakTick() {
 
         const props = PropertiesService.getScriptProperties();
         const today = Utilities.formatDate(now, BREAK_TZ, 'yyyy-MM-dd');
-        const offToday = props.getProperty('BREAK_OFF_DATE') === today;
+        // 打過「下班了」，或平日遇到國定假日：上班的提醒都不發（滑手機計時照常）
+        const offToday = props.getProperty('BREAK_OFF_DATE') === today || (dow <= 5 && isTwHoliday(today));
         const overtime = hour >= BREAK_OVERTIME_FROM;
 
         // 1. 排程提醒（u：1 = 週一 … 7 = 週日）
