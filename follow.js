@@ -111,16 +111,22 @@ window.Follow = (() => {
     while (i < n && j < m) if (a[i] === b[j]) { hit[i++] = true; j++; } else if (d[i + 1][j] >= d[i][j + 1]) i++; else j++;
     return { hit, common: d[0][0] };
   }
+  // 「ー」換成前一個字的母音（ボール → ぼうる、エー → えい），發音一樣的寫法才對得起來。字數不變，畫線的位置不會跑掉
+  const ROWS = [['あ', 'あかさたなはまやらわがざだばぱぁゃ'], ['い', 'いきしちにひみりぎじぢびぴぃ'], ['う', 'うくすつぬふむゆるぐずづぶぷぅゅゔ'], ['い', 'えけせてねへめれげぜでべぺぇ'], ['う', 'おこそとのほもよろをごぞどぼぽぉょ']];
+  const long = a => a.map((c, i) => c === 'ー' && ROWS.find(r => r[1].includes(a[i - 1]))?.[0] || c);
+  // 念對了，但手機會寫成別的樣子、字典又念不對的字：[題目的念法, 手機的寫法]。只有題目裡有這個字才換
+  const SPELL = [['えい', /^\s*(?:a|えー|エー|ええ)[\s。．.！!？?]*$/i], ['からあげ', /[唐空]揚げ?|から揚げ?/g], ['とんかつ', /豚かつ/g], ['なす', /茄子/g], ['さびしい', /さみしい|サミシイ|[寂淋]しい/g], ['さみしい', /さびしい|[寂淋]しい/g]];
   async function score(text, said) {
     const src = clean(text).normalize('NFKC').replace(/\^/g, ''), pairs = [...src.matchAll(/([一-鿿々〇]+)《([^》]+)》/g)].map(x => [x[1], x[2]]).sort((a, b) => b[0].length - a[0].length);
     let note = '', best = null;
     const soft = async s => { try { return await read(s); } catch { note = '讀音字典載入失敗，漢字寫法不同的地方可能會算錯'; return s; } };
     const goal = [...norm(await soft(kana(src).replace(/\d+/g, count)))];
+    const asked = goal.join(''), spell = t => SPELL.reduce((t, [k, re]) => (k === 'えい' ? asked === k : asked.includes(k)) ? t.replace(re, k) : t, t);
     for (const f of /\d/.test(said.normalize('NFKC')) ? [count, digits] : [count]) {
       const raw = said.normalize('NFKC').replace(/\d+/g, f); let s = raw; for (const [k, r] of pairs) s = s.replaceAll(k, r);
       // 聽成同音的別的字（風 → 風邪）時，照題目換讀音會換壞，所以整句查字典的也算一次，取高的
-      for (const x of s === raw ? [s] : [s, raw]) {
-        const got = [...norm(await soft(x))], { hit, common } = lcs(goal, got), n = goal.length + got.length, p = n ? Math.round(common * 200 / n) : 0;
+      for (const x of new Set([s, raw, spell(s), spell(raw)])) {
+        const got = [...norm(await soft(x))], { hit, common } = lcs(long(goal), long(got)), n = goal.length + got.length, p = n ? Math.round(common * 200 / n) : 0;
         if (!best || p > best.p) best = { p, hit };
       }
     }
