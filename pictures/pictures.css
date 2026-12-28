@@ -26,6 +26,7 @@
 .pics-dots { display: flex; justify-content: center; gap: min(7px, 1.1vw); margin-top: 12px; }
 .pics-dots i { width: 8px; height: 8px; border-radius: 4px; background: var(--p-line); transition: width .2s; }
 .pics-dots i.on { width: 22px; background: var(--p-bar); }
+@media (max-width: 700px) { .pics-dots { gap: 2px; } .pics-dots i { height: 5px; } .pics-dots i.on { width: 16px; flex: none; } }
 
 .pic-round { flex: none; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--p-line); background: var(--p-face); color: var(--text-primary); cursor: pointer; }
 .pic-round:disabled { opacity: .35; cursor: default; }
