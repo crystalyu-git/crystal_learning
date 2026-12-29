@@ -43,7 +43,7 @@ function carte(){rest();hush();sheet('p',`<h2>菜單</h2><div class="carte">${D.
  $('veil').querySelectorAll('.carte button').forEach(b=>b.onclick=()=>{au.defaultPlaybackRate=au.playbackRate=1;speak(b.dataset.j)})}
 function turn(html,wait){rest();state='turn';armed=!wait&&Follow.canHear;panel(html||(step().open?.(m)??''),ears());if(!Follow.canHear)typing(1)}
 // 店員講完就自動收音（a=1），不用按。連續兩次沒聲音就停下來等你按
-function talk(a){if(state!=='turn')return;if(!a){hush();quietN=0}armed=0;state='hear';const r=run,k=++earN,live=()=>r===run&&k===earN;typing(0);let got=0;
+function talk(a){if(state!=='turn')return;Amb.cut();if(!a){hush();quietN=0}armed=0;state='hear';const r=run,k=++earN,live=()=>r===run&&k===earN;typing(0);let got=0;
  const b=B.querySelector('.main');if(b){b.textContent=Follow.cue==='full'?'聽到「どうぞ」再說':'準備中…';b.onclick=()=>{rest();armed=0}}
  Follow.hear({quick:1,auto:a,wait:t=>{const x=hearAs(step(),t);return x&&('v'in x||x.sos)?1.2:0},
   ready:()=>{if(live()&&b){b.textContent='正在聽，請說…';b.classList.add('live')}},text:t=>{if(!live())return;T.textContent=t;if(Follow.fast&&!got&&b){const x=hearAs(step(),t);if(x&&('v'in x||x.sos)){got=1;b.textContent='聽到了';b.classList.remove('live');nod(1)}}},
@@ -53,6 +53,19 @@ function talk(a){if(state!=='turn')return;if(!a){hush();quietN=0}armed=0;state='
    turn('<p>沒有聽到聲音，先停止收音。想好了再按「開口說」。</p>',1)}})}
 const listenNow=()=>{if(armed&&state==='turn'&&!talkOn()&&$('veil').hidden&&$('typ').hidden&&page.hidden&&!document.hidden)talk(1)};
 $('typ').onsubmit=e=>{e.preventDefault();const t=$('typT').value.trim();if(!t||state!=='turn')return;$('typT').value='';$('typT').blur();typing(0);judge(t)};
+
+/* ── 店裡的環境聲 ──
+   主題有 amb 才有。店員講到最後一句就先收掉，輪到你說話時完全沒有聲音（麥克風才不會收到）；店員去拿東西、走路時才放。
+   iPhone 收完音要等播放模式切回來，所以等店員開口（或店員去拿東西）之後才放 */
+const AMB_LOOP=24,Amb=(()=>{let buf={},src=null,gain=null,off=0,ok=1,vol=0;const KEY='sim_amb',on=()=>{try{return localStorage.getItem(KEY)!=='0'}catch{return true}};
+ const load=f=>{const c=FX.ctx();if(!c||buf[f])return;buf[f]=1;fetch(f).then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(a=>new Promise((y,n)=>c.decodeAudioData(a,y,n)?.catch?.(n))).then(b=>{buf[f]=b}).catch(()=>{buf[f]=2})};
+ const stop=s=>{if(!src)return;const c=FX.ctx(),n=src,g=gain,t=c.currentTime;src=null;g.gain.cancelScheduledValues(t);g.gain.setValueAtTime(g.gain.value,t);g.gain.linearRampToValueAtTime(0,t+s);n.stop(t+s+.02);n.onended=()=>g.disconnect()};
+ const play=b=>{const c=FX.ctx();if(c.state!=='running')return;src=c.createBufferSource();gain=c.createGain();src.buffer=b;src.loop=true;src.loopStart=.5;src.loopEnd=.5+AMB_LOOP; // 檔案多錄一秒，頭尾接得起來
+  src.connect(gain);gain.connect(c.destination);const t=c.currentTime;vol=0;gain.gain.setValueAtTime(0,t);src.start(t,.5+off%AMB_LOOP);off+=5.3};
+ return{on,flip:()=>{try{localStorage.setItem(KEY,on()?'0':'1')}catch{}},cut:()=>{stop(.05);ok=0},playing:()=>!!src,
+  tick(){const f=D.amb;if(!f)return;if(page.hidden&&on())load(f);if(!au.paused&&!au.ended||!Follow.web)ok=1;
+   const talking=!au.paused&&!au.ended,busy=state==='serve'||state==='find'||state==='walk'||state==='end'||state==='',want=page.hidden&&!document.hidden&&veil.hidden&&!Follow.on&&!Follow.hearing&&on()&&ok&&(busy||state==='turn'&&talking&&(src?queue.length>0:queue.length>1));
+   if(!want)return stop(document.hidden?.02:.35);if(!src&&buf[f]?.duration)play(buf[f]);const lv=talking?.2:.5;if(src&&lv!==vol){vol=lv;gain.gain.setTargetAtTime(lv,FX.ctx().currentTime,.35)}}}})();
 
 /* ── 對方聽不聽得懂 ── */
 function hearAs(s,t){const n=norm(t);if(s.first){const r=s.read(n,part,log,m);if(r&&'v'in r)return r}
@@ -119,7 +132,7 @@ function lobby(keep){run++;earN++;Follow.rest();armed=0;state='';hush();cap(0);c
  page.hidden=false;page.innerHTML=`<div>${TOP()}<h1>${D.name}</h1>${D.menu?`<button type="button" id="card"><b>先看菜單，學菜名</b><span>${dishes().length} 樣，可以聽、跟讀，還有聽力練習</span></button>`:''}<div class="routes" role="group" aria-label="這次要做什麼">${D.routes.map(x=>`<button type="button" data-r="${x.id}" aria-pressed="${x.id===route}">${x.name}</button>`).join('')}</div><p class="sub">${R0.intro}</p><section class="want"><h2>這次的清單</h2><p>點一下聽發音，點麥克風跟讀。</p><ul class="wl">${wants().map(wantRow).join('')}</ul></section><p class="sub">進店後按「清單」還能再看，日文要點了才會出現。下面是每一步的其他說法。${Follow.canHear?'店員講完會自動收音，直接開口就好。':''}</p>
 <h2>對話順序</h2><ol class="sop">${plan.map(item).join('')}</ol><h2>聽不懂的時候</h2><p class="sub">隨時可以說，不扣分。</p><div class="sop no">${SOS.map(x=>line(x)).join('')}</div>
 ${may.length?`<h2>看你怎麼回答，可能多問的</h2><ul class="sop no">${may.map(item).join('')}</ul>`:''}<h2>突發狀況</h2><p class="sub">同一件事做第二次開始會遇到，一次最多一種。</p><ul class="sop no">${odd.map(item).join('')}</ul><p class="sub">語音：VOICEVOX:${D.credit}</p>
-<div class="enter"><button type="button" class="main">進去</button></div></div>`;wire();page.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{route=b.dataset.r;m=D.mission(times(route),route);lobby(1);page.querySelector(`[data-r="${route}"]`).focus()});page.querySelector('.enter .main').onclick=open;if(D.menu)$('card').onclick=()=>card()}
+${D.amb?`<button type="button" class="amb" aria-pressed="${Amb.on()}">店裡的環境聲：${Amb.on()?'開':'關'}</button>`:''}<div class="enter"><button type="button" class="main">進去</button></div></div>`;wire();page.querySelector('.amb')?.addEventListener('click',e=>{Amb.flip();const b=e.currentTarget,o=Amb.on();b.ariaPressed=o;b.textContent=`店裡的環境聲：${o?'開':'關'}`});page.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{route=b.dataset.r;m=D.mission(times(route),route);lobby(1);page.querySelector(`[data-r="${route}"]`).focus()});page.querySelector('.enter .main').onclick=open;if(D.menu)$('card').onclick=()=>card()}
 /* ── 菜單頁：進店前先學菜名。點菜名聽、跟讀、存書籤；聽力練習一輪最多 10 題，答錯的最後再問一次 ── */
 const dishes=c=>D.menu.list.filter(([t])=>!c||t===c).flatMap(([,l])=>l),dishMk=x=>({kind:'word',w:bare(x[0]),r:kana(x[0]),m:x[1]}),hearDish=x=>{au.defaultPlaybackRate=au.playbackRate=1;speak(x[0])};
 const dishLines=l=>l.map(x=>line([x[0],x[1],x[2]])).join(''),dishWire=l=>{wire();cur={src:'',lines:[]};Rm.title=bare(D.title);page.querySelectorAll('.ln').forEach((d,i)=>{const b=document.createElement('button');b.type='button';d.append(b);bindMark(b,dishMk(l[i]))})};
@@ -157,7 +170,7 @@ function boot(){D=SIMS.find(d=>d.id===location.hash.slice(1))||SIMS[0];document.
  SIMS.forEach(d=>ROOMS.push({sim:1,id:d.id,title:d.name,key:'sim_tmp',voice:d.voice,fresh:()=>({got:[],bag:[],done:{},notes:{},seen:{},words:{},hints:0,t:0}),
   build(){view=d.scene(m);const o={...view.on};return{on:o,v:{...o},show(){view.show(v)},idle:view.idle,snow:view.snow,places:view.places,NEAR:{},HOME:view.enter[0],TIPS:[],act:Object.fromEntries(view.places.map(([k])=>[k,()=>reach(k)])),move:{},slots:()=>[],start,look:[aim(...view.enter).yaw,aim(...view.enter).yaw],allVoice:()=>[]}}}));
  $('home').hidden=!HOMEPAGE;$('rooms').onclick=()=>lobby(1);$('help').onclick=hint;$('book').onclick=wantSheet;
- size();tick();lobby();setInterval(listenNow,120);
+ size();tick();lobby();setInterval(()=>{Amb.tick();listenNow()},120);
  // 重聽、跟讀、看清單、切出去：先停止收音，回來再自動開
  ['hear','follow','book'].forEach(i=>$(i).addEventListener('click',rest,{capture:true}));document.addEventListener('visibilitychange',()=>{if(document.hidden)rest()})}
 // 錄音用：[台詞, 誰說的]，每一種清單都跑過
@@ -166,5 +179,5 @@ function lines(d){const o=new Map(),keep=[D,m];D=d;const a=(x,w)=>x&&x[0]&&x[0].
  for(let i=0;i<6000;i++){const c=d.mission(i%4,d.routes[i%d.routes.length].id),{steps,log:l}=through(c);steps.forEach(s=>{a(s.q(c,l),'staff');a(s.easy(c,l),'staff');a(s.ok(l[s.id].v,c,l),'staff');a(s.best(c,l),'me')})}
  // 對話表的句子、追問的話、清單以外的回答
  const c={...d.mission(0,d.routes[0].id),...d.demo},l=d.demoLog;d.steps.forEach(s=>{a(s.q(c,l),'staff');a(s.easy(c,l),'staff');s.sop.forEach(x=>a(x,'me'));for(const t of d.probe){const x=s.read(norm(t),null,l,c);a(x?.ask,'staff');if(x&&'v'in x)a(s.ok(x.v,c,l),'staff')}});[D,m]=keep;return[...o]}
-return{boot,lines,through:(c)=>through(c),peek:()=>({state,at,m,log,order:order.map(s=>s.id),goal}),say:t=>judge(t),hearAs:(id,t,mm,l={})=>{const k=[order,part,log,m];order=D.steps;part=null;log=l;m=mm||m;const r=hearAs(D.steps.find(s=>s.id===id),t);[order,part,log,m]=k;return r},set:x=>{m={...m,...x};route=m.route},reach}})();
+return{boot,lines,amb:Amb,through:(c)=>through(c),peek:()=>({state,at,m,log,order:order.map(s=>s.id),goal}),say:t=>judge(t),hearAs:(id,t,mm,l={})=>{const k=[order,part,log,m];order=D.steps;part=null;log=l;m=mm||m;const r=hearAs(D.steps.find(s=>s.id===id),t);[order,part,log,m]=k;return r},set:x=>{m={...m,...x};route=m.route},reach}})();
 window.Sim=Sim;

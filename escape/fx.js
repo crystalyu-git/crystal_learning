@@ -7,7 +7,7 @@ const env=(n,t,d,g)=>{const a=ac.createGain();a.gain.setValueAtTime(.0001,t);a.g
 const tone=(f,t,d,g=.1,type='sine',to)=>{const o=ac.createOscillator(),s=ac.currentTime+t;o.type=type;o.frequency.setValueAtTime(f,s);if(to)o.frequency.exponentialRampToValueAtTime(to,s+d);env(o,s,d,g);o.start(s);o.stop(s+d+.02)};
 let nb=null;const noise=(f,t,d,g=.1,q=.8)=>{if(!nb){nb=ac.createBuffer(1,ac.sampleRate,ac.sampleRate);const a=nb.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1}
  const o=ac.createBufferSource(),b=ac.createBiquadFilter(),s=ac.currentTime+t;o.buffer=nb;o.loop=true;b.type='bandpass';b.frequency.value=f;b.Q.value=q;o.connect(b);env(b,s,d,g);o.start(s,Math.random()*.5);o.stop(s+d+.02)};
-const SND={tap(){tone(620,0,.07,.05)},paper(){noise(3600,0,.13,.09);noise(2600,.06,.12,.06)},key(){tone(990,0,.06,.06)},switch(){noise(1800,0,.03,.22);tone(240,0,.04,.08)},
+const SND={chime(){tone(880,0,.5,.045);tone(698,.32,.8,.045)},tap(){tone(620,0,.07,.05)},paper(){noise(3600,0,.13,.09);noise(2600,.06,.12,.06)},key(){tone(990,0,.06,.06)},switch(){noise(1800,0,.03,.22);tone(240,0,.04,.08)},
  no(){tone(196,0,.13,.07,'triangle');tone(156,.14,.2,.07,'triangle')},get(){[784,1047,1319].forEach((f,i)=>tone(f,i*.08,.24,.08))},ok(){[523,659,784,1047].forEach((f,i)=>tone(f,i*.09,.34,.08))},
  unlock(){noise(2400,0,.03,.25);noise(1500,.11,.04,.25);tone(523,.2,.2,.07);tone(784,.29,.32,.07)},door(){noise(500,0,.7,.1,3);tone(120,.02,.6,.035,'sawtooth',78)},
  purr(){for(let i=0;i<14;i++)noise(150,i*.06,.05,.3,1.5)},bubble(){[0,.1,.23].forEach((t,i)=>tone(340+i*90,t,.1,.06,'sine',760+i*120))},cloth(){noise(1300,0,.32,.1);noise(900,.12,.3,.07)},
@@ -60,4 +60,4 @@ const intro=(k,first)=>{at=k;const x=first&&!window.QUIET&&Rm.intro?.[k];pre=x&&
 const lead=()=>{const x=pre;pre=null;if(!x)return'';quiet(x[0],x[1],'旁白');return x[0]+'^'};
 const flush=()=>{const x=pre;pre=null;if(x&&!veil.hidden){quiet(x[0],x[1],'旁白');speak(x[0])}};
 const room=()=>{runs=[];busy.clear();wait=[];had=-1;was=[];calm=0;nudges=0;pre=null;snow()};
-return{peek,sfx,ring,touch,spark,got,wrong,frame,room,progress,later,intro,lead,flush,praise:()=>PRAISE[rnd(3)],LOCK,NOPE,DONE,lines:()=>[...IDLE.map(x=>x[0]),...LEFT.map(x=>x[0]),...PRAISE,LOCK,NOPE,DONE]}})();
+return{ctx:()=>ac,peek,sfx,ring,touch,spark,got,wrong,frame,room,progress,later,intro,lead,flush,praise:()=>PRAISE[rnd(3)],LOCK,NOPE,DONE,lines:()=>[...IDLE.map(x=>x[0]),...LEFT.map(x=>x[0]),...PRAISE,LOCK,NOPE,DONE]}})();

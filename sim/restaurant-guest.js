@@ -42,7 +42,7 @@ const STAFF=[{look:{skin:'#f4c8a6',hair:'#2f2a3a',eye:'#4a3a5a',badge:'トバリ
 const SKY=['noon','dusk','night','rain'];let lastStaff=rnd(3),lastSky=rnd(4);const other=(n,k)=>(k+1+rnd(n-1))%n;
 RG.STAFF=STAFF;
 SIMS.push({menu:MENU,extra:()=>[...Object.values(ALL).flatMap(x=>[`${x[0]}、`,`${x[0]}ですね。`]),...Object.values(MAIN).flatMap(x=>[`${x[0]}は、`,`${x[0]}です。`,`${x[0]}を、`]),...[...Object.values(SET),...Object.values(BR),['ドリンクバー']].map(x=>`${x[0]}、`)],
-id:'restaurant-guest',title:'レストラン',name:'餐廳・客人',who:'店員',voice:'voice/sim-restaurant-guest.json',cast:{staff:118,me:2},credit:'四国めたん、夜語トバリ、黒沢冴白、麒ヶ島宗麟',staff:STAFF,
+id:'restaurant-guest',title:'レストラン',name:'餐廳・客人',who:'店員',voice:'voice/sim-restaurant-guest.json',cast:{staff:118,me:2},credit:'四国めたん、夜語トバリ、黒沢冴白、麒ヶ島宗麟',staff:STAFF,amb:'voice/amb-restaurant.mp3',
 routes:[{id:'meal',name:'和朋友吃飯',intro:'和朋友去家庭餐廳吃飯。說幾個人、選座位，點自己的主餐和套餐，最後到收銀台結帳。'},{id:'steak',name:'一個人吃牛排',intro:'今天一個人吃好一點。點牛排，說清楚要幾分熟、什麼醬、配飯還是麵包。'},{id:'kids',name:'帶小孩',intro:'帶小孩來吃飯。要兒童椅、說有沒有過敏，幫小孩點餐，再跟店員要小盤子。'}],
 demo:{twist:'',n:2,ppl:{a:2,k:1},name:'rin',chair:true,seat:'win',main:'wafu',dn:'med',sauce:'oro',set:'salad',bread:'rice',size:'big',alg:'egg',kid:'udon',drink:true,side:null,des:'cake',split:'one',point:false,pay:'card',ryo:false},
 demoLog:{main:{v:'wafu'},set:{v:'salad'},bread:{v:'rice'},drink:{v:true},pay:{v:'card'}},
@@ -225,7 +225,7 @@ function restaurantScene(m){
  pic(5.1,2.4,tex(1200,600,(g,w,h)=>{town(g,800,h);g.translate(800,0);town(g,800,h)}),-1.45,1.45,-.9,RW,1);[-1.6,-.6,.4].forEach(x=>box(.06,1.44,.08,WD,x,1.5,-.02,RW,.008));[.79,2.2].forEach(y=>box(2.1,.07,.16,WD,-.6,y,-.01,RW,.01));
  [-1.52,.32].forEach((x,k)=>{for(let i=0;i<4;i++)cyl(.035,.04,1.4,i%2?'#c65a45':'#b64c39',x+(k?-1:1)*i*.055,1.5,.06,RW)});
  // 門口：玻璃門，外面是街道
- pic(4,3,tex(800,600,town),0,1.4,-1.2,FW,1);
+ pic(4,3,tex(800,600,town),0,1.4,-1.2,FW,1);box(4,.02,1.3,DAY.g,0,-.03,-.7,FW,.004).castShadow=false;
  const gd=[-.36,.42].map((x,i)=>{const c=grp(x,0,-.05-i*.045,FW);[-.37,.37].forEach(a=>box(.05,2.06,.035,WD,a,1.05,0,c,.006));[.05,.95,2.05].forEach(y=>box(.76,.06,.035,WD,0,y,0,c,.006));const q=box(.7,1.95,.012,new T.MeshStandardMaterial({color:col('#dfeef5'),transparent:true,opacity:.22,depthWrite:false}),0,1.05,0,c,.003);q.castShadow=false;return c});
  box(1.75,.1,.2,WD,.03,2.13,-.02,FW,.01);[-.86,.92].forEach(x=>box(.1,2.12,.2,WD,x,1.06,-.02,FW,.01));
  // 下雨：窗外和門外的雨絲
@@ -258,6 +258,27 @@ function restaurantScene(m){
  const LOOK=[['#7d8f5a','#6a4630','#f3c39c'],['#a2667a','#2c2226','#f8d2b2']],KIDS=[['#f2b23c','#5a3a26','#f8d2b2'],['#5f9ac0','#2c2226','#f3c39c']];
  const who=m?.route==='kids'?[1,m.ppl?.k>1?1:m.ppl?.a>1?0:-1].filter(x=>x>=0):Array(Math.max(0,Math.min(2,(m?.n||1)-1))).fill(0);
  const pals=who.map((kid,i)=>{const[c,h,k]=(kid?KIDS:LOOK)[i],o=person({skin:k,hair:h,eye:'#4a3226',top:c,trim:c,badge:''});o.g.scale.setScalar(kid?.72:.94);o.kid=kid;o.base=kid?-.02:-.27;o.g.visible=false;S.add(o.g);return o});
+ // 別桌的客人：兩個人坐在你沒坐的那一桌，聊天、吃東西，偶爾有一個人起來走走
+ const PAIR=[[{skin:'#f3c39c',hair:'#33261f',eye:'#3f3226',top:'#4f6f8f',short:1},{skin:'#f8d2b2',hair:'#6b3f2c',eye:'#4a3226',top:'#d9a15a'}],[{skin:'#efc3a0',hair:'#a39f9c',brow:'#7d7876',eye:'#3a3230',top:'#7a6a58',short:1,old:1},{skin:'#f6d0b4',hair:'#77706e',eye:'#4a3a36',top:'#8f6f92'}],[{skin:'#f8d2b2',hair:'#2a2326',eye:'#3a2c2a',top:'#6f9a8a'},{skin:'#f0bf98',hair:'#8a5a3a',eye:'#4a3626',top:'#c9788a'}]][Math.random()*3|0];
+ const gs=PAIR.map((L,i)=>{const o=person({...L,trim:L.top,badge:''}),legs=grp(0,0,0,o.g);cyl(.13,.14,.2,'#3a3f52',0,.68,0,legs).scale.z=.75;[-1,1].forEach(s=>{cyl(.058,.045,.6,'#3a3f52',s*.07,.36,0,legs);box(.085,.06,.19,DK,s*.07,.03,.03,legs,.02)});
+  const c=new T.Group();cyl(.03,.026,.1,'#8a4f22',0,1.1,.42,c);o.hold.add(c);c.visible=legs.visible=o.g.visible=false;o.g.scale.setScalar(i?.95:1);o.legs=legs;o.cup=c;o.path=[];o.g.traverse(q=>{q.castShadow=false});S.add(o.g);return o});
+ let gt='',gGo=1e9,gBack=0,gAt=0,gTurn=0,gEat=0;const gTab=grp(0,.745,0);gTab.visible=false;
+ const gSeat=i=>[TXS[gt]+(i?.6:-.6),TZ-.27],gSit=(o,i)=>{const[x,z]=gSeat(i);o.sat=1;o.path=[];o.legs.visible=o.cup.visible=false;o.g.position.set(x,-.27,z);o.g.rotation.y=(i?-1:1)*.75;o.pose('rest');gTab.visible=true};
+ // now：已經坐著。不然從門口走進來坐下
+ const guests=(w,now)=>{if(gt)return;gt=w;gTab.position.set(TXS[w],.745,TZ);gs.forEach((o,i)=>{o.g.visible=true;if(now||still)return gSit(o,i);o.legs.visible=true;o.sat=0;o.g.position.set((w==='win'?1:-1)*(.3-i*.12),0,1.6+i*.6);const s=w==='win'?1:-1,[x,z]=gSeat(i),far=(x-TXS[w])*s>0;o.path=[[s*.42,.2],[s*.42,far?-1.12:z],...(far?[[TXS[w],-1.12],[x,-1.05]]:[]),[x,z]]});gGo=last+16+Math.random()*8;if(!now&&!still&&!Follow.web&&!Follow.hearing)FX.sfx('chime')};
+ const gTick=t=>{if(!gt)return;const dt=Math.min(.05,t-gAt||0);gAt=t;const s=gt==='win'?1:-1,k=s>0?0:1,W=gs[k],pq=p.g.position;
+  // 起來走走：你坐窗邊時去飲料吧，坐沙發時去看蛋糕。店員在走動時不出發
+  if(W.sat&&t>gGo&&!path.length&&!q0.length&&place!=='reg'){W.sat=0;W.legs.visible=true;W.g.position.y=0;W.path=s<0?[[-.5,-1.42],[.95,-1.42],[1.1,-1.78]]:[[.5,-1.42],[-.92,-1.42],[-1.12,-1.72]];W.end=s<0?2.9:-2.8;gBack=0;W.pose('rest')}
+  gs.forEach((o,i)=>{if(o.sat){const talk=gTurn===i&&t%7<4.6;o.tick(t+i*2.3,talk);o.g.position.y=-.27;return}
+   let bob=0;if(o.path.length){const[x,z]=o.path[0],q=o.g.position,dx=x-q.x,dz=z-q.z,d=Math.hypot(dx,dz),v=1.05*dt;
+     // 店員擋在前面就等一下
+     const cx=pq.x-q.x,cz=pq.z-q.z,near=Math.hypot(cx,cz)<.42&&path.length&&cx*dx+cz*dz>0;
+     if(!near){if(d<=v){q.x=x;q.z=z;o.path.shift();if(!o.path.length){if(o===W&&!gBack&&o.end!==undefined)gBack=t+3.2;else{gSit(o,i);if(o===W)gGo=t+22+Math.random()*14}}}else{q.x+=dx/d*v;q.z+=dz/d*v;const a=Math.atan2(dx,dz);o.g.rotation.y+=Math.atan2(Math.sin(a-o.g.rotation.y),Math.cos(a-o.g.rotation.y))*Math.min(1,dt*9)}bob=Math.abs(Math.sin(t*8+i))*.016}}
+   else{const a=o.end-o.g.rotation.y;o.g.rotation.y+=Math.atan2(Math.sin(a),Math.cos(a))*Math.min(1,dt*7);if(s<0)o.pose('reach');if(t>gBack){if(s<0){o.cup.visible=true;o.pose('give')}o.path=[...(s<0?[[.95,-1.42],[-.5,-1.42]]:[[-.92,-1.42],[.5,-1.42]]),gSeat(i)]}}
+   if(!o.sat){o.tick(t+i*2.3,0);o.g.position.y=bob}});
+  if((t/7|0)%2!==gTurn){gTurn=(t/7|0)%2;gs[1-gTurn].mood(Math.random()<.4?'happy':'smile');gs[gTurn].mood('smile');gs.forEach(o=>o.sat&&o.pose('rest'))}
+  // 聽的那個人吃幾口
+  const e=t%7>2&&t%7<3.4?1:0;if(e!==gEat){gEat=e;const o=gs[1-gTurn];if(o.sat)o.pose(e?'reach':'rest')}dirty=1};
  // 桌上的東西
  const it=grp(0,0,0),clear=()=>{while(it.children.length){const o=it.children[0];it.remove(o);o.traverse(q=>{q.geometry?.dispose();[].concat(q.material||[]).forEach(a=>{a.map?.dispose();a.dispose()})})}};
  const ware=o=>{o.userData.w=1;return o},wet2=o=>{o.userData.w=2;return o},plate=(g,x,z,r=.105,c='#fbf8f0')=>{ware(cyl(r,r*.72,.016,c,x,.008,z,g))},iron=(g,x,z)=>{ware(box(.3,.014,.2,'#8a5a38',x,.007,z,g,.004));const o=ware(cyl(.115,.1,.018,'#2e2c2f',x,.023,z,g));o.scale.set(1.18,1,.8);[-.02,.02,.05].forEach((d,i)=>ball(.014,i?'#e98a3c':'#f2cf4a',x+.075+d*.4,.045,z-.05+i*.022,g,1.3,.8,1));[0,1].forEach(i=>ball(.021,'#5f9a4a',x+.03+i*.03,.05,z-.062,g))};
@@ -298,29 +319,46 @@ function restaurantScene(m){
    dish('main',0,.16,eaten?used(k):main3(wr?RG.oops(l):k,wr?'':sc));if(st)dish('set',-.25,.02,eaten?empty:st==='salad'?FD.salad:FD.corn);if(b)dish('bread',.27,.08,eaten?empty:b==='rice'?rice(val(l,'size')):loaf);
    if(kd)dish('kid',-.29,-.2,eaten?(g,a,c)=>{cyl(.13,.115,.018,'#f4cf57',a,.009,c,g);ball(.02,'#d9a45c',a,.018,c,g,1.6,.1,1)}:FD[kd]);if(sd)dish('side',.08,-.1,eaten?empty:FD[sd]);if(sv.sara)dish('sara',-.08,-.12,g=>[0,1].forEach(i=>cyl(.06,.045,.01,'#fff',0,.006+i*.01,0,g)))}
   if(!eaten)nibble();dirty=1};
+ // 別桌的餐點
+ {const a=Object.keys(FD).filter(k=>/^(omu|carb|meat|wafu|doria|tara)$/.test(k)).sort(()=>Math.random()-.5);FD[a[0]](gTab,-.24,.02);FD[a[1]](gTab,.24,.02);cup(gTab,'#dcecf3',-.1,.14);cup(gTab,'#8a4f22',.12,.16);gTab.traverse(q=>{q.castShadow=false})}
  // 店員走路、換位子
  let place='',path=[],face=0,last=0;const camT=x=>[[x,1.5,TZ+1.3],[x,.98,TZ-.75]],CAM={win:camT(1.4),sofa:camT(-1.4),reg:[[0,1.5,-.42],[0,1.16,-2.0]]},END={win:[1.42,TZ-.72,0],sofa:[-1.42,TZ-.72,0],reg:[-.08,-2.18,0]};
  p.g.position.set(.1,0,.2);
  const highChair=x=>{const c=grp(x,0,TZ-.27,S);box(.3,.04,.3,'#e2b05a',0,.56,0,c,.015);[-.13,.13].forEach(a=>[-.13,.13].forEach(b=>box(.03,.56,.03,WD,a,.28,b,c,.005)));return c};
  const sit=w=>{const was=place;place=w;const e=END[w],q=p.g.position;path=w==='reg'?[[was==='sofa'?-.92:.92,-1.35],[was==='sofa'?-.98:.98,-2.18],[e[0],e[1]]]:[[0,-.3],[0,e[1]],[e[0],e[1]]];face=e[2];HOME=CAM[w][0];
   pals.forEach((o,i)=>{o.g.visible=w!=='reg';if(w!=='reg'){o.g.position.set(TXS[w]+(i?1:-1)*(o.kid?.54:.6),o.base,TZ-.27);o.g.rotation.y=(i?-1:1)*.62}});
-  if(still){q.x=e[0];q.z=e[1];p.g.rotation.y=face;path=[]}walk(aim(...CAM[w]),2300)};
- // 自己的手：袖子從畫面下面伸進來。at 手掌的位置，rot 手的方向
- const mine=(()=>{const g=grp(0,0,0),sk='#f1c5a1',sl='#4a5f86',f=[];ball(.036,sk,0,0,0,g,1,.55,1.2);cyl(.026,.03,.09,sk,0,-.002,.07,g).rotation.x=Math.PI/2;cyl(.035,.046,.5,sl,0,-.006,.35,g).rotation.x=Math.PI/2;cyl(.037,.037,.018,'#fdfbf4',0,-.006,.1,g).rotation.x=Math.PI/2;
-  const fin=(x,y,z,l,rx,ry,r=.0095)=>{const h=grp(x,y,z,g);cyl(r*.88,r,l,sk,0,0,-l/2,h).rotation.x=Math.PI/2;ball(r*.9,sk,0,0,-l,h);h.rotation.set(rx,ry,0);f.push(h)};
-  [[-.024,.052],[-.008,.06],[.008,.057],[.023,.045]].forEach(([x,l])=>fin(x,.002,-.032,l,0,-x*4));fin(-.03,0,.004,.045,0,.75,.0105);
-  const fk=new T.Group();g.add(fk);box(.01,.005,.13,ST,0,0,-.04,fk,.002);box(.024,.004,.018,ST,0,0,-.112,fk,.002);[-.009,-.003,.003,.009].forEach(x=>box(.0032,.004,.036,ST,x,0,-.137,fk,.001));fk.position.set(-.012,-.012,-.03);const bit=ball(.014,'#b5703a',0,.008,-.14,fk,1.2,.8,1);
+  if(still){q.x=e[0];q.z=e[1];p.g.rotation.y=face;path=[]}walk(aim(...CAM[w]),2300);if(w!=='reg'&&!gt)still?guests(w==='win'?'sofa':'win',1):setTimeout(()=>{if(place===w)guests(w==='win'?'sofa':'win')},3200)};
+ if(m&&m.route!=='meal')guests(m.route==='steak'?'sofa':'win',1);
+ // 自己的手：手和手臂分開轉。手臂一定從畫面邊緣伸進來，不會看到斷掉的袖子
+ const mine=(()=>{const g=grp(0,0,0),h=grp(0,0,0,g),a=grp(0,0,0,g),sk='#f1c5a1',sl='#4a5f86',f=[];h.scale.setScalar(1.2);
+  box(.068,.03,.076,sk,0,0,-.036,h,.0145);ball(.026,sk,0,0,0,h,1,.72,1);
+  const fin=(x,y,z,l,ry,r=.0098)=>{const k=grp(x,y,z,h),e=grp(0,0,-l*.55,k);cyl(r,r,l*.55,sk,0,0,-l*.275,k).rotation.x=Math.PI/2;ball(r,sk,0,0,0,k);ball(r,sk,0,0,0,e);cyl(r*.9,r,l*.45,sk,0,0,-l*.225,e).rotation.x=Math.PI/2;ball(r*.9,sk,0,0,-l*.45,e);k.rotation.y=ry;f.push([k,e])};
+  [[-.0255,.052],[-.0085,.06],[.0085,.056],[.025,.043]].forEach(([x,l])=>fin(x,.001,-.068,l,-x*5));fin(-.027,-.003,-.018,.05,.8,.0112);
+  // 手腕、袖口、袖子（長度每一格算）
+  cyl(.0265,.0285,.07,sk,0,0,.03,a).rotation.x=Math.PI/2;cyl(.0385,.0385,.016,'#fdfbf4',0,0,.058,a).rotation.x=Math.PI/2;const sv=cyl(.0375,.05,1,sl,0,0,.5,a);sv.rotation.x=Math.PI/2;
+  const fk=new T.Group();h.add(fk);box(.009,.005,.12,ST,0,0,-.03,fk,.002);box(.022,.004,.018,ST,0,0,-.098,fk,.002);[-.0085,-.0028,.0028,.0085].forEach(x=>box(.003,.004,.034,ST,x,0,-.122,fk,.001));fk.position.set(-.02,-.02,-.062);const bit=ball(.014,'#b5703a',0,.008,-.126,fk,1.2,.8,1);
   g.traverse(o=>{o.castShadow=false});g.visible=false;
   // 拿東西時手指彎起來，揮手、舉手時打開
-  const grip=k=>f.forEach((h,i)=>{h.rotation.x=k?i<4?-.95:-.5:0});return{g,fk,bit,grip}})();
- let hq=[],hp=null;const hv=new T.Vector3(),hands=t=>{if(!hp){hp=hq.shift();if(!hp)return;hp.t0=t;hp.start?.();mine.g.visible=true}const e=(t-hp.t0)/hp.d,u=Math.min(1,Math.max(0,e)),n=hp.k.length-1,i=Math.min(n-1,u*n|0),q=u*n-i,k=q*q*(3-2*q),a=hp.k[i],b=hp.k[i+1],w=a.map((v,j)=>v+((b[j]??0)-v)*k);
-  hv.set(w[0],w[1],w[2]);if(hp.cam){C.updateMatrixWorld();C.localToWorld(hv);mine.g.position.copy(hv);mine.g.quaternion.copy(C.quaternion);mine.g.rotateX(w[3]||0);mine.g.rotateZ((w[4]||0)+(hp.wave?Math.sin(t*11)*.22:0))}else{mine.g.position.copy(hv);mine.g.rotation.set(w[3]||0,w[4]||0,0)}
+  const grip=k=>f.forEach(([u,e],i)=>{u.rotation.x=i<4?-.95*k:-.35*k;e.rotation.x=i<4?-1.1*k:-.3*k});return{g,h,a,sv,fk,bit,grip}})();
+ // 一個動作：k 每格 [位置, 手指的方向]，位置寫 0 是畫面外；arm 手臂往哪個方向伸；cam 用鏡頭的座標
+ let hq=[],hp=null;const hv=new T.Vector3(),hd=new T.Vector3(),ha=new T.Vector3(),hw=new T.Vector3(),iq=new T.Quaternion(),
+  // 從 p 往 d 走多遠會離開畫面（鏡頭座標）
+  leave=(p,d,m)=>{const ty=Math.tan(C.fov*Math.PI/360),tx=ty*C.aspect;for(let t=0;t<1.2;t+=.02){const z=-(p.z+d.z*t);if(z<.12||p.x+d.x*t>tx*z+m||p.y+d.y*t<-ty*z-m)return t}return 1.2};
+ const hands=t=>{if(!hp){if(!hq.length||tw)return;hp=hq.shift();hp.t0=t;hp.start?.();mine.g.visible=true}
+  const u=Math.min(1,Math.max(0,(t-hp.t0)/hp.d)),n=hp.k.length-1,i=Math.min(n-1,u*n|0),q=u*n-i,k=q*q*(3-2*q),cam=hp.cam,tz=Math.tan(C.fov*Math.PI/360);iq.copy(C.quaternion).invert();
+  ha.set(...hp.arm).normalize();if(!cam)ha.applyQuaternion(iq);
+  const at=(j,o)=>{const K=hp.k[j],P=K[0]||hp.k[j?j-1:1][0];cam?o.set(P[0]*Math.min(tz*C.aspect,.55),P[1]*tz,P[2]).multiply(new T.Vector3(-P[2],-P[2],1)):C.worldToLocal(o.set(...P));if(!K[0])o.addScaledVector(ha,leave(o,ha,.02)+.24);return o};
+  C.updateMatrixWorld();at(i,hv).lerp(at(i+1,hw),k);const A=hp.k[i][1],B=hp.k[i+1][1];hd.set(...A.map((v,j)=>v+(B[j]-v)*k));if(!cam)hd.applyQuaternion(iq);if(hp.wave)hd.applyAxisAngle(hw.set(0,0,1),Math.sin(t*10)*.3);
+  // 先在鏡頭座標擺好，再整組貼到鏡頭前
+  const len=leave(hv,ha,.12)+.1;mine.g.position.copy(C.position);mine.g.quaternion.copy(C.quaternion);const up=cam?hw.set(0,0,1):hw.set(0,1,0).applyQuaternion(iq);
+  const face=(o,d,s)=>{const Z=d.clone().multiplyScalar(s).normalize(),X=up.clone().cross(Z).normalize();o.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(X,Z.clone().cross(X),Z))};
+  mine.h.position.copy(hv);mine.a.position.copy(hv);face(mine.h,hd,-1);face(mine.a,ha,1);mine.sv.scale.y=len;mine.sv.position.z=.062+len/2;
   hp.on?.forEach(o=>{if(!o.ok&&u>=o.at){o.ok=1;o.f()}});dirty=1;if(u>=1){hp=null;if(!hq.length)mine.g.visible=false}};
  const hand=o=>{if(!still)hq.push(o)},noHand=()=>{hq=[];hp=null;mine.g.visible=false};
  const FOODC={sir:'#6d3a26',cut:'#6d3a26',stew:'#7a4427',wafu:'#7a4427',oro:'#7a4427',beef:'#7a4427',chik:'#c98440',omu:'#f6cf4c',doria:'#f3d692',carb:'#f6e3b0',meat:'#c8713a',tara:'#f4c3b0',choc:'#fff6e0',puri:'#7a4830',cake:'#fbeab8',tira:'#7a4a30',pan:'#dca055',matcha:'#6f8a3c',shira:'#fffdf6',ice:'#fff6e0'};
  // 吃 n 口：叉子伸到盤子上，吃一口，菜就少一點
- const munch=(l,n,to)=>{const x=TXS[place],des=sv.des,from=des?desAte:ate;parts.fork&&(parts.fork.visible=false);pals.forEach(o=>o.mood('happy'));for(let i=0;i<n;i++)hand({d:1.5,k:[[x+.2,.93,TZ+.95,.1,.25],[x+.1,.87,TZ+.41,-.32,.3],[x+.085,.845,TZ+.37,-.32,.3],[x+.12,1.16,TZ+.72,.35,.1],[x+.2,1.02,TZ+1.05,.3,.2]],start:()=>{mine.grip(1);mine.fk.visible=true;mine.bit.visible=false},on:[{at:.42,f:()=>{mine.bit.material=mat(FOODC[des?val(l,'des'):RG.mainOf(l)]||'#b5703a');mine.bit.visible=true;const v=from+(to-from)*(i+1)/n;des?desAte=v:ate=v;lay(l);if(parts.fork)parts.fork.visible=false;FX.sfx('soft')}},{at:.9,f:()=>{mine.bit.visible=false;if(i===n-1){if(parts.fork)parts.fork.visible=true;pals.forEach(o=>o.mood('smile'))}}}]})},fed=()=>!hq.length&&!hp;
- const raise=(wave,d=1.7)=>hand({d,cam:1,wave,k:[[.17,-.42,-1.1,1.2,-.1],[.125,-.05,-1.1,1.4,.14],[.125,-.05,-1.1,1.4,.14],[.125,-.05,-1.1,1.4,.14],[.17,-.42,-1.1,1.2,-.1]],start:()=>{mine.grip(0);mine.fk.visible=false}});
+ const munch=(l,n,to)=>{const x=TXS[place],des=sv.des,from=des?desAte:ate;parts.fork&&(parts.fork.visible=false);pals.forEach(o=>o.mood('happy'));for(let i=0;i<n;i++)hand({d:1.6,arm:[.8,-.22,.56],k:[[i?[x+.17,1.0,TZ+.5]:0,[-.5,-.1,-.8]],[[x+.13,.9,TZ+.36],[-.5,-.42,-.72]],[[x+.115,.87,TZ+.33],[-.5,-.42,-.72]],[[x+.17,1.02,TZ+.52],[-.5,.1,-.7]],[i<n-1?[x+.17,1.0,TZ+.5]:0,[-.5,-.1,-.8]]],start:()=>{mine.grip(1);mine.fk.visible=true;mine.bit.visible=false},on:[{at:.42,f:()=>{mine.bit.material=mat(FOODC[des?val(l,'des'):RG.mainOf(l)]||'#b5703a');mine.bit.visible=true;const v=from+(to-from)*(i+1)/n;des?desAte=v:ate=v;lay(l);if(parts.fork)parts.fork.visible=false;FX.sfx('soft')}},{at:.9,f:()=>{mine.bit.visible=false;if(i===n-1){if(parts.fork)parts.fork.visible=true;pals.forEach(o=>o.mood('smile'))}}}]})},fed=()=>!hq.length&&!hp;
+ const raise=(wave,d=1.7)=>hand({d,cam:1,wave,arm:[.5,-.85,.12],k:[[0,[-.15,1,0]],[[.6,-.36,-.8],[-.12,1,0]],[[.6,-.36,-.8],[-.12,1,0]],[[.6,-.36,-.8],[-.12,1,0]],[0,[-.15,1,0]]],start:()=>{mine.grip(wave?0:.08);mine.fk.visible=false}});
  // 手上的東西：托盤、點餐單、水壺、卡片。平常藏起來
  const HD=(k,f)=>{const g=new T.Group();f(g);g.visible=false;p.hold.add(g);return g},plates=grp(0,0,0,p.hold);plates.visible=false;
  const tray=HD('tray',g=>{box(.42,.014,.3,'#5a3b2b',0,1.045,.4,g,.006);box(.4,.006,.28,'#7a5a45',0,1.054,.4,g,.004)}),pad=HD('pad',g=>{const o=box(.09,.012,.13,'#2f2a30',-.03,1.085,.27,g,.004);o.rotation.x=.45;const q=box(.078,.006,.115,'#fffdf4',-.03,1.093,.267,g,.002);q.rotation.x=.45}),pen=HD('pen',g=>{const o=cyl(.005,.004,.11,'#c8402f',0,0,0,g);o.rotation.set(.5,0,-.35)}),jug=HD('jug',g=>{cyl(.05,.045,.18,'#cfe6f0',.13,1.1,.36,g);const h=put(new T.TorusGeometry(.045,.009,8,20),'#e9f2f5',.185,1.11,.36,g);h.scale.y=1.3;cyl(.052,.052,.012,'#4f7fa0',.13,1.195,.36,g)});
@@ -369,10 +407,11 @@ function restaurantScene(m){
   if(id==='point'&&v)pay('card','#e8a92e');if((id==='pay'&&!(c.twist==='cardng'&&v==='card'))||id==='cardng')pay(v);if(id==='pay'&&c.twist==='cardng'&&v==='card')pay('card');if(id==='ryo'&&v)pay('paper')};
  // 收銀台：東西從你這邊滑到托盤上，店員收走；收據反過來
  const goods={};const pay=(k,c)=>{if(still)return;const g=goods[k+c]||=(()=>{const o=grp(0,0,0);if(k==='cash'){[0,1].forEach(i=>box(.17,.003,.08,i?'#cfe0c4':'#e3dcc0',i*.012,i*.004,i*.008,o,.001));cyl(.012,.012,.004,'#d9b25a',.05,.012,.02,o)}else if(k==='qr'){box(.075,.01,.15,'#23262e',0,.004,0,o,.004);box(.066,.004,.135,'#f4f6fa',0,.01,0,o,.001);box(.045,.003,.045,'#e0483c',0,.013,.0,o,.001)}else if(k==='paper')box(.085,.002,.17,'#fffdf4',0,.002,0,o,.001);else box(.09,.004,.057,c||'#3f6fb0',0,.003,0,o,.001);return o})();
-  g.visible=true;const you=[-.06,1.02,-1.02],mat0=[-.1,1.018,-1.6],him=[-.08,1.06,-1.8];const hide=()=>{g.visible=false;pose('rest');dirty=1};
-  p.pose('give');mine.fk.visible=false;const pu=o=>[o[0]+.05,o[1]+.045,o[2]+.085,.16,.62],off=[.34,1.0,-.75,.2,.62];
-  if(k==='paper')hand({d:1.9,k:[off,pu(you),pu(you),off],start:()=>mine.grip(0)});else hand({d:1.6,k:[pu(you),pu(mat0),pu(mat0),off],start:()=>mine.grip(0)});
-  if(k==='paper')move(g,him,you,.5,.8,.05,()=>setTimeout(hide,700));else if(k==='qr')move(g,you,mat0,.1,.6,.05,()=>setTimeout(hide,900));else move(g,you,mat0,.1,.6,.05,()=>move(g,mat0,him,.35,.5,.04,hide))};
+  // 手只伸到櫃檯邊，東西自己滑過去。鏡頭走到定位才開始
+  const T0=[0,[-.6,-.1,-.75]],near=[[.12,1.05,-1.2],[-.62,-.16,-.75]],far=[[.095,1.045,-1.3],[-.62,-.2,-.75]],you=[.02,1.03,-1.3],mat0=[-.1,1.018,-1.6],him=[-.08,1.06,-1.8],hide=()=>{g.visible=false;pose('rest');dirty=1};
+  const to=o=>{g.visible=true;g.position.set(...o)},arm=[.8,-.3,.5],start=()=>{mine.grip(.45);mine.fk.visible=false;p.pose('give')};g.visible=false;
+  if(k==='paper')hand({d:2.2,arm,k:[T0,near,far,T0],start:()=>{start();to(him);move(g,him,you,.1,.75,.05)},on:[{at:.68,f:hide}]});
+  else hand({d:1.8,arm,k:[T0,near,far,T0],start,on:[{at:.3,f:()=>{to(you);move(g,you,mat0,.12,.5,.04,()=>k==='qr'?setTimeout(hide,900):move(g,mat0,him,.35,.5,.04,hide))}}]})};
  let hc=0;const seatOf=(c,l)=>l.split||l.point||l.pay||l.bye?'reg':c.route==='meal'?val(l,'seat')||'':l.call||l.chair?.v!==undefined?c.route==='steak'?'win':'sofa':'';
  // 燈光
  const LT={noon:['#f4faff',.72,.55,'#fff4dc',.75],dusk:['#fff3dc',.5,.28,'#ffe8d0',.75],night:['#e6dcec',.46,.3,'#ffe6cc',.8],rain:['#e2ebf2',.5,.22,'#dfe8f0',.7]}[sky];S.add(new T.HemisphereLight(col(LT[0]),col('#8a6a4e'),LT[1]));const top=new T.PointLight(col('#ffe6bd'),1.2,9,1.3);top.position.set(.1,2.45,.5);top.castShadow=true;top.shadow.mapSize.set(1024,1024);top.shadow.radius=6;top.shadow.bias=-.004;top.shadow.camera.near=.1;S.add(top);
@@ -384,7 +423,7 @@ function restaurantScene(m){
    if(path.length){const[x,z]=path[0],q=p.g.position,dx=x-q.x,dz=z-q.z,d=Math.hypot(dx,dz),s=(q0.length?q.z>-.8?5:2.4:1.8)*dt;if(d<=s){q.x=x;q.z=z;path.shift()}else{q.x+=dx/d*s;q.z+=dz/d*s;const a=Math.atan2(dx,dz);p.g.rotation.y+=Math.atan2(Math.sin(a-p.g.rotation.y),Math.cos(a-p.g.rotation.y))*Math.min(1,dt*10)}dirty=1}
    else{const a=Math.atan2(Math.sin(face-p.g.rotation.y),Math.cos(face-p.g.rotation.y));if(Math.abs(a)>.004){p.g.rotation.y+=a*Math.min(1,dt*8);dirty=1}}
    p.tick(t,talkOn()&&$('who').textContent==='店員');p.g.position.y+=bob;run1(t);flying(t);if(hp||hq.length)hands(t);wet.forEach(f=>f(t));if(moodT&&t>moodT){moodT=0;p.mood('smile')}if(pen.visible){const h=p.hand(1);pen.position.set(h.x+.012,h.y+.045,h.z+.012)}
-   pals.forEach((o,i)=>{if(o.g.visible){o.tick(t+3.1*(i+1),0);o.g.position.y+=o.base}})},
+   gTick(t);pals.forEach((o,i)=>{if(o.g.visible){o.tick(t+3.1*(i+1),0);o.g.position.y+=o.base}})},
   huh:b=>{huh.visible=b;moodT=0;p.mood(b?'puzzled':'smile');dirty=1},who:p.head,serve,cue,act,
   deal:(c,l)=>{const w=seatOf(c,l);if(w&&w!==place)sit(w);if(!hc&&place==='sofa'&&val(l,'chair')){hc=1;pals.forEach((o,i)=>{if(o.kid){o.base+=.08;o.g.position.y=o.base;highChair(TXS.sofa+(i?1:-1)*.54)}})}if(place)lay(l)},
   enter:[[.05,1.5,2.15],[.05,1.35,-1]],counter:[[.05,1.47,1.5],[.1,1.2,.2]],exit:[[.05,1.5,1.3],[.05,1.4,3]],places:[],near:{}}
