@@ -109,10 +109,13 @@ const DEMO=()=>({...m,...D.demo}),item=s=>`<li><h3>${s.name}</h3>${line(s.q(DEMO
 const wire=()=>{page.scrollTop=0;page.querySelectorAll('[data-j]').forEach(b=>b.onclick=()=>{page.querySelectorAll('.now').forEach(x=>x.classList.remove('now'));b.classList.add('now');au.defaultPlaybackRate=au.playbackRate=1;speak(b.dataset.j)});
  page.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{au.defaultPlaybackRate=au.playbackRate=1;follow(b.dataset.f,b.dataset.z)})};
 const TOP=()=>HOMEPAGE?'<a class="top" href="index.html"><svg viewBox="0 0 12 20" width="10" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2 2 10l8 8"/></svg>Crystal Learning</a>':'';
+// 這次遇到哪位店員就用誰的錄音：先放主要那包，再蓋上那位店員的
+const packs={};let castN=0;const getPack=f=>packs[f]||=fetch(f).then(r=>{if(!r.ok)throw 0;return r.json()}).catch(()=>{delete packs[f];return null});
+function castVoice(){const n=++castN,f=D.staff?.[m.staff]?.voice;voices[D.voice]=1;const p=loaded=Promise.all([getPack(D.voice),f&&getPack(f)]).then(([a,b])=>{if(n===castN)Object.assign(pack,a,b)}).then(()=>{if(loaded===p)loaded=null})}
 const times=k=>{const s=stats();return s.r?.[k]??(k===D.routes[0].id?s.plays||0:0)};
 function lobby(keep){run++;earN++;Follow.rest();armed=0;state='';hush();cap(0);close();typing(0);$('me').hidden=true;log={};
  if(!keep||!m){route=[...D.routes].sort((a,b)=>times(a.id)-times(b.id))[0].id;m=D.mission(times(route),route)}
- const R0=D.routes.find(x=>x.id===route),plan=through({...m,twist:''}).steps,all=D.steps.filter(s=>!s.on||s.on.includes(route)),may=all.filter(s=>s.when&&!s.twist&&!plan.includes(s)),odd=all.filter(s=>s.twist);
+ castVoice();const R0=D.routes.find(x=>x.id===route),plan=through({...m,twist:''}).steps,all=D.steps.filter(s=>!s.on||s.on.includes(route)),may=all.filter(s=>s.when&&!s.twist&&!plan.includes(s)),odd=all.filter(s=>s.twist);
  page.hidden=false;page.innerHTML=`<div>${TOP()}<h1>${D.name}</h1>${D.menu?`<button type="button" id="card"><b>先看菜單，學菜名</b><span>${dishes().length} 樣，可以聽、跟讀，還有聽力練習</span></button>`:''}<div class="routes" role="group" aria-label="這次要做什麼">${D.routes.map(x=>`<button type="button" data-r="${x.id}" aria-pressed="${x.id===route}">${x.name}</button>`).join('')}</div><p class="sub">${R0.intro}</p><section class="want"><h2>這次的清單</h2><p>點一下聽發音，點麥克風跟讀。</p><ul class="wl">${wants().map(wantRow).join('')}</ul></section><p class="sub">進店後按「清單」還能再看，日文要點了才會出現。下面是每一步的其他說法。${Follow.canHear?'店員講完會自動收音，直接開口就好。':''}</p>
 <h2>對話順序</h2><ol class="sop">${plan.map(item).join('')}</ol><h2>聽不懂的時候</h2><p class="sub">隨時可以說，不扣分。</p><div class="sop no">${SOS.map(x=>line(x)).join('')}</div>
 ${may.length?`<h2>看你怎麼回答，可能多問的</h2><ul class="sop no">${may.map(item).join('')}</ul>`:''}<h2>突發狀況</h2><p class="sub">同一件事做第二次開始會遇到，一次最多一種。</p><ul class="sop no">${odd.map(item).join('')}</ul><p class="sub">語音：VOICEVOX:${D.credit}</p>
@@ -154,7 +157,7 @@ function boot(){D=SIMS.find(d=>d.id===location.hash.slice(1))||SIMS[0];document.
  SIMS.forEach(d=>ROOMS.push({sim:1,id:d.id,title:d.name,key:'sim_tmp',voice:d.voice,fresh:()=>({got:[],bag:[],done:{},notes:{},seen:{},words:{},hints:0,t:0}),
   build(){view=d.scene(m);const o={...view.on};return{on:o,v:{...o},show(){view.show(v)},idle:view.idle,snow:view.snow,places:view.places,NEAR:{},HOME:view.enter[0],TIPS:[],act:Object.fromEntries(view.places.map(([k])=>[k,()=>reach(k)])),move:{},slots:()=>[],start,look:[aim(...view.enter).yaw,aim(...view.enter).yaw],allVoice:()=>[]}}}));
  $('home').hidden=!HOMEPAGE;$('rooms').onclick=()=>lobby(1);$('help').onclick=hint;$('book').onclick=wantSheet;
- loadVoice(D.voice);size();tick();lobby();setInterval(listenNow,120);
+ size();tick();lobby();setInterval(listenNow,120);
  // 重聽、跟讀、看清單、切出去：先停止收音，回來再自動開
  ['hear','follow','book'].forEach(i=>$(i).addEventListener('click',rest,{capture:true}));document.addEventListener('visibilitychange',()=>{if(document.hidden)rest()})}
 // 錄音用：[台詞, 誰說的]，每一種清單都跑過
