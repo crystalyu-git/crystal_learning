@@ -24,6 +24,10 @@ window.Pictures = (() => {
   // 有釘選時：釘選的排最前面，再來是還沒學過的，最後才是學過的。沒有釘選就照原本的順序
   function order(c) { const p = pinned(c); if (!p.length) return c.words; const s = seen(c), rank = w => p.includes(w) ? 0 : s.includes(w) ? 2 : 1; return [...c.words].sort((a, b) => rank(a) - rank(b)); }
 
+  // 類別的順序：釘選多的排前面，一樣多就照原本的順序。學到一半不重排，回到知識庫才排
+  let list = [...CATS];
+  function sortCats() { if (box) return false; const n = new Map(CATS.map(c => [c, pinned(c).length])), next = [...CATS].sort((a, b) => n.get(b) - n.get(a)); if (next.every((c, i) => c === list[i])) return false; list = next; return true; }
+
   /* ── 聲音：整個畫面共用一個 Audio，第一次在點擊當下播過，之後滑到下一張 iPhone 才會放行 ── */
   const packs = {}, clips = {}, A = new Audio();
   const SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
@@ -58,19 +62,23 @@ window.Pictures = (() => {
   /* ── 知識庫最上面的類別卡片 ── */
   let host = null;
   function facts(c, n = seen(c).length) { const t = c.words.length; return n ? n >= t ? `${t} 張都學過了` : `學過 ${n} 張，共 ${t} 張` : `還沒開始，共 ${t} 張`; }
-  function refresh() { host?.querySelectorAll('.pics-card').forEach((el, i) => { const c = CATS[i], n = seen(c).length; el.querySelector('small').textContent = facts(c, n); el.querySelector('.pic-bar i').style.width = `${n * 100 / c.words.length}%`; const p = pinned(c).length, tag = el.querySelector('.pics-pin'); tag.hidden = !p; tag.querySelector('span').textContent = `釘選 ${p} 張`; }); }
+  function refresh() {
+    if (host && sortCats()) { const row = host.querySelector('.pics-row'), old = new Map([...row.children].map(b => [b.dataset.id, b])); row.append(...list.map(c => old.get(c.id))); row.scrollLeft = 0; }
+    host?.querySelectorAll('.pics-card').forEach((el, i) => { const c = list[i], n = seen(c).length; el.querySelector('small').textContent = facts(c, n); el.querySelector('.pic-bar i').style.width = `${n * 100 / c.words.length}%`; const p = pinned(c).length, tag = el.querySelector('.pics-pin'); tag.hidden = !p; tag.querySelector('span').textContent = `釘選 ${p} 張`; });
+  }
   function arrange() {
     const row = host?.querySelector('.pics-row'); if (!row || host.hidden) return; const more = row.scrollWidth - row.clientWidth > 4, i = nearest(row);
-    CATS.slice(i, i + 3).forEach(fetchPack); // 只先下載看得到的幾類，滑過去再下載
+    list.slice(i, i + 3).forEach(fetchPack); // 只先下載看得到的幾類，滑過去再下載
     host.querySelector('.pics-arrows').hidden = host.querySelector('.pics-dots').hidden = !more;
     host.querySelectorAll('.pics-dots i').forEach((d, k) => d.classList.toggle('on', k === i));
     const [l, r] = host.querySelectorAll('.pics-arrows button'); l.disabled = row.scrollLeft < 4; r.disabled = row.scrollLeft > row.scrollWidth - row.clientWidth - 4;
   }
   function build() {
+    sortCats();
     host.innerHTML = `<div class="pics-head"><div><h2>看圖學日文</h2><p>選一類，先看圖聽聲音，再看文字</p></div><div class="pics-arrows"><button type="button" class="pic-round" aria-label="上一類">${ic('l')}</button><button type="button" class="pic-round" aria-label="下一類">${ic('r')}</button></div></div>
-<div class="pics-row">${CATS.map(c => `<button type="button" class="pics-card">${cover(c)}<span class="pics-pin" hidden>${ic('pin')}<span></span></span><span class="pics-info"><span class="pics-name"><b>${c.name}</b><small></small></span><span class="pic-bar"><i></i></span></span></button>`).join('')}</div><div class="pics-dots" aria-hidden="true">${CATS.map(() => '<i></i>').join('')}</div>`;
+<div class="pics-row">${list.map(c => `<button type="button" class="pics-card" data-id="${c.id}">${cover(c)}<span class="pics-pin" hidden>${ic('pin')}<span></span></span><span class="pics-info"><span class="pics-name"><b>${c.name}</b><small></small></span><span class="pic-bar"><i></i></span></span></button>`).join('')}</div><div class="pics-dots" aria-hidden="true">${CATS.map(() => '<i></i>').join('')}</div>`;
     const row = host.querySelector('.pics-row'), go = d => glide(row, pos(row, row.children[Math.max(0, Math.min(CATS.length - 1, nearest(row) + d))]));
-    [...row.children].forEach((b, i) => { b.onclick = () => open(CATS[i], b); });
+    [...row.children].forEach((b, i) => { const c = list[i]; b.onclick = () => open(c, b); });
     const [l, r] = host.querySelectorAll('.pics-arrows button'); l.onclick = () => go(-1); r.onclick = () => go(1);
     draggable(row, () => glide(row, pos(row, row.children[nearest(row)]))); row.addEventListener('scroll', arrange, { passive: true }); new ResizeObserver(arrange).observe(row);
   }
@@ -92,18 +100,18 @@ window.Pictures = (() => {
   function fill(c) {
     hush(); cat = c; fetchPack(c); words = order(c); const s = seen(c); at = pinned(c).length ? 0 : Math.max(0, words.findIndex(w => !s.includes(w))); shown = false; // 有釘選就從釘選的開始，沒有就從還沒學過的那張開始
     box.innerHTML = `<div class="pic-in"><div class="pic-top"><button type="button" class="pic-round pic-back" aria-label="回知識庫">${innerWidth >= 900 && innerHeight > 520 ? ic('l') : ic('x')}<span>知識庫</span></button><div><h1>${c.name}</h1><p aria-live="polite"></p></div><span class="pic-bar"><i></i></span></div>
-<div class="pic-cats">${CATS.map(x => `<button type="button" aria-pressed="${x === c}">${x.name}</button>`).join('')}</div>
+<div class="pic-cats">${list.map(x => `<button type="button" aria-pressed="${x === c}">${x.name}</button>`).join('')}</div>
 <div class="pic-main"><div class="pic-stage"><div class="pic-track">${words.map((w, i) => `<button type="button" class="pic-card" aria-label="第 ${i + 1} 張，點圖聽聲音">${scene(c, w)}<span class="pic-say">${ic('say')}<span>點圖聽聲音</span></span></button>`).join('')}</div><button type="button" class="pic-pin">${ic('pin')}<span></span></button>
 <div class="pic-step"><button type="button" class="pic-round" aria-label="上一張">${ic('l')}</button><button type="button" class="pic-round" aria-label="下一張">${ic('r')}</button></div><p class="pic-tip"></p><div class="pic-thumbs">${words.map((w, i) => `<button type="button" aria-label="第 ${i + 1} 張">${scene(c, w)}<i>${ic('pin')}</i></button>`).join('')}</div></div>
 <div class="pic-side"><div class="pic-text" aria-live="polite"></div><div class="pic-acts"><button type="button" class="pic-btn pic-again">${ic('say')}再聽一次</button><button type="button" class="pic-btn pic-eye">${ic('eye')}<span></span></button><button type="button" class="pic-btn main pic-mic">${ic('mic')}跟讀</button><button type="button" class="pic-btn pic-redo" hidden></button><button type="button" class="pic-btn pic-end" hidden></button></div><p class="pic-credit">語音 VOICEVOX:四国めたん</p></div></div></div>`;
     const track = q('.pic-track');
     q('.pic-back').onclick = close; q('.pic-again').onclick = say; q('.pic-mic').onclick = follow; q('.pic-eye').onclick = () => { shown = !shown; paint(); };
-    [...q('.pic-cats').children].forEach((b, i) => { b.onclick = () => { if (CATS[i] !== cat) { fill(CATS[i]); q('.pic-cats').children[i].focus({ preventScroll: true }); } }; });
-    const tabs = q('.pic-cats'), tab = tabs.children[CATS.indexOf(c)]; draggable(tabs, () => tabs.classList.remove('dragging')); tabs.scrollLeft = tab.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - tab.offsetWidth) / 2; // 類別多，目前這類捲到看得到的地方
+    [...q('.pic-cats').children].forEach((b, i) => { b.onclick = () => { if (list[i] !== cat) { fill(list[i]); q('.pic-cats').children[i].focus({ preventScroll: true }); } }; });
+    const tabs = q('.pic-cats'), tab = tabs.children[list.indexOf(c)]; draggable(tabs, () => tabs.classList.remove('dragging')); tabs.scrollLeft = tab.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - tab.offsetWidth) / 2; // 類別多，目前這類捲到看得到的地方
     cards().forEach((b, i) => { b.onclick = () => i === at ? say() : go(i); }); [...q('.pic-thumbs').children].forEach((b, i) => { b.onclick = () => go(i); });
     const [l, r] = q('.pic-step').children; l.onclick = () => go(at - 1); r.onclick = () => go(at + 1);
     q('.pic-pin').onclick = pin; q('.pic-redo').onclick = () => { fill(cat); q('.pic-back').focus({ preventScroll: true }); };
-    q('.pic-end').onclick = () => { const i = CATS.indexOf(cat); if (CATS.length > 1) fill(CATS[(i + 1) % CATS.length]); else go(0); };
+    q('.pic-end').onclick = () => { const i = list.indexOf(cat); if (list.length > 1) fill(list[(i + 1) % list.length]); else go(0); };
     draggable(track, d => { track.classList.remove('dragging'); const n = nearest(track); go(n === at && Math.abs(d) > 50 ? at + Math.sign(d) : n); });
     track.addEventListener('scroll', () => { clearTimeout(timer); timer = setTimeout(landed, 110); }, { passive: true });
     track.scrollLeft = pos(track, track.children[at]); paint(); say();
@@ -115,7 +123,7 @@ window.Pictures = (() => {
   function go(i) { if (!box || i < 0 || i >= words.length) { if (box) { const t = q('.pic-track'); glide(t, pos(t, t.children[at])); } return; }
     const t = q('.pic-track'); aim = i; glide(t, pos(t, t.children[i])); clearTimeout(timer); timer = setTimeout(() => { aim = -1; landed(); }, 900); if (i !== at) turnTo(i); }
   function paint() {
-    const n = words.length, w = words[at], pins = pinned(cat), isPin = pins.includes(w), last = at === n - 1, nextCat = CATS[(CATS.indexOf(cat) + 1) % CATS.length];
+    const n = words.length, w = words[at], pins = pinned(cat), isPin = pins.includes(w), last = at === n - 1, nextCat = list[(list.indexOf(cat) + 1) % list.length];
     q('.pic-top p').textContent = `第 ${at + 1} 張，共 ${n} 張`; q('.pic-bar i').style.width = `${(at + 1) * 100 / n}%`;
     cards().forEach((x, i) => { x.classList.toggle('on', i === at); x.tabIndex = i === at ? 0 : -1; }); [...q('.pic-thumbs').children].forEach((x, i) => { x.classList.toggle('on', i === at); x.classList.toggle('pinned', pins.includes(words[i])); });
     q('.pic-pin').setAttribute('aria-pressed', isPin); q('.pic-pin').classList.toggle('last', last); q('.pic-pin').setAttribute('aria-label', isPin ? '取消釘選這個字' : '釘選這個字，下次先學'); q('.pic-pin span').textContent = isPin ? '已釘選' : '釘選';
@@ -130,7 +138,9 @@ window.Pictures = (() => {
     Follow.open({ text: w.jp, zh: w.zh, clip: t => clips[cat.id]?.[t], skin: 'app', into: wide ? side : null, show: shown,
       next: at < words.length - 1 ? () => go(at + 1) : null });
   }
-  function close() { if (!box) return; hush(); clearTimeout(timer); aim = -1; box.remove(); box = null; document.documentElement.style.overflow = ''; refresh(); from?.focus?.({ preventScroll: true }); }
+  function close() { if (!box) return; hush(); clearTimeout(timer); aim = -1; box.remove(); box = null; document.documentElement.style.overflow = ''; const was = list; refresh();
+    if (list !== was) { const row = host.querySelector('.pics-row'), b = row.children[list.indexOf(cat)]; row.scrollLeft = pos(row, b); from = b; arrange(); } // 順序變了，停在剛學的那一類
+    from?.focus?.({ preventScroll: true }); }
   addEventListener('keydown', e => {
     if (!box || window.Follow?.on) return;
     if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight') { e.preventDefault(); go(at + 1); } else if (e.key === 'ArrowLeft') { e.preventDefault(); go(at - 1); }
