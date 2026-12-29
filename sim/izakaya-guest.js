@@ -1,11 +1,11 @@
 // 模擬對話：居酒屋，你是客人。只有劇本和場景，流程在 sim/engine.js，格式說明見 sim/konbini-guest.js
 const IZ={};
 {
-const DR={nama:['生《なま》ビール','生啤酒',/生(?!活|姜|物|もの)|なま(?!え)|びーる/],high:['ハイボール','威士忌蘇打',/はいぼーる/],lemon:['レモンサワー','檸檬沙瓦',/れもん|檸檬|さわー/],oolong:['ウーロン茶《ちゃ》','烏龍茶',/うーろん|烏龍|お茶|おちゃ/],sake:['日本酒《にほんしゅ》','日本酒',/日本酒|にほんしゅ|お酒|熱燗|冷酒/]};
-const FOOD={eda:['枝豆《えだまめ》','毛豆',/枝豆|えだまめ/],kara:['からあげ','炸雞塊',/からあげ|唐揚|空揚|から揚/],dashi:['だし巻《ま》き卵《たまご》','高湯煎蛋捲',/だし巻|だしまき|出汁|出し巻|(卵|玉子|たまご)(焼|やき)/],pote:['ポテトサラダ','馬鈴薯沙拉',/ぽてと|ぽてさら/]};
-const YAKI={momo:['もも','雞腿肉串',/もも|桃|腿/],negi:['ねぎま','蔥肉串',/ねぎ|葱/],tsuku:['つくね','雞肉丸串',/つくね/],kawa:['鶏皮《とりかわ》','雞皮串',/皮|かわ|川/]};
-const SHIME={cha:['お茶漬《ちゃづ》け','茶泡飯',/茶漬|ちゃづけ|ちゃずけ/],oni:['焼《や》きおにぎり','烤飯糰',/おにぎり|お?握り/],ice:['アイス','冰淇淋',/あいす/]};
-const REC={buri:['ぶりの刺身《さしみ》','鰤魚生魚片','nama'],kaki:['かきフライ','炸牡蠣','kai'],motsu:['もつ鍋《なべ》','牛雜鍋','karai']};
+const DR={gf:['グレープフルーツサワー','葡萄柚沙瓦',/ぐれーぷふるーつ|ぐれふる/],ume:['梅酒《うめしゅ》','梅酒',/梅酒|うめしゅ/],cas:['カシスオレンジ','黑醋栗柳橙調酒',/かしす|おれんじ/],cola:['コーラ','可樂',/こーら/],gin:['ジンジャーエール','薑汁汽水',/じんじゃー(えーる)?/],nama:['生《なま》ビール','生啤酒',/生(?!活|姜|物|もの)|なま(?!え)|びーる/],high:['ハイボール','威士忌蘇打',/はいぼーる/],lemon:['レモンサワー','檸檬沙瓦',/れもん|檸檬|さわー/],oolong:['ウーロン茶《ちゃ》','烏龍茶',/うーろん|烏龍|お茶|おちゃ/],sake:['日本酒《にほんしゅ》','日本酒',/日本酒|にほんしゅ|お酒|熱燗|冷酒/]};
+const FOOD={fry:['ポテトフライ','炸薯條',/ふらいどぽてと|ぽてとふらい/],nanko:['軟骨《なんこつ》の唐揚《からあ》げ','炸雞軟骨',/軟骨|なんこつ/],nan:['チキン南蛮《なんばん》','南蠻炸雞',/南蛮|なんばん|ちきん/],tako:['たこわさ','芥末章魚',/たこわさ?び?|蛸わさ?び?|わさび/],kyabe:['キャベツ盛《も》り','高麗菜盤',/きゃべつ/],kyuri:['塩《しお》だれきゅうり','鹽味小黃瓜',/きゅうり|きゅーり|胡瓜/],yakko:['冷奴《ひややっこ》','冷豆腐',/やっこ|冷奴|豆腐/],eda:['枝豆《えだまめ》','毛豆',/枝豆|えだまめ/],kara:['からあげ','炸雞塊',/からあげ|唐揚|空揚|から揚/],dashi:['だし巻《ま》き卵《たまご》','高湯煎蛋捲',/だし巻|だしまき|出汁|出し巻|(卵|玉子|たまご)(焼|やき)/],pote:['ポテトサラダ','馬鈴薯沙拉',/ぽてと|ぽてさら/]};
+const YAKI={suna:['砂肝《すなぎも》','雞胗串',/砂肝|すなぎも|砂ずり|すなずり/],hatsu:['ハツ','雞心串',/はつ|初/],reba:['レバー','雞肝串',/ればー|れば/],bon:['ぼんじり','雞屁股串',/ぼんじり|盆尻/],teba:['手羽先《てばさき》','雞翅串',/手羽先?|てばさき/],nkt:['なんこつ','雞軟骨串',/なんこつ|軟骨/],buta:['豚《ぶた》バラ','豬五花串',/豚ばら|ぶたばら|豚|ばら/],momo:['もも','雞腿肉串',/もも|桃|腿/],negi:['ねぎま','蔥肉串',/ねぎ|葱/],tsuku:['つくね','雞肉丸串',/つくね/],kawa:['鶏皮《とりかわ》','雞皮串',/皮|かわ|川/]};
+const SHIME={ramen:['鶏白湯《とりぱいたん》ラーメン','雞白湯拉麵',/らーめん|拉麺/],zosui:['雑炊《ぞうすい》','雜炊（鹹粥）',/雑炊|ぞうすい/],kama:['とり釜飯《かまめし》','雞肉釜飯',/釜飯|釜めし|かまめし/],purin:['プリン','布丁',/ぷりん/],churo:['チュロス','吉拿棒',/ちゅろ/],cha:['お茶漬《ちゃづ》け','茶泡飯',/茶漬|ちゃづけ|ちゃずけ/],oni:['焼《や》きおにぎり','烤飯糰',/おにぎり|お?握り/],ice:['アイス','冰淇淋',/あいす/]};
+const REC={buri:['炙《あぶ》りしめさば','炙燒醋漬鯖魚','nama'],kaki:['かきフライ','炸牡蠣','kai'],motsu:['もつ鍋《なべ》','牛雜鍋','karai']};
 const DIS={kai:['貝《かい》','貝類',/貝|牡蠣|かい(が|は|です|も)|かき(が|は|です)/],nama:['生《なま》もの','生食',/生もの|生物|なまもの|刺身|さしみ|生魚/],karai:['辛《から》いもの','辣的東西',/辛い|からい|辛口/]};
 const ALL={...SHIME,...FOOD,...YAKI,...DR};
 const N=['','一《ひと》つ','二《ふた》つ','三《みっ》つ','四《よっ》つ'],HON=['','一本《いっぽん》','二本《にほん》','三本《さんぼん》','四本《よんほん》'],Z=['','一','兩','三','四'],zn=c=>Z[c]||` ${c} `;
@@ -26,7 +26,11 @@ const zh=v=>`${ALL[v.k][1]} ${v.c} ${v.k in DR?'杯':v.k in YAKI?'串':'份'}`,g
 const NO=/大丈夫|だいじょうぶ|結構|けっこう|いいです|いらない|いりません|いいえ|いえ|やめ|まだ|以上|異常|いじょう|それだけ|ありません/,WHAT=['はい、^何《なに》になさいますか。','好的，您要什麼呢？'];
 const foodOf=log=>'v'in(log.soldout||{})&&log.soldout.v!==undefined?log.soldout.v:log.food?.v,oops=log=>['kara','pote','eda'].find(k=>k!==log.food?.v?.k&&k!==foodOf(log)?.k);
 const G2=['walk','resv'];
-SIMS.push({id:'izakaya-guest',title:'居酒屋《いざかや》',name:'居酒屋・客人',who:'店員',voice:'voice/sim-izakaya-guest.json',cast:{staff:8,me:2},credit:'四国めたん、春日部つむぎ',
+// 菜名和價格：鳥貴族（2026 秋冬菜單，均一 410 圓）、三代目鳥メロ（2026/12），かきフライ、もつ鍋、お茶漬け 是一般居酒屋的價格
+const PR={nama:410,high:438,lemon:328,gf:328,ume:410,cas:410,sake:328,oolong:328,cola:328,gin:328,eda:328,tako:328,kyabe:410,kyuri:410,yakko:328,pote:328,kara:385,nanko:438,nan:548,fry:438,dashi:548,momo:328,negi:328,tsuku:328,kawa:88,nkt:88,hatsu:143,bon:143,suna:176,reba:198,teba:218,buta:385,ramen:438,zosui:438,kama:548,oni:328,cha:638,ice:385,purin:438,churo:438,buri:658,kaki:880,motsu:1628};
+const card=(t,ks)=>ks.split(' ').map(k=>[t[k][0],t[k][1],`${PR[k]}円`]);
+const MENU={note:'菜名和價格參考鳥貴族、三代目鳥メロ等店 2026 年 12 月的菜單（含稅），每家店不一樣。串燒這裡是一串的價格；鳥貴族是一份兩串。',list:[['お酒',card(DR,'nama high lemon gf ume cas sake')],['ソフトドリンク',card(DR,'oolong cola gin')],['すぐ出るおつまみ',card(FOOD,'eda tako kyabe kyuri yakko pote')],['揚げ物・焼き物',card(FOOD,'kara nanko nan fry dashi')],['焼き鳥（1本）',card(YAKI,'momo negi tsuku kawa nkt hatsu bon suna reba teba buta')],['本日のおすすめ',card(REC,'buri kaki motsu')],['シメ・デザート',card(SHIME,'ramen zosui kama oni cha ice purin churo')]]};
+SIMS.push({menu:MENU,extra:()=>[...Object.values(ALL).map(x=>`${x[0]}を、`),...Object.values(FOOD).map(x=>`${x[0]}は、`)],id:'izakaya-guest',title:'居酒屋《いざかや》',name:'居酒屋・客人',who:'店員',voice:'voice/sim-izakaya-guest.json',cast:{staff:8,me:2},credit:'四国めたん、春日部つむぎ',
 routes:[{id:'walk',name:'臨時進去',intro:'下班和朋友經過一家居酒屋，沒有訂位。問有沒有位子，點酒、點菜，最後結帳。'},{id:'resv',name:'有訂位',intro:'你先訂了位。報名字進去，決定要不要飲料喝到飽，點酒點菜，最後結帳。'},{id:'solo',name:'一個人坐吧台',intro:'今天一個人來。說清楚不能吃的東西，請店員推薦，再點幾串串燒。'}],
 demo:{n:2,name:'rin',time:7,twist:'',drink:{k:'nama',c:2},food:{k:'eda',c:1},yaki:{k:'momo',c:2},rec:'buri',dis:'kai',take:true,seat:'table',split:'one',pay:'card',more:null,last:null,nomi:true,temp:'cold',taste:'shio',ryo:false},
 demoLog:{drink:{v:{k:'nama',c:2}},food:{v:{k:'eda',c:1}},yaki:{v:{k:'momo',c:2}},split:{v:'sep'},pay:{v:'card'}},
@@ -35,10 +39,10 @@ mission(plays,route='walk'){const half=()=>Math.random()<.5,twist=plays&&rnd(5)?
  const solo=route==='solo',n=solo?1:2+rnd(3),dis=pickOf(['kai','nama','karai','none']);
  return{route,twist,n,skip:plays&&half()?pickOf({walk:['otoshi','more'],resv:['ryo','nomi'],solo:['otoshi','last']}[route]):'',
   name:pickOf(Object.keys(NAME)),time:6+rnd(3),seat:n>2||half()?'table':'counter',nomi:half(),
-  drink:{k:pickOf(solo?['nama','high','oolong','sake','sake']:['nama','nama','high','lemon','oolong']),c:n},temp:half()?'cold':'hot',
+  drink:{k:pickOf(solo?['nama','high','oolong','sake','sake','ume']:['nama','nama','high','lemon','oolong','gf','ume']),c:n},temp:half()?'cold':'hot',
   dis,rec:pickOf(Object.keys(REC).filter(k=>REC[k][2]!==dis)),take:Math.random()<.65,
-  food:{k:pickOf(Object.keys(FOOD)),c:1+rnd(2)},yaki:{k:pickOf(Object.keys(YAKI)),c:2+rnd(3)},taste:half()?'shio':'tare',
-  more:half()?{k:pickOf(['nama','high','lemon','oolong']),c:1+rnd(2)}:null,last:half()?{k:pickOf(Object.keys(SHIME)),c:1}:null,
+  food:(k=>({k,c:/eda|kara|dashi|pote/.test(k)?1+rnd(2):1}))(pickOf(Object.keys(FOOD))),yaki:(k=>({k,c:/momo|negi|tsuku|kawa/.test(k)?2+rnd(3):2}))(pickOf(Object.keys(YAKI))),taste:half()?'shio':'tare',
+  more:half()?{k:pickOf(['nama','high','lemon','oolong','cas','cola','gin']),c:1}:null,last:half()?{k:pickOf(Object.keys(SHIME)),c:1}:null,
   split:twist==='nosplit'||half()?'sep':'one',pay:pickOf(twist==='cashonly'?['card','qr']:['card','cash','qr']),ryo:half()}},
 steps:[
 {id:'num',on:['walk','solo'],name:'說有幾個人',open:m=>m.n===1?'你一個人來。':`你們一共 ${m.n} 個人，沒有訂位。`,
@@ -74,11 +78,11 @@ steps:[
 {id:'nomi',on:['resv'],name:'要不要飲料喝到飽',q:()=>['飲《の》み放題《ほうだい》は、^お付《つ》けしますか。','要加飲料喝到飽嗎？'],easy:()=>['飲《の》み放題《ほうだい》、^いりますか。','要喝到飽嗎？'],
  want:m=>m.nomi,wantZh:m=>m.nomi?'要飲料喝到飽':'不要喝到飽',heard:v=>v?'要喝到飽':'不要喝到飽',best:m=>m.nomi?['はい、お願《ねが》いします。','好，麻煩你。']:['いいえ、結構《けっこう》です。','不用了。'],
  sop:[['はい、お願《ねが》いします。','好，麻煩你。','要加'],['いいえ、結構《けっこう》です。','不用了。','單點就好'],['いくらですか。','多少錢？','先問價錢']],
- read:n=>/いくら|値段|何円/.test(n)?{ask:['お一人様《ひとりさま》、^千五百円《せんごひゃくえん》で、^二時間《にじかん》です。','一個人 1500 圓，兩小時。']}:yesNo(n,/付けて|つけて|放題で/,/$^/),
+ read:n=>/いくら|値段|何円/.test(n)?{ask:['お一人様《ひとりさま》、^千九百八十円《せんきゅうひゃくはちじゅうえん》で、^二時間《にじかん》です。','一個人 1980 圓，兩小時。']}:yesNo(n,/付けて|つけて|放題で/,/$^/),
  ok:v=>v?['はい、^二時間《にじかん》、飲《の》み放題《ほうだい》ですね。','好的，喝到飽兩小時。']:YES,own:/飲み放題/,words:/飲み放題|のみほうだい|放題|いくら|値段|付けて|つけて/g},
-{id:'drink',name:'先點飲料',q:()=>['お飲《の》み物《もの》は、^何《なに》になさいますか。','飲料要什麼呢？'],easy:()=>['何《なに》を、飲《の》みますか。','要喝什麼呢？'],
+{id:'drink',menu:1,name:'先點飲料',q:()=>['お飲《の》み物《もの》は、^何《なに》になさいますか。','飲料要什麼呢？'],easy:()=>['何《なに》を、飲《の》みますか。','要喝什麼呢？'],
  want:m=>m.drink,wantZh:m=>`點${zh(m.drink)}`,heard:zh,best:m=>m.drink.k==='nama'&&m.n>1?[`とりあえず、生《なま》ビールを${N[m.drink.c]}ください。`,`先來${zn(m.drink.c)}杯生啤酒。`]:give(m.drink),
- sop:[['とりあえず、生《なま》ビールを二《ふた》つください。','先來兩杯生啤酒。','とりあえず是「總之先來」'],['ウーロン茶《ちゃ》を一《ひと》つください。','請給我一杯烏龍茶。','不喝酒'],['ハイボールをお願《ねが》いします。','麻煩給我威士忌蘇打。','店員會問幾杯']],vary:'還有レモンサワー、日本酒《にほんしゅ》。杯數說一《ひと》つ、二《ふた》つ、三《みっ》つ、四《よっ》つ。',
+ sop:[['とりあえず、生《なま》ビールを二《ふた》つください。','先來兩杯生啤酒。','とりあえず是「總之先來」'],['ウーロン茶《ちゃ》を一《ひと》つください。','請給我一杯烏龍茶。','不喝酒'],['ハイボールをお願《ねが》いします。','麻煩給我威士忌蘇打。','店員會問幾杯']],vary:'其他飲料看下面「店裡的菜單」。杯數說一《ひと》つ、二《ふた》つ、三《みっ》つ、四《よっ》つ。',
  read:(n,p,l,m)=>buy(DR,n,p,{one:m?.n===1?1:0,all:m?.n})||(/まだ|待って/.test(n)?{ask:['はい、^ごゆっくり、どうぞ。^お決《き》まりですか。','好的，請慢慢看。決定好了嗎？']}:/はい|お願い|おすすめ/.test(n)?{ask:['生《なま》ビールが、人気《にんき》ですよ。^いかがですか。','生啤酒很受歡迎，要不要？'],weak:1}:null),
  ok:v=>said(v),own:/びーる|はいぼーる|さわー|うーろん|日本酒/,words:W(DR,'とりあえず|まずは|まず|冷たい|じょっき|ぐらす')},
 {id:'temp',when:(m,log)=>log.drink?.v?.k==='sake',name:'日本酒要冰的還是熱的',q:()=>['冷《つめ》たいのと、^温《あたた》かいの、^どちらにしますか。','要冰的還是熱的？'],easy:()=>['冷酒《れいしゅ》ですか。^熱燗《あつかん》ですか。','冰的清酒嗎？熱清酒嗎？'],
@@ -101,16 +105,16 @@ steps:[
  sop:[['今日《きょう》のおすすめは何《なん》ですか。','今天推薦什麼？','最常用'],['何《なに》が人気《にんき》ですか。','什麼最受歡迎？','']],
  read:n=>/おすすめ|お勧め|お薦め|推し|人気|にんき|おいしい|美味しい/.test(n)?{v:1}:/まだ|待って|いいえ/.test(n)?{ask:['はい、^何《なに》か、お手伝《てつだ》いしましょうか。','好的，需要幫您介紹嗎？']}:/^はい|お願い/.test(n)?{ask:WHAT,weak:1}:null,
  ok:(v,m)=>[`今日《きょう》は、^${REC[m.rec][0]}が、おすすめです。`,`今天推薦${REC[m.rec][1]}。`],own:/おすすめ/,words:/おすすめ|お勧め|お薦め|人気|にんき|今日|きょう|本日|何|なん|なに|料理|おいしい|美味しい|一番|いちばん|あります/g},
-{id:'take',on:['solo'],name:'要不要點推薦的菜',q:()=>['いかがですか。','您覺得如何？'],easy:m=>[`${REC[m.rec][0]}、^食《た》べますか。`,`要吃${REC[m.rec][1]}嗎？`],
+{id:'take',menu:1,on:['solo'],name:'要不要點推薦的菜',q:()=>['いかがですか。','您覺得如何？'],easy:m=>[`${REC[m.rec][0]}、^食《た》べますか。`,`要吃${REC[m.rec][1]}嗎？`],
  want:m=>m.take,wantZh:m=>m.take?'點店員推薦的':'不點店員推薦的',heard:v=>v?'要點推薦的':'不點推薦的',best:m=>m.take?['じゃあ、それをください。','那請給我那個。']:['今日《きょう》は、やめておきます。','今天先不要。'],
  sop:[['じゃあ、それをください。','那請給我那個。','要點'],['いいですね。それにします。','不錯耶，就點那個。','〜にします 是「決定要〜」'],['今日《きょう》は、やめておきます。','今天先不要。','不點，比いりません委婉']],
  read:n=>/いいですね|それに|にします|食べます|もらいます|食べてみ/.test(n)?{v:true}:yesNo(n,/それ|一つ|ひとつ/,/やめ|また今度|今度/),ok:v=>v?['ありがとうございます。','謝謝。']:YES,own:/$^/,words:/それ|これ|いいですね|いい|します|食べます|食べてみます|もらいます|やめておきます|やめて|おきます|今日|きょう|また今度|今度|刺身|ふらい|鍋|ぶり|もつ|かき|一つ|ひとつ|1つ/g},
-{id:'food',on:G2,name:'點菜',q:()=>['お料理《りょうり》は、^お決《き》まりですか。','菜決定好了嗎？'],easy:()=>['何《なに》を、食《た》べますか。','要吃什麼呢？'],
+{id:'food',menu:1,on:G2,name:'點菜',q:()=>['お料理《りょうり》は、^お決《き》まりですか。','菜決定好了嗎？'],easy:()=>['何《なに》を、食《た》べますか。','要吃什麼呢？'],
  want:m=>m.food,wantZh:m=>`點${zh(m.food)}`,heard:zh,best:m=>give(m.food),
- sop:[['枝豆《えだまめ》を一《ひと》つください。','請給我一份毛豆。','一盤也說一つ'],['からあげをお願《ねが》いします。','麻煩給我炸雞塊。','店員會問幾份'],['すみません、まだです。','不好意思，還沒。','還在看菜單']],vary:'菜單上有枝豆《えだまめ》、からあげ、だし巻《ま》き卵《たまご》、ポテトサラダ。',
+ sop:[['枝豆《えだまめ》を一《ひと》つください。','請給我一份毛豆。','一盤也說一つ'],['からあげをお願《ねが》いします。','麻煩給我炸雞塊。','店員會問幾份'],['すみません、まだです。','不好意思，還沒。','還在看菜單']],vary:'換成別的菜名也可以，看下面「店裡的菜單」。',
  read:(n,p)=>/まだ|待って/.test(n)?{ask:['はい、^ごゆっくり、どうぞ。^お決《き》まりですか。','好的，請慢慢看。決定好了嗎？']}:buy(FOOD,n,p)||(/はい|お願い|おすすめ/.test(n)?{ask:['はい、^何《なに》になさいますか。','好的，您要什麼呢？'],weak:1}:null),
  ok:(v,m)=>/soldout|mishear/.test(m.twist)&&v?['','']:said(v),own:/枝豆|からあげ|唐揚げ|だし巻き|ぽてとさらだ/,words:W(FOOD,'さらだ|き卵|き玉子|きたまご|げ|たまご|卵|玉子|決まり|料理')},
-{id:'soldout',on:G2,twist:1,when:(m,log)=>m.twist==='soldout'&&log.food?.v,name:'你點的菜賣完了',q:(m,log)=>[`${sorry}^${FOOD[log.food.v.k][0]}は、^売《う》り切《き》れなんです。`,`${sorryZ}${FOOD[log.food.v.k][1]}賣完了。`],easy:()=>['ほかのものは、^いかがですか。','要不要換別的？'],
+{id:'soldout',menu:1,on:G2,twist:1,when:(m,log)=>m.twist==='soldout'&&log.food?.v,name:'你點的菜賣完了',q:(m,log)=>[`${sorry}^${FOOD[log.food.v.k][0]}は、^売《う》り切《き》れなんです。`,`${sorryZ}${FOOD[log.food.v.k][1]}賣完了。`],easy:()=>['ほかのものは、^いかがですか。','要不要換別的？'],
  want:()=>undefined,wantZh:()=>'改點別的，或說不用了',heard:()=>'',best:(m,log)=>{const k=Object.keys(FOOD).find(k=>k!==(log.food?.v?.k||'eda'));return[`じゃあ、${FOOD[k][0]}を一《ひと》つください。`,`那給我一份${FOOD[k][1]}。`]},
  sop:[['じゃあ、からあげを一《ひと》つください。','那給我一份炸雞塊。','改點別的'],['じゃあ、大丈夫《だいじょうぶ》です。','那不用了。','不點了']],
  read:(n,p,log)=>buy(FOOD,n,p,{one:1,out:log?.food?.v?.k})||(NO.test(n)?{v:null}:/はい|お願い|ほか/.test(n)?{ask:WHAT}:null),ok:v=>said(v),own:/$^/,words:W(FOOD,'さらだ|き卵|き玉子|きたまご|げ|たまご|卵|玉子|それなら|やめます|やめて|おきます')},
@@ -119,7 +123,7 @@ steps:[
  sop:[['いいえ、一《ひと》つです。','不是，是一份。','直接說對的數量'],['すみません、一《ひと》つでお願《ねが》いします。','不好意思，麻煩一份就好。','客氣一點']],
  read(n,p,log){const c=cnt(n);if(c)return{v:c};if(/いいえ|いえ|違|ちが|^いや/.test(n))return{ask:['失礼《しつれい》しました。^いくつですか。','不好意思，幾個呢？']};return/はい|ええ|そうです|お願い|大丈夫/.test(n)?{v:log?.food?.v?.c===2?1:2}:null},
  ok:v=>[N[v]?`はい、^${N[v]}ですね。`:YES[0],N[v]?`好的，${zn(v)}份。`:YES[1]],own:/$^/,words:W(FOOD,'さらだ|げ|違います|ちがいます|違う|ちがう|そうです')},
-{id:'yaki',on:['walk','solo'],name:'點串燒',q:()=>['焼《や》き鳥《とり》は、^いかがですか。','要不要來點串燒？'],easy:()=>['焼《や》き鳥《とり》、^食《た》べますか。','要吃串燒嗎？'],
+{id:'yaki',menu:1,on:['walk','solo'],name:'點串燒',q:()=>['焼《や》き鳥《とり》は、^いかがですか。','要不要來點串燒？'],easy:()=>['焼《や》き鳥《とり》、^食《た》べますか。','要吃串燒嗎？'],
  want:m=>m.yaki,wantZh:m=>`點${zh(m.yaki)}`,heard:v=>v?zh(v):'不點串燒',best:m=>give(m.yaki),
  sop:[['ももを二本《にほん》ください。','請給我兩串雞腿肉。','串燒的單位是本'],['ねぎまを三本《さんぼん》お願《ねが》いします。','麻煩三串蔥肉串。',''],['つくねをください。','請給我雞肉丸串。','店員會問幾串']],vary:'一本《いっぽん》、二本《にほん》、三本《さんぼん》、四本《よんほん》，唸法都不一樣。',
  read:(n,p)=>buy(YAKI,n,p,{hon:1})||(/^はい|お願い|ください|食べます/.test(n)&&!/大丈夫|結構/.test(n)?{ask:['はい、^何《なに》にしますか。^ももが、おすすめです。','好的，要哪一種？推薦雞腿肉。'],weak:1}:NO.test(n)?{v:null}:null),
@@ -139,16 +143,16 @@ steps:[
  sop:[['すみません、これは頼《たの》んでいないんですが。','不好意思，我沒有點這個。','頼む 是「點、拜託」'],['注文《ちゅうもん》していません。','我沒有點。','簡短版']],
  read:n=>/(頼|たの)んで(い)?(ない|ません)|注文して(い)?(ない|ません)|違|ちが|いいえ|いえ|じゃない|ではない|ではありません/.test(n)?{v:1}:/はい|ありがと|いただきます|どうも/.test(n)?{v:'took'}:null,
  ok:v=>v===1?['失礼《しつれい》しました。^すぐ、お下《さ》げします。','不好意思，馬上幫您收走。']:['ごゆっくり、どうぞ。','請慢用。'],own:/頼んでいない|注文していません/,words:/頼んでいない|頼んでない|頼んでいません|頼んでません|たのんで|注文していません|注文していない|注文してません|注文|違います|違う|これ|それ|料理|て|いない|じゃない|ありません|んですが|私|からあげ|唐揚げ?|枝豆|ぽてとさらだ/g},
-{id:'more',on:['walk'],name:'飲料要不要再來',q:()=>['お飲《の》み物《もの》の、^おかわりは、^いかがですか。','飲料要再來一杯嗎？'],easy:()=>['もう一杯《いっぱい》、^飲《の》みますか。','還要再喝一杯嗎？'],
+{id:'more',menu:1,on:['walk'],name:'飲料要不要再來',q:()=>['お飲《の》み物《もの》の、^おかわりは、^いかがですか。','飲料要再來一杯嗎？'],easy:()=>['もう一杯《いっぱい》、^飲《の》みますか。','還要再喝一杯嗎？'],
  want:m=>m.more,wantZh:m=>m.more?`加點${zh(m.more)}`:'飲料不用再加',heard:v=>v?`加點${zh(v)}`:'不用再加',best:m=>m.more?give(m.more):['まだ大丈夫《だいじょうぶ》です。','還不用。'],
  sop:[['ハイボールを一《ひと》つください。','請給我一杯威士忌蘇打。','換別的'],['同《おな》じものをください。','請給我一樣的。','跟剛才一樣'],['まだ大丈夫《だいじょうぶ》です。','還不用。','不加點']],
  read:(n,p,log)=>buy(DR,n,p)||(/同じ|おなじ|もう一杯|もういっぱい|おかわり/.test(n)&&log?.drink?.v?{v:{k:log.drink.v.k,c:/同じ|おなじ/.test(n)&&!cnt(n)?log.drink.v.c:cnt(n)||1}}:NO.test(n)?{v:null}:/はい|お願い|ください/.test(n)?{ask:WHAT}:null),
  ok:v=>said(v),own:/おかわり/,words:W(DR,'同じ|おなじ|もの|もう|おかわり|まだ|ぱい|あります')},
-{id:'last',on:['resv','solo'],name:'最後點餐',q:()=>['ラストオーダーの、お時間《じかん》です。^ご注文《ちゅうもん》は、^よろしいですか。','最後點餐時間到了。還要點什麼嗎？'],easy:()=>['最後《さいご》の注文《ちゅうもん》です。^何《なに》か、いりますか。','最後一次點餐，還要什麼嗎？'],
+{id:'last',menu:1,on:['resv','solo'],name:'最後點餐',q:()=>['ラストオーダーの、お時間《じかん》です。^ご注文《ちゅうもん》は、^よろしいですか。','最後點餐時間到了。還要點什麼嗎？'],easy:()=>['最後《さいご》の注文《ちゅうもん》です。^何《なに》か、いりますか。','最後一次點餐，還要什麼嗎？'],
  want:m=>m.last,wantZh:m=>m.last?`最後加點${zh(m.last)}`:'最後不用加點',heard:v=>v?`加點${zh(v)}`:'不用加點',best:m=>m.last?give(m.last):['はい、大丈夫《だいじょうぶ》です。','好，不用了。'],
- sop:[['はい、大丈夫《だいじょうぶ》です。','好，不用了。','不加點'],['お茶漬《ちゃづ》けを一《ひと》つください。','請給我一份茶泡飯。','最後吃的主食叫シメ'],['アイスをお願《ねが》いします。','麻煩給我冰淇淋。','']],vary:'也可以點焼《や》きおにぎり。',
+ sop:[['はい、大丈夫《だいじょうぶ》です。','好，不用了。','不加點'],['お茶漬《ちゃづ》けを一《ひと》つください。','請給我一份茶泡飯。','最後吃的主食叫シメ'],['アイスをお願《ねが》いします。','麻煩給我冰淇淋。','']],vary:'還有ラーメン、雑炊《ぞうすい》、焼《や》きおにぎり、プリン。',
  read:(n,p)=>buy({...SHIME,...FOOD,...YAKI,...DR},n,p,{one:1})||(/ください|下さい|ほしい|いります|^いいえ|^いえ/.test(n)&&!/大丈夫|結構/.test(n)?{ask:WHAT,weak:1}:NO.test(n)||/^はい|ええ|お願い/.test(n)?{v:null}:null),
- ok:v=>said(v,v&&v.k in YAKI),own:/お茶漬け|焼きおにぎり/,words:W(ALL,'け|焼き|やき|以上|異常|いじょう|それ|これ|だけ|全部|最後')},
+ ok:v=>said(v,v&&v.k in YAKI),own:/お茶漬け|焼きおにぎり|雑炊/,words:W(ALL,'け|焼き|やき|以上|異常|いじょう|それ|これ|だけ|全部|最後')},
 {id:'bill',name:'說要結帳',open:()=>'吃飽了。跟店員說你要結帳。',q:()=>['お済《す》みの、お皿《さら》を、^お下《さ》げしますね。','吃完的盤子幫您收走喔。'],easy:()=>['ほかに、^何《なに》か、ありますか。','還需要什麼嗎？'],
  want:()=>undefined,wantZh:()=>'跟店員說要結帳',heard:()=>'',best:()=>['すみません、お会計《かいけい》をお願《ねが》いします。','不好意思，麻煩結帳。'],
  sop:[['すみません、お会計《かいけい》をお願《ねが》いします。','不好意思，麻煩結帳。','最常用'],['お勘定《かんじょう》、お願《ねが》いします。','麻煩買單。','老派一點的說法']],
@@ -204,7 +208,7 @@ function izakayaScene(m){
  // 後牆：酒瓶架、菜單短冊
  box(4.6,.9,.5,'#9aa3ab',-.1,.45,-2.2,S,.012);box(4.6,.04,.54,ST,-.1,.92,-2.2,S,.008);
  [1.36,1.74].forEach((y,r)=>{box(3.1,.035,.22,WD,-.95,y,-2.37,S,.006);for(let i=0;i<15;i++){const x=-2.38+i*.205,c=['#3f6b4a','#6a3b28','#2f3f63','#e9e2d0','#7a2f2a'][(i*2+r)%5],h=.2+(i*3+r)%3*.02;cyl(.036,.04,h,c,x,y+.02+h/2,-2.37,S);cyl(.014,.022,.07,c,x,y+.05+h,-2.37,S);box(.05,.09,.006,CR,x,y+.12,-2.328,S,.002)}});
- [['枝豆',380],['からあげ',580],['だし巻き',480],['ポテサラ',420],['ぶり刺身',780],['もつ鍋',980]].forEach(([t,p],i)=>pic(.2,.62,tex(200,620,g=>{g.fillStyle=CR;g.fillRect(0,0,200,620);g.fillStyle=RED;g.fillRect(0,0,200,14);g.fillRect(0,606,200,14);g.fillStyle='#2c2226';vert(g,t,100,90,84);g.fillStyle=RED;g.font='700 56px '+F2;g.textAlign='center';g.textBaseline='middle';g.fillText(p+'円',100,540)}),.86+i*.265,1.72,.012,B));
+ [['枝豆',328],['からあげ',385],['だし巻き',548],['ポテサラ',328],['しめさば',658],['もつ鍋',1628]].forEach(([t,p],i)=>pic(.2,.62,tex(200,620,g=>{g.fillStyle=CR;g.fillRect(0,0,200,620);g.fillStyle=RED;g.fillRect(0,0,200,14);g.fillRect(0,606,200,14);g.fillStyle='#2c2226';vert(g,t,100,90,84);g.fillStyle=RED;g.font='700 56px '+F2;g.textAlign='center';g.textBaseline='middle';g.fillText(p+'円',100,540)}),.86+i*.265,1.72,.012,B));
  // 吧台、椅子、烤台
  ao(-1.0,-.95,3.0,.6);box(2.9,.98,.42,LW,-1.0,.49,-.98,S,.015);for(let i=0;i<10;i++)box(.02,.86,.01,WD,-2.3+i*.29,.46,-.765,S,.003);box(3.0,.06,.6,WD,-1.0,1.01,-.95,S,.015);
  [-2.1,-1.5,-.3].forEach(x=>{cyl(.16,.15,.06,RED,x,.6,-.32,S);cyl(.025,.03,.57,DK,x,.3,-.32,S);cyl(.12,.13,.03,DK,x,.015,-.32,S)});
@@ -229,14 +233,21 @@ function izakayaScene(m){
  const glassM=()=>new T.MeshStandardMaterial({color:col('#e6f2f8'),transparent:true,opacity:.32,roughness:.05,depthWrite:false});
  const cup=(g,k,x,z,hot)=>{if(k==='nama'){cyl(.041,.038,.13,'#eaa92c',x,.07,z,g);cyl(.044,.044,.03,'#fffaf0',x,.145,z,g);ball(.025,'#fffaf0',x+.012,.16,z,g,1,.6,1);const h=put(new T.TorusGeometry(.034,.009,8,20),glassM(),x+.05,.08,z,g);h.castShadow=false}
   else if(k==='sake'){cyl(.022,.036,.1,hot?'#8a4a34':'#5f8fa8',x,.05,z,g);cyl(.026,.018,.03,hot?'#8a4a34':'#5f8fa8',x,.112,z,g);cyl(.026,.018,.032,'#f4efe4',x+.085,.016,z+.02,g)}
-  else{const c={high:'#e2b45c',lemon:'#f3e9a0',oolong:'#8a4f22'}[k];cyl(.033,.029,.12,c,x,.062,z,g);const q=cyl(.038,.033,.15,glassM(),x,.076,z,g);q.castShadow=false;[0,1].forEach(i=>{const e=box(.026,.026,.026,'#f4fbff',x-.01+i*.02,.118,z+i*.012-.006,g,.004);e.rotation.y=i+.4});if(k!=='oolong')cyl(.024,.024,.006,'#f2d23c',x+.026,.15,z,g).rotation.z=1.2}};
- const FD={eda:(g,x,z)=>{cyl(.085,.05,.045,'#3a5f7a',x,.023,z,g);for(let i=0;i<9;i++){const o=ball(.018,'#6da544',x+Math.cos(i*2.4)*.045*(i%3)/2,.05+(i%3)*.008,z+Math.sin(i*2.4)*.045*(i%3)/2,g,2,.7,.8);o.rotation.y=i}},
+  else{const c={high:'#e2b45c',lemon:'#f3e9a0',oolong:'#8a4f22',gf:'#f2b8a4',ume:'#d8a03c',cas:'#b8434c',cola:'#3a1f18',gin:'#e6c878'}[k];cyl(.033,.029,.12,c,x,.062,z,g);const q=cyl(.038,.033,.15,glassM(),x,.076,z,g);q.castShadow=false;[0,1].forEach(i=>{const e=box(.026,.026,.026,'#f4fbff',x-.01+i*.02,.118,z+i*.012-.006,g,.004);e.rotation.y=i+.4});if(/high|lemon|gf|cas/.test(k))cyl(.024,.024,.006,k==='gf'?'#e8735c':k==='cas'?'#f0983c':'#f2d23c',x+.026,.15,z,g).rotation.z=1.2}};
+ const fried=(g,x,z,c,n,r)=>{for(let i=0;i<n;i++)ball(r,c,x+Math.cos(i*2.4)*.045*(i?1:0),.03+(i%3)*.014,z+Math.sin(i*2.4)*.045*(i?1:0),g,1.15,.85,1)},noodle=(g,x,z,s,t)=>{cyl(.095,.055,.075,'#33506a',x,.038,z,g);cyl(.085,.085,.008,s,x,.074,z,g);t.forEach(([c,a,b,r])=>ball(r,c,x+a,.08,z+b,g,1.2,.45,1))};
+ const FD={fry:(g,x,z)=>{dish.plate(g,x,z);for(let i=0;i<14;i++){const o=box(.012,.012,.09,'#efc04e',x+Math.cos(i*1.7)*.03,.028+(i%4)*.011,z+Math.sin(i*2.3)*.03,g,.002);o.rotation.y=i*1.1}},nanko:(g,x,z)=>{dish.plate(g,x,z);fried(g,x,z,'#cf8f45',9,.021);ball(.02,'#f2d23c',x+.075,.03,z+.02,g,1.3,.8,.7)},
+  nan:(g,x,z)=>{dish.plate(g,x,z);fried(g,x,z,'#bd6f2c',5,.034);ball(.045,'#fbf3cf',x,.068,z,g,1.2,.4,1);ball(.02,'#6da544',x-.07,.03,z+.02,g)},tako:(g,x,z)=>{cyl(.055,.032,.04,'#33506a',x,.02,z,g);for(let i=0;i<7;i++)ball(.015,i%3?'#f0dfe0':'#9cbf6a',x+Math.cos(i*2.4)*.024,.045,z+Math.sin(i*2.4)*.024,g)},
+  kyabe:(g,x,z)=>{cyl(.09,.05,.05,'#f4efe4',x,.025,z,g);for(let i=0;i<10;i++){const o=box(.05,.008,.05,i%2?'#cfe39a':'#e4efc0',x+Math.cos(i*2.4)*.035,.055+(i%4)*.01,z+Math.sin(i*2.4)*.035,g,.003);o.rotation.set(i*.5,i,.3)}},kyuri:(g,x,z)=>{cyl(.07,.04,.04,'#f4efe4',x,.02,z,g);for(let i=0;i<8;i++){const o=cyl(.014,.014,.035,i%2?'#4f8f4a':'#a8d080',x+Math.cos(i*2.4)*.033,.05,z+Math.sin(i*2.4)*.033,g);o.rotation.z=1.2+i}},
+  yakko:(g,x,z)=>{dish.plate(g,x,z,.085,'#7c9aa8');box(.085,.05,.07,'#fffaf0',x,.043,z,g,.006);ball(.018,'#6da544',x,.072,z,g,1.2,.5,1);ball(.01,'#d9a45c',x+.012,.08,z+.008,g)},
+  ramen:(g,x,z)=>noodle(g,x,z,'#f1dfb0',[['#e9c89c',-.03,.0,.03],['#6da544',.03,-.03,.018],['#fff',.035,.025,.022],['#f0a030',.035,.025,.012]]),zosui:(g,x,z)=>noodle(g,x,z,'#f7edcf',[['#f4cf57',-.02,.01,.03],['#6da544',.03,-.02,.014],['#33261f',.02,.03,.012]]),kama:(g,x,z)=>{box(.2,.016,.2,'#7a4c2f',x,.008,z,g,.004);cyl(.08,.065,.075,'#33261f',x,.053,z,g);cyl(.072,.072,.008,'#e0b878',x,.09,z,g);[['#c98a4a',-.02],['#e98a4a',.025],['#6da544',.005]].forEach(([c,d],i)=>ball(.017,c,x+d,.095,z+(i-1)*.022,g,1,.6,1))},
+  purin:(g,x,z)=>{dish.plate(g,x,z,.075);cyl(.03,.042,.05,'#f6d77a',x,.043,z,g);cyl(.031,.032,.01,'#7a4020',x,.072,z,g)},churo:(g,x,z)=>{dish.plate(g,x,z,.09);for(let i=0;i<4;i++){const o=cyl(.012,.012,.13,'#b5702e',x-.03+i*.02,.03+(i%2)*.016,z,g);o.rotation.set(Math.PI/2,0,.15*(i-1.5))}},
+  eda:(g,x,z)=>{cyl(.085,.05,.045,'#3a5f7a',x,.023,z,g);for(let i=0;i<9;i++){const o=ball(.018,'#6da544',x+Math.cos(i*2.4)*.045*(i%3)/2,.05+(i%3)*.008,z+Math.sin(i*2.4)*.045*(i%3)/2,g,2,.7,.8);o.rotation.y=i}},
   kara:(g,x,z)=>{dish.plate(g,x,z);for(let i=0;i<5;i++)ball(.032,'#b5652a',x+Math.cos(i*1.26)*.045,.04+(i===4?.03:0),z+Math.sin(i*1.26)*.045,g,1.1,.85,1);ball(.02,'#f2d23c',x+.075,.03,z+.02,g,1.3,.8,.7)},
   dashi:(g,x,z)=>{dish.plate(g,x,z,.1,'#7c9aa8');for(let i=0;i<4;i++)box(.034,.045,.08,'#f4cf57',x-.057+i*.038,.042,z,g,.01)},pote:(g,x,z)=>{cyl(.075,.045,.04,'#f4efe4',x,.02,z,g);ball(.055,'#f3e3ae',x,.05,z,g,1,.75,1);[['#6da544',.02],['#e98a4a',-.022]].forEach(([c,d])=>ball(.012,c,x+d,.09,z+.01,g))},
   buri:(g,x,z)=>{dish.plate(g,x,z,.105,'#33506a');for(let i=0;i<5;i++){const o=box(.028,.016,.075,i%2?'#e98a7a':'#f3b3a2',x-.055+i*.028,.034,z,g,.005);o.rotation.z=.5}ball(.022,'#6da544',x+.07,.03,z-.03,g)},kaki:(g,x,z)=>{dish.plate(g,x,z);[-.04,0,.04].forEach((d,i)=>ball(.034,'#c98438',x+d,.04,z+(i%2)*.035-.01,g,1.15,.7,.9));ball(.026,'#8fbf5a',x+.03,.035,z-.05,g,1.5,.7,1)},
   motsu:(g,x,z)=>{cyl(.11,.09,.065,'#33261f',x,.033,z,g);cyl(.098,.098,.01,'#c9743a',x,.066,z,g);for(let i=0;i<6;i++)ball(.02,i%2?'#f0dcb8':'#6da544',x+Math.cos(i)*.055,.072,z+Math.sin(i)*.055,g,1.3,.6,1)},
   cha:(g,x,z)=>{cyl(.07,.04,.06,'#3a5f7a',x,.03,z,g);cyl(.063,.063,.008,'#dfe3b0',x,.06,z,g);ball(.03,'#fffdf6',x,.058,z,g,1,.5,1);ball(.012,'#c8402f',x,.076,z,g)},oni:(g,x,z)=>{dish.plate(g,x,z,.085);const o=put(new T.CylinderGeometry(.055,.055,.035,3),'#c98a3c',x,.045,z,g);o.rotation.set(Math.PI/2-.9,0,0)},ice:(g,x,z)=>{cyl(.05,.025,.045,'#cfe0ea',x,.023,z,g);ball(.042,'#fff6e0',x,.062,z,g)}};
- const yk=(g,x,z,v,t)=>{box(.2,.014,.2,'#6a4b3a',x,.007,z,g,.004);const c={momo:'#c07a3c',negi:['#c07a3c','#8fbf5a'],tsuku:'#a8602c',kawa:'#d9a04a'}[v.k],n=Math.min(6,v.c);for(let i=0;i<n;i++)skewer(g,x-.075+i*.15/Math.max(1,n-1)*(n>1?1:.5),.032,z-.01,t==='tare'&&typeof c==='string'?'#8a4420':c)};
+ const yk=(g,x,z,v,t)=>{box(.2,.014,.2,'#6a4b3a',x,.007,z,g,.004);const c={momo:'#c07a3c',negi:['#c07a3c','#8fbf5a'],tsuku:'#a8602c',kawa:'#d9a04a',suna:'#8a5a52',hatsu:'#94483c',reba:'#6e3a30',bon:'#d8964c',teba:'#c98440',nkt:'#ead9b4',buta:['#d98a6a','#f0d0b0']}[v.k],n=Math.min(6,v.c);for(let i=0;i<n;i++)skewer(g,x-.075+i*.15/Math.max(1,n-1)*(n>1?1:.5),.032,z-.01,t==='tare'&&typeof c==='string'?'#8a4420':c)};
  const val=(l,k)=>l[k]&&l[k].v,put2=(l)=>{clear();const bar=place==='bar';it.position.set(bar?-.9:TX,bar?1.04:.745,bar?-.86:TZ+.05);const slots=bar?[[-.2,.0],[.2,-.02],[-.02,-.13],[.36,-.1],[-.38,-.1]]:[[-.15,.0],[.15,-.02],[0,-.2],[-.29,-.2],[.29,-.2]];let i=0;const at=()=>slots[i++]||slots[4];
   const d=val(l,'drink');if(d){const n=Math.min(4,d.c);if(bar&&n<2)cup(it,d.k,.04,.09,val(l,'temp')==='hot');else for(let k=0;k<n;k++)cup(it,d.k,[-.05,.1,-.33,.34][k],[.18,.18,.0,.0][k],val(l,'temp')==='hot')}
   if(l.otoshi){const[x,z]=at();cyl(.045,.03,.035,'#8a4a34',x,.018,z,it);ball(.03,'#d9c27a',x,.035,z,it,1,.55,1)}

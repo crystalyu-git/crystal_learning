@@ -192,7 +192,7 @@ G.tm=1;drawCk();
  const cp=new T.Group();cp.position.set(1.5,.955,.52);S.add(cp);cyl(.036,.028,.1,'#fff7ea',0,.05,0,cp);cyl(.039,.039,.012,m?.cup.t==='ice'?'#dfeaf0':'#5b3a2c',0,.104,0,cp);cyl(.0345,.031,.045,'#c8643c',0,.052,0,cp);cp.scale.setScalar(1.25);cp.visible=false;pk.visible=m?.route==='parcel';
  const huh=lab(.2,.26,'？','#d8503d','#fff7ea',0,1.8,.05,p.g,.8);huh.visible=false;huh.material.depthTest=false;
  return{on:{gate:0},show:v=>{gd[0].position.x=-.7-.52*v.gate;gd[1].position.x=-.13+.52*v.gate;out.intensity=.7+.8*v.gate},idle:t=>p.tick(t,talkOn()&&$('who').textContent==='店員'),
-  huh:b=>{huh.visible=b;p.mood(b?'puzzled':'smile');dirty=1},who:p.head,deal:(m,log)=>{cp.visible=m.route==='coffee'&&!!log.pay;dirty=1},snow:[-.4,1.4,5,2.6,2.62],
+  huh:b=>{huh.visible=b;p.mood(b?'puzzled':'smile');dirty=1},who:p.head,deal:(m,log)=>{cp.visible=m.route==='coffee'&&log.pay?.v!==undefined;dirty=1},snow:[-.4,1.4,5,2.6,2.62],
   enter:[[.42,1.5,1.75],[.3,1.4,-2]],counter:[[.78,1.47,.42],[2.0,1.22,.42]],middle:[[-.05,1.5,.3],[-.05,1.35,-2]],
   places:[['oni','御飯糰',[.42,1.3,-1.8]],['bento','便當',[1.7,1.3,-1.8]],['drink','飲料櫃',[-1.35,1.25,-1.55]],['copy','影印機',[-1.95,1.2,-1.1]],['news','報紙',[-2.1,.85,.02]],['mag','雜誌',[-1.26,.62,1.85]],['ice','冰淇淋',[1.66,.8,1.85]]],
   near:{oni:[[.35,1.4,-.65],[.42,1.1,-2.1]],bento:[[1.3,1.4,-.75],[1.7,1.1,-2.1]],drink:[[-1.1,1.4,-.35],[-1.38,1.2,-2]],copy:[[-.8,1.45,-.85],[-2.1,.98,-1.1]],news:[[-1.2,1.3,.05],[-2.25,.8,.02]],mag:[[-1.15,1.25,.9],[-1.26,.6,2.0]],ice:[[1.0,1.55,1.3],[1.64,.72,1.95]]}}}

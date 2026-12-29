@@ -37,7 +37,10 @@ const typing=o=>{$('typ').hidden=!o};
 // 正在收音時要做別的事：先關麥克風。iPhone 要等一下才放得出聲音
 const rest=()=>{if(state!=='hear')return 0;earN++;Follow.rest();state='turn';armed=1;ready();return 1},after=f=>()=>{const r=run;rest()&&Follow.ios?setTimeout(()=>{if(r===run)f()},Follow.gap):f()};
 const ready=()=>{const b=B.querySelector('.main');if(b){b.textContent='開口說';b.classList.remove('live');b.onclick=()=>talk()}};
-const ears=()=>[...(Follow.canHear?[btn('開口說',()=>talk(),'main')]:[]),btn('打字',()=>{rest();typing($('typ').hidden);if(!$('typ').hidden)$('typT').focus()})];
+const ears=()=>[...(Follow.canHear?[btn('開口說',()=>talk(),'main')]:[]),btn('打字',()=>{rest();typing($('typ').hidden);if(!$('typ').hidden)$('typT').focus()}),...(D.menu&&step()?.menu?[btn('菜單',carte)]:[])];
+// 店裡的菜單：點餐的步驟才有，點菜名聽發音
+function carte(){rest();hush();sheet('p',`<h2>菜單</h2><div class="carte">${D.menu.list.map(([t,l])=>`<h3>${t}</h3>${l.map(x=>`<button type="button" lang="ja" data-j="${esc(x[0])}"><b>${ruby(x[0])}</b><span>${x[2]}</span><small lang="zh-Hant">${esc(x[1])}</small></button>`).join('')}`).join('')}<p>${D.menu.note}</p></div>`);
+ $('veil').querySelectorAll('.carte button').forEach(b=>b.onclick=()=>{au.defaultPlaybackRate=au.playbackRate=1;speak(b.dataset.j)})}
 function turn(html,wait){rest();state='turn';armed=!wait&&Follow.canHear;panel(html||(step().open?.(m)??''),ears());if(!Follow.canHear)typing(1)}
 // 店員講完就自動收音（a=1），不用按。連續兩次沒聲音就停下來等你按
 function talk(a){if(state!=='turn')return;if(!a){hush();quietN=0}armed=0;state='hear';const r=run,k=++earN,live=()=>r===run&&k===earN;typing(0);let got=0;
@@ -72,7 +75,7 @@ function next(reply){const s=step();if(s.find){if(reply[0])tell(reply);return fi
  at++;skip();
  if(at>=order.length){state='end';panel('',[]);$('me').hidden=true;return quiet(leave)}
  begin(reply)}
-function begin(reply){hintN=0;view.deal?.(m,log);part=null;typing(0);rec(step());tell(join(reply,step().q(m,log)));turn()}
+function begin(reply){hintN=0;part=null;typing(0);rec(step());view.deal?.(m,log);tell(join(reply,step().q(m,log)));turn()}
 const pins=()=>{const l=through(m).log;$('pins').innerHTML=order.filter((s,i)=>i<=at||!s.when||s.when(m,{...l,...log})).map((_,i)=>`<i class="${i<at?'on':''}"></i>`).join('')};
 
 /* ── 照店員說的去找 ── */
@@ -102,7 +105,7 @@ function lobby(keep){run++;earN++;Follow.rest();armed=0;state='';hush();cap(0);c
  if(!keep||!m){route=[...D.routes].sort((a,b)=>times(a.id)-times(b.id))[0].id;m=D.mission(times(route),route)}
  const R0=D.routes.find(x=>x.id===route),plan=through({...m,twist:''}).steps,all=D.steps.filter(s=>!s.on||s.on.includes(route)),may=all.filter(s=>s.when&&!s.twist&&!plan.includes(s)),odd=all.filter(s=>s.twist);
  page.hidden=false;page.innerHTML=`<div>${TOP()}<h1>${D.name}</h1><div class="routes" role="group" aria-label="這次要做什麼">${D.routes.map(x=>`<button type="button" data-r="${x.id}" aria-pressed="${x.id===route}">${x.name}</button>`).join('')}</div><p class="sub">${R0.intro}</p><section class="want"><b>這次的清單</b><ul>${wants()}</ul></section><p class="sub">先練下面的句子，點句子聽發音，點麥克風跟讀。進店後看不到這張表，清單隨時可以看。${Follow.canHear?'店員講完會自動收音，直接開口就好。':''}</p>
-<h2>對話順序</h2><ol class="sop">${plan.map(item).join('')}</ol><h2>聽不懂的時候</h2><p class="sub">隨時可以說，不扣分。</p><div class="sop no">${SOS.map(x=>line(x)).join('')}</div>
+<h2>對話順序</h2><ol class="sop">${plan.map(item).join('')}</ol>${D.menu?`<details class="menu"><summary>店裡的菜單</summary><p class="sub">${D.menu.note}點餐時也可以按「菜單」翻開。</p>${D.menu.list.map(([t,l])=>`<h3>${t}</h3>${l.map(x=>line([x[0],x[1],x[2]])).join('')}`).join('')}</details>`:''}<h2>聽不懂的時候</h2><p class="sub">隨時可以說，不扣分。</p><div class="sop no">${SOS.map(x=>line(x)).join('')}</div>
 ${may.length?`<h2>看你怎麼回答，可能多問的</h2><ul class="sop no">${may.map(item).join('')}</ul>`:''}<h2>突發狀況</h2><p class="sub">同一件事做第二次開始會遇到，一次最多一種。</p><ul class="sop no">${odd.map(item).join('')}</ul><p class="sub">語音：VOICEVOX:${D.credit}</p>
 <div class="enter"><button type="button" class="main">進去</button></div></div>`;wire();page.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{route=b.dataset.r;m=D.mission(times(route),route);lobby(1);page.querySelector(`[data-r="${route}"]`).focus()});page.querySelector('.enter .main').onclick=open}
 function open(){hush();Follow.warm();const r=++run;at=0;log={};part=null;quietN=0;order=lineUp(m);pins();enter(D.id,1);setTimeout(()=>{if(r===run)page.hidden=true},still?0:430)}
@@ -132,7 +135,7 @@ function boot(){D=SIMS.find(d=>d.id===location.hash.slice(1))||SIMS[0];document.
  ['hear','follow','book'].forEach(i=>$(i).addEventListener('click',rest,{capture:true}));document.addEventListener('visibilitychange',()=>{if(document.hidden)rest()})}
 // 錄音用：[台詞, 誰說的]，每一種清單都跑過
 function lines(d){const o=new Map(),keep=[D,m];D=d;const a=(x,w)=>x&&x[0]&&x[0].split('^').forEach(t=>o.set(t.trim(),w));
- [LOST[0],LOST[1],OFF,MUTE,AGAIN,SLOW,EASY,EH].forEach(x=>a(x,'staff'));SOS.forEach(x=>a(x,'me'));a(d.mumble,'me');
+ [LOST[0],LOST[1],OFF,MUTE,AGAIN,SLOW,EASY,EH].forEach(x=>a(x,'staff'));SOS.forEach(x=>a(x,'me'));a(d.mumble,'me');d.menu?.list.forEach(([,l])=>l.forEach(x=>a(x,'me')));d.extra?.().forEach(x=>a([x],'staff'));
  for(let i=0;i<6000;i++){const c=d.mission(i%4,d.routes[i%d.routes.length].id),{steps,log:l}=through(c);steps.forEach(s=>{a(s.q(c,l),'staff');a(s.easy(c,l),'staff');a(s.ok(l[s.id].v,c,l),'staff');a(s.best(c,l),'me')})}
  // 對話表的句子、追問的話、清單以外的回答
  const c={...d.mission(0,d.routes[0].id),...d.demo},l=d.demoLog;d.steps.forEach(s=>{a(s.q(c,l),'staff');a(s.easy(c,l),'staff');s.sop.forEach(x=>a(x,'me'));for(const t of d.probe){const x=s.read(norm(t),null,l,c);a(x?.ask,'staff');if(x&&'v'in x)a(s.ok(x.v,c,l),'staff')}});[D,m]=keep;return[...o]}
