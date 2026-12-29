@@ -11900,6 +11900,7 @@ const SIM_TALKS = [
   { id: 'konbini-guest', art: 'artSimKonbini', name: '你是客人', place: '便利商店' },
   { id: 'izakaya-guest', art: 'artSimIzakaya', name: '你是客人', place: '居酒屋' },
   { id: 'cafe-guest', art: 'artSimCafe', name: '你是客人', place: '星巴克' },
+  { id: 'restaurant-guest', art: 'artSimRestaurant', name: '你是客人', place: '餐廳' },
 ];
 
 function simCardHtml(p) {

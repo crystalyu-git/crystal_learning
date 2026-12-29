@@ -61,21 +61,24 @@ function hearAs(s,t){const n=norm(t);if(s.first){const r=s.read(n,part,log,m);if
  // 拿掉這一步會用到的字，還剩一大串，就是說了別的事
  const rest=n.replace(s.words,'').replace(FILL,''),r=rest.length>6&&rest.length>n.length*.45?null:s.read(n,part,log,m);
  if(r&&!r.weak)return r;return order.some(x=>x!==s&&x.own.test(n))?{off:1}:r}
-function judge(t){rest();quietN=0;const s=step(),L=rec(s),r=hearAs(s,t),heard=`<p>聽到的是「<span lang="ja">${esc(t)}</span>」</p>`,q=s.q(m,log);
+function judge(t){rest();quietN=0;window.LIVE=performance.now()+9e4; // 一直用說的、沒碰螢幕，人物也要繼續動
+ const s=step(),L=rec(s),r=hearAs(s,t),heard=`<p>聽到的是「<span lang="ja">${esc(t)}</span>」</p>`,q=s.q(m,log);
  if(!r||r.off||r.amb){L.bad++;nod(0);const more=r?.amb?'<p>「はい、大丈夫です」可以是要，也可以是不要，所以店員再問一次。</p>':L.bad>1?'<p>卡住的話按右上角的「提示」。</p>':'';
   tell(r?.amb?join(EH,s.easy(m,log)):r?.off?join(OFF,s.easy(m,log)):L.bad>1?join(LOST[1],s.easy(m,log)):LOST[0]);return turn(heard+more)}
  if(r.sos){nod(1);tell(r.sos==='again'?join(AGAIN,q):r.sos==='slow'?join(SLOW,q):join(EASY,s.easy(m,log)),D.who,r.sos==='slow'?.75:1);return turn(heard)}
  if(r.ask){part=r.part||part;nod(1);tell(r.ask);L.said=t;return turn(heard)}
  part=null;L.said=t;L.v=r.v;const w=wantOf(s),ok=w===undefined||same(w,r.v);nod(1);if(!Follow.web)FX.sfx(ok?'ok':'soft'); // iPhone 上會跟店員的聲音搶音量，看點頭和「聽到了」就好
  
- if(!ok){state='choose';L.bad++;tell(s.ok(r.v,m,log));return panel(`${heard}<p>店員聽成：${s.heard(r.v)}。你的清單是：${zhOf(s)}。</p>`,[btn('重說一次',()=>{L.v=undefined;tell(q);turn()},'main'),btn('就這樣吧',()=>{L.off=1;next(['',''])})])}
- L.off=0;next(s.ok(r.v,m,log))}
+ if(!ok){state='choose';L.bad++;tell(s.ok(r.v,m,log));return panel(`${heard}<p>店員聽成：${s.heard(r.v)}。你的清單是：${zhOf(s)}。</p>`,[btn('重說一次',()=>{L.v=undefined;tell(q);turn()},'main'),btn('就這樣吧',()=>{L.off=1;view.act?.(s.id,L.v,m,log);next(['',''])})])}
+ L.off=0;view.act?.(s.id,r.v,m,log);next(s.ok(r.v,m,log))}
 const skip=()=>{while(order[at]?.when&&!order[at].when(m,log))order.splice(at,1);pins()};
 function next(reply){const s=step();if(s.find){if(reply[0])tell(reply);return find(s.find(rec(s).v))}
  at++;skip();
  if(at>=order.length){state='end';panel('',[]);$('me').hidden=true;return quiet(leave)}
  begin(reply)}
-function begin(reply){hintN=0;part=null;typing(0);rec(step());view.deal?.(m,log);tell(join(reply,step().q(m,log)));turn()}
+// view.serve：店員要先去拿東西的話回傳 { say 畫面上的字, play(完成後呼叫), skip() }；view.cue：店員問這一句時的動作；view.act：聽懂後的反應
+function begin(reply){hintN=0;part=null;typing(0);const id=step().id;rec(step());const r=run,go=view.serve?.(m,log,id),ask=x=>{view.deal?.(m,log);view.cue?.(id,m,log);tell(join(x||['',''],step().q(m,log)));turn()};if(!go)return ask(reply);
+ state='serve';const end=()=>{if(r===run&&state==='serve'){state='';ask()}};panel(`<p>${go.say}</p>`,[btn('不等了，直接繼續',()=>{if(state!=='serve')return;hush();go.skip();end()})]);if(reply[0])tell(reply);quiet(()=>{if(state==='serve')go.play(end)},r)}
 const pins=()=>{const l=through(m).log;$('pins').innerHTML=order.filter((s,i)=>i<=at||!s.when||s.when(m,{...l,...log})).map((_,i)=>`<i class="${i<at?'on':''}"></i>`).join('')};
 
 /* ── 照店員說的去找 ── */

@@ -7,7 +7,7 @@
 #typ{margin-top:10px;font-size:14px}#typ div{display:flex;gap:8px;margin-top:4px}
 #typ input{flex:1;min-width:0;font:inherit;font-size:16px;padding:0 12px;border:1px solid #8d829f;border-radius:12px;background:#fff;color:inherit}
 #typ button{background:#2c2548;color:#fff}
-#pins{margin:4px 0 0!important}#pins{width:max-content;padding:5px 7px;border-radius:9px;background:#1f173a99}#pins i{width:13px;height:7px;background:#fff7ea59}#pins .on{background:#ffd35c}
+#pins{margin:4px 0 0!important}#pins{width:max-content;max-width:calc(100vw - 172px);padding:5px 7px;border-radius:9px;background:#1f173a99}#pins i{flex:0 1 13px;min-width:0;width:13px;height:7px;background:#fff7ea59}#pins .on{background:#ffd35c}
 #foot:has(#me:not([hidden])) #bar{margin-top:8px}
 /* 對話表和結果：整頁的紙 */
 #page{position:fixed;inset:0;overflow-y:auto;overscroll-behavior:contain;background:#fff7ea;color:#2c2548;z-index:3;touch-action:pan-y}

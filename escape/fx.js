@@ -37,7 +37,7 @@ function snow(){flakes=null;const w=Rm.snow;if(!w||still)return;const n=70,g=new
  flakes=t=>{d.forEach((q,i)=>{a[i*3]=w[0]+(q[0]-.5)*w[2]+Math.sin(t*.8+q[3])*.02;a[i*3+1]=w[1]+w[3]/2-((q[1]+t*q[2])%1)*w[3];a[i*3+2]=w[4]});g.attributes.position.needsUpdate=true};flakes(0)}
 // 每一格呼叫：回傳 [要不要重畫, 影子要不要重算]
 function frame(now){let mv=0;const l=runs;runs=[];l.forEach(r=>{const t=Math.min(1,(now-r.t)/r.ms);r.f(t);mv=1;if(t<1)runs.push(r)});
- let amb=0;if(!still&&S&&veil.hidden&&now-lastAmb>40&&now-touched<9e4){lastAmb=now;amb=1;flakes?.(now/1000)}return[mv||amb,mv]}
+ let amb=0;if(!still&&S&&veil.hidden&&now-lastAmb>40&&(now-touched<9e4||now<(window.LIVE||0))){lastAmb=now;amb=1;flakes?.(now/1000)}return[mv||amb,mv]}
 // 白點閃兩下：還沒看過的地方；都看過了就全部
 let pk=0;function peek(){const id=++pk,l=spots.filter(([,,k])=>!G.seen[k]),b=(l.length?l:spots).map(x=>x[0]);[0,1100,1600,2700].forEach((t,i)=>setTimeout(()=>{if(id===pk)b.forEach(e=>e.classList.toggle('peek',!(i%2)))},t))}
 /* ── 旁白 ──
