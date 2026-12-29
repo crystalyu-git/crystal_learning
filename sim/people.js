@@ -11,7 +11,7 @@ function person(o){
  cyl(.042,.05,.12,sk,0,1.355,0,g);
  [-1,1].forEach(s=>{const c=box(.075,.03,.014,wh,s*.036,1.305,.078,g,.005);c.rotation.set(-.55,0,s*-.75);
   limb([s*.143,1.232,0],[s*.215,1.03,.03],.05,.041,tp,g);limb([s*.215,1.03,.03],[s*.18,.995,.15],.041,.036,tp,g);limb([s*.18,.995,.15],[s*.14,.985,.22],.028,.025,sk,g);ball(.032,sk,s*.125,.982,.243,g,1,.62,1.15)});
- {const b=box(.075,.04,.008,wh,-.09,1.17,.118,g,.004);b.rotation.x=-.05;const l=pic(.066,.032,tex(264,128,(c)=>{c.fillStyle='#fdfbf4';c.fillRect(0,0,264,128);c.fillStyle='#33404a';c.font='700 74px '+F;c.textAlign='center';c.textBaseline='middle';c.fillText(o.badge,132,68)}),-.09,1.17,.1235,g);l.rotation.x=-.05}
+ if(o.badge){const b=box(.075,.04,.008,wh,-.09,1.17,.118,g,.004);b.rotation.x=-.05;const l=pic(.066,.032,tex(264,128,(c)=>{c.fillStyle='#fdfbf4';c.fillRect(0,0,264,128);c.fillStyle='#33404a';c.font='700 74px '+F;c.textAlign='center';c.textBaseline='middle';c.fillText(o.badge,132,68)}),-.09,1.17,.1235,g);l.rotation.x=-.05}
  // 頭
  head.position.set(0,1.372,.008);g.add(head);const Y=.125,R=.128;
  // 往下巴慢慢收窄；臉的那片曲面用同一個形狀

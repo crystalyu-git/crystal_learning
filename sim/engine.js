@@ -1,5 +1,5 @@
 /* 日文模擬對話：先看對話表，再進店用說的。畫面、聲音、書籤沿用 escape/engine.js，聽你說話用 follow.js。
-   一個主題一個檔（sim/konbini-guest.js），用 SIMS.push 登記。對方照劇本判斷：
+   一個主題一個檔（sim/konbini-guest.js、sim/izakaya-guest.js），用 SIMS.push 登記。對方照劇本判斷：
    step.read(字, 前一次留下的部分, 紀錄, 清單) 回 {v 聽懂的意思}、{ask 要追問的話, part}、{amb 兩種意思都可能} 或 null（聽不懂）。
    以後要接 AI，換掉 hearAs 就好，回傳的格式一樣 */
 const SIMS=[],pickOf=a=>a[rnd(a.length)];
@@ -110,7 +110,7 @@ function start(){const r=run;hud();view.on.gate=on.gate=1;FX.sfx('door');v.gate=
 
 /* ── 結果 ── */
 const good=(s,L)=>!L.bad&&!L.hint;
-function leave(){if(state!=='end')return;const r=run;on.gate=1;FX.sfx('door');walk({...aim([.42,1.5,1.2],[.42,1.4,3])},still?0:1500,()=>{if(r===run)result()})}
+function leave(){if(state!=='end')return;const r=run;on.gate=1;FX.sfx('door');walk({...aim(...(view.exit||[[.42,1.5,1.2],[.42,1.4,3]]))},still?0:1500,()=>{if(r===run)result()})}
 function result(){run++;state='';armed=0;hush();cap(0);const done=order.map(s=>[s,rec(s)]),n=done.filter(([s,L])=>good(s,L)).length,bad=done.filter(([s,L])=>!good(s,L));
  try{localStorage.setItem(key(),JSON.stringify({plays:(stats().plays||0)+1,r:{...Object.fromEntries(D.routes.map(x=>[x.id,times(x.id)])),[route]:times(route)+1},ok:n,all:done.length,best:Math.max(stats().best||0,Math.round(n/done.length*100)),at:Date.now()}))}catch{}
  const why=(s,L)=>good(s,L)?'一次就說對':L.off?'跟清單不一樣':L.hint>1?'看了整句':L.bad?`第 ${L.bad+1} 次說對`:'看了中文提示';

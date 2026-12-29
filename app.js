@@ -11898,6 +11898,7 @@ const ESCAPE_ROOMS = [
 // 模擬對話（sim.html）。id 要跟 sim/ 裡的 SIMS 一樣
 const SIM_TALKS = [
   { id: 'konbini-guest', art: 'artSimKonbini', name: '你是客人', place: '便利商店' },
+  { id: 'izakaya-guest', art: 'artSimIzakaya', name: '你是客人', place: '居酒屋' },
 ];
 
 function simCardHtml(p) {
