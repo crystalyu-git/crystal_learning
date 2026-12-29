@@ -39,5 +39,10 @@
 .carte{text-align:left}.carte h3{margin:16px 0 2px;font-size:16px;color:#a83222}.carte p{margin:14px 0 0;font-size:14px;line-height:1.7;color:#5b5075}
 .carte button{display:grid;grid-template-columns:1fr auto;column-gap:12px;align-items:end;width:100%;min-height:48px;padding:6px 8px;text-align:left;background:none;border-radius:10px;border-bottom:1px solid #2c25481f;color:inherit}
 .carte b{font-size:18px;line-height:1.75}.carte span{font-size:16px;line-height:1.9}.carte small{grid-column:1/-1;font-size:14px;color:#5b5075}.carte button:active{background:#efe3cf}
-.menu{margin:26px 0 0}.menu summary{min-height:48px;padding:10px 16px;border-radius:13px;background:#efe3cf;font-size:17px;font-weight:700;cursor:pointer}.menu .sub{margin-top:10px!important}.menu h3{margin:18px 0 2px;font-size:16px;color:#a83222}
+#card{display:block;width:100%;margin:12px 0 4px;padding:14px 18px;text-align:left;border-radius:14px;background:#2b6b40;color:#fff}#card b,#card span{display:block}#card b{font-size:19px;line-height:1.5}#card span{font-size:15px;line-height:1.6}
+#page .back{background:none}#page .note{margin-top:20px}#page .count{margin-top:12px}
+.ln .go{line-break:strict}
+.again{display:block;width:100%;min-height:84px;margin:10px 0 18px;border-radius:16px;background:#ffe58a;font-size:20px;font-weight:700}
+.opts{display:grid;gap:10px}.opts button{min-height:56px;padding:8px 18px;border-radius:13px;background:#efe3cf;font-size:18px;text-align:left}.opts button:disabled{cursor:default;opacity:1}#page .opts .yes{background:#2b6b40;color:#fff}#page .opts .no{background:#a83222;color:#fff}
+.ans{min-height:120px;padding:14px 4px 0;font-size:16px;line-height:1.7}.ans .j{font-size:24px;line-height:2}.enter[hidden]{display:none}
 header nav button{white-space:nowrap}
