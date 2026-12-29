@@ -94,7 +94,13 @@ const bestOf=s=>s.best(m,log);
 function hint(){rest();quietN=0;if(state==='find'){spots.forEach(([b,,k])=>b.classList.toggle('peek',k===D.spot(goal)));setTimeout(()=>spots.forEach(([b])=>b.classList.remove('peek')),2500);const x=step().ok(goal,m,log);T.innerHTML=`<p>${esc(x[1])}</p>`;return}
  if(state!=='turn')return;const s=step(),L=rec(s),b=bestOf(s);hintN++;if(hintN===1){L.hint=Math.max(L.hint,1);return turn(`<p>店員說：${esc(s.q(m,log)[1])}</p><p>你要說的是：${esc(zhOf(s))}</p>`)}
  L.hint=2;turn(`<p class="j" lang="ja">${ruby(b[0])}</p><p>${esc(b[1])}</p>`);B.append(btn('聽這句',after(()=>{hush();au.defaultPlaybackRate=au.playbackRate=1;speak(b[0])})),btn('就說這句',after(()=>{if(state==='turn')judge(plain(b[0]).replace(/\^/g,''))})));speak(b[0])}
-const wants=()=>through({...m,twist:''}).steps.filter(s=>!s.quiet&&s.id!=='bye').map(s=>`<li>${s.wantZh(m,log)}</li>`).join('');
+// 這次的清單：[步驟, 中文, 要說的日文]
+const wants=()=>{const{steps,log:l}=through({...m,twist:''});return steps.filter(s=>!s.quiet&&s.id!=='bye').map(s=>[s,s.wantZh(m,l),s.best(m,l)])};
+const SPK='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor"/><path class="w1" d="M15.5 9.2a4 4 0 0 1 0 5.6"/><path class="w2" d="M18.2 6.6a7.6 7.6 0 0 1 0 10.8"/></svg>';
+const wantRow=([,z,b])=>`<li><button type="button" class="go" data-j="${esc(b[0])}">${SPK}<span><b>${z}</b><span class="j" lang="ja">${ruby(b[0])}</span></span></button><button type="button" class="mk" data-f="${esc(b[0])}" data-z="${esc(b[1])}" aria-label="跟讀這句">${MIC}</button></li>`;
+// 店裡看的清單：先只有中文，點了才出現日文並發音。正在說的那一句看了日文，算看過提示
+function wantSheet(){sheet('p',`<h2>這次的清單</h2><p class="wtip">想不起來就點一下，會出現日文和發音。</p><ul class="wl shop">${wants().map(([s,z,b])=>{const i=order.indexOf(s),c=i>=0&&i<at?'done':i===at?'cur':'';return`<li class="${c}"><button type="button" class="go" data-s="${s.id}" data-j="${esc(b[0])}">${SPK}<span><b>${z}${c?`<em>${c==='done'?'說過了':'現在'}</em>`:''}</b><span class="j" lang="ja" hidden>${ruby(b[0])}</span></span></button></li>`}).join('')}</ul>`);
+ const l=$('veil').querySelectorAll('.wl .go');l.forEach(b=>b.onclick=()=>{l.forEach(x=>x.classList.toggle('now',x===b));b.querySelector('.j').hidden=false;if(state==='turn'&&b.dataset.s===step()?.id)rec(step()).hint=2;au.defaultPlaybackRate=au.playbackRate=1;speak(b.dataset.j)});$('veil').querySelector('.cur')?.scrollIntoView({block:'nearest'})}
 
 /* ── 對話表 ── */
 const MIC=$('follow').innerHTML,page=$('page');
@@ -107,7 +113,7 @@ const times=k=>{const s=stats();return s.r?.[k]??(k===D.routes[0].id?s.plays||0:
 function lobby(keep){run++;earN++;Follow.rest();armed=0;state='';hush();cap(0);close();typing(0);$('me').hidden=true;log={};
  if(!keep||!m){route=[...D.routes].sort((a,b)=>times(a.id)-times(b.id))[0].id;m=D.mission(times(route),route)}
  const R0=D.routes.find(x=>x.id===route),plan=through({...m,twist:''}).steps,all=D.steps.filter(s=>!s.on||s.on.includes(route)),may=all.filter(s=>s.when&&!s.twist&&!plan.includes(s)),odd=all.filter(s=>s.twist);
- page.hidden=false;page.innerHTML=`<div>${TOP()}<h1>${D.name}</h1>${D.menu?`<button type="button" id="card"><b>先看菜單，學菜名</b><span>${dishes().length} 樣，可以聽、跟讀，還有聽力練習</span></button>`:''}<div class="routes" role="group" aria-label="這次要做什麼">${D.routes.map(x=>`<button type="button" data-r="${x.id}" aria-pressed="${x.id===route}">${x.name}</button>`).join('')}</div><p class="sub">${R0.intro}</p><section class="want"><b>這次的清單</b><ul>${wants()}</ul></section><p class="sub">先練下面的句子，點句子聽發音，點麥克風跟讀。進店後看不到這張表，清單隨時可以看。${Follow.canHear?'店員講完會自動收音，直接開口就好。':''}</p>
+ page.hidden=false;page.innerHTML=`<div>${TOP()}<h1>${D.name}</h1>${D.menu?`<button type="button" id="card"><b>先看菜單，學菜名</b><span>${dishes().length} 樣，可以聽、跟讀，還有聽力練習</span></button>`:''}<div class="routes" role="group" aria-label="這次要做什麼">${D.routes.map(x=>`<button type="button" data-r="${x.id}" aria-pressed="${x.id===route}">${x.name}</button>`).join('')}</div><p class="sub">${R0.intro}</p><section class="want"><h2>這次的清單</h2><p>點一下聽發音，點麥克風跟讀。</p><ul class="wl">${wants().map(wantRow).join('')}</ul></section><p class="sub">進店後按「清單」還能再看，日文要點了才會出現。下面是每一步的其他說法。${Follow.canHear?'店員講完會自動收音，直接開口就好。':''}</p>
 <h2>對話順序</h2><ol class="sop">${plan.map(item).join('')}</ol><h2>聽不懂的時候</h2><p class="sub">隨時可以說，不扣分。</p><div class="sop no">${SOS.map(x=>line(x)).join('')}</div>
 ${may.length?`<h2>看你怎麼回答，可能多問的</h2><ul class="sop no">${may.map(item).join('')}</ul>`:''}<h2>突發狀況</h2><p class="sub">同一件事做第二次開始會遇到，一次最多一種。</p><ul class="sop no">${odd.map(item).join('')}</ul><p class="sub">語音：VOICEVOX:${D.credit}</p>
 <div class="enter"><button type="button" class="main">進去</button></div></div>`;wire();page.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{route=b.dataset.r;m=D.mission(times(route),route);lobby(1);page.querySelector(`[data-r="${route}"]`).focus()});page.querySelector('.enter .main').onclick=open;if(D.menu)$('card').onclick=()=>card()}
@@ -147,7 +153,7 @@ const mk=b=>({kind:'line',w:bare(b[0]),r:kana(b[0]),m:b[1]});
 function boot(){D=SIMS.find(d=>d.id===location.hash.slice(1))||SIMS[0];document.title=`${D.name}｜日文模擬對話`;
  SIMS.forEach(d=>ROOMS.push({sim:1,id:d.id,title:d.name,key:'sim_tmp',voice:d.voice,fresh:()=>({got:[],bag:[],done:{},notes:{},seen:{},words:{},hints:0,t:0}),
   build(){view=d.scene(m);const o={...view.on};return{on:o,v:{...o},show(){view.show(v)},idle:view.idle,snow:view.snow,places:view.places,NEAR:{},HOME:view.enter[0],TIPS:[],act:Object.fromEntries(view.places.map(([k])=>[k,()=>reach(k)])),move:{},slots:()=>[],start,look:[aim(...view.enter).yaw,aim(...view.enter).yaw],allVoice:()=>[]}}}));
- $('home').hidden=!HOMEPAGE;$('rooms').onclick=()=>lobby(1);$('help').onclick=hint;$('book').onclick=()=>sheet('p',`<h2>這次的清單</h2><div class="want"><ul>${wants()}</ul></div>`);
+ $('home').hidden=!HOMEPAGE;$('rooms').onclick=()=>lobby(1);$('help').onclick=hint;$('book').onclick=wantSheet;
  loadVoice(D.voice);size();tick();lobby();setInterval(listenNow,120);
  // 重聽、跟讀、看清單、切出去：先停止收音，回來再自動開
  ['hear','follow','book'].forEach(i=>$(i).addEventListener('click',rest,{capture:true}));document.addEventListener('visibilitychange',()=>{if(document.hidden)rest()})}

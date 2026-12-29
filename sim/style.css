@@ -15,7 +15,14 @@
 #page .top{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin-left:-4px;padding:0 4px;color:inherit;font-size:15px;font-weight:700;text-decoration:none}
 #page h1{display:block;text-shadow:none;font-size:28px;margin:6px 0 4px;pointer-events:auto}#page h2{font-size:19px;line-height:1.5;margin:28px 0 4px}#page p{margin:0}
 #page .sub{font-size:15px;line-height:1.7;color:#5b5075}
-.want{margin:16px 0 0;padding:14px 18px;background:#ffe58a;border-radius:4px 4px 16px 4px}.want b{font-size:16px}.want ul,#veil .want ul{margin:4px 0 0;padding-left:1.2em;font-size:16px;line-height:1.8}
+.want{margin:16px 0 0;padding:16px 8px 8px 16px;background:#ffe58a;border-radius:4px 4px 16px 4px}#page .want h2{margin:0;font-size:19px}#page .want>p{font-size:15px;line-height:1.6;color:#5a4a1e}
+.wl,#veil .wl{list-style:none;margin:6px 0 0;padding:0}.wl li{display:flex;align-items:center;gap:4px;border-top:1px solid #2c25481f}
+.wl .go{flex:1;min-width:0;display:flex;align-items:center;gap:12px;min-height:60px;padding:8px 8px 8px 6px;text-align:left;background:none;border-radius:12px;color:inherit}.wl svg{flex:none}.wl .go>svg{color:#a83222}
+.wl .go>span{min-width:0}.wl b,.wl .j{display:block}.wl b{font-size:15px;font-weight:700;line-height:1.5}.wl .j{font-size:19px;line-height:1.9;line-break:strict;text-wrap:balance;word-break:auto-phrase}.wl .j[hidden]{display:none}
+.wl .go:hover{background:#fff3}.wl .now,.wl .now:hover{background:#fff7ea}.wl .mk{flex:none;width:46px;height:46px}
+.wl .now .w1,.wl .now .w2{animation:ear 1s ease-in-out 2}.wl .now .w2{animation-delay:.15s}
+.shop b{font-size:17px}.shop em{display:inline-block;margin-left:8px;padding:0 8px;border-radius:99px;font-size:13px;font-style:normal;line-height:1.7;background:#2b6b40;color:#fff}.shop .done em{background:none;color:#5b5075}.shop .done b{color:#5b5075}.shop .now,.shop .now:hover{background:#efe3cf}#veil .wtip{font-size:15px;line-height:1.6;color:#5b5075}
+@media (prefers-reduced-motion:reduce){.wl .now path{animation:none}}
 #page .want+.sub{margin-top:10px}
 .sop{list-style:none;margin:0;padding:0;counter-reset:s}.sop>li{counter-increment:s;padding:18px 0 14px;border-bottom:1px solid #2c254826}.sop>li:last-child{border:0}
 .sop h3{margin:0 0 6px;font-size:16px;line-height:1.5}.sop h3::before{content:counter(s) ". "}.sop.no h3::before{content:none}
