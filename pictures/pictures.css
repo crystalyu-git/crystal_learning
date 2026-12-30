@@ -1,4 +1,4 @@
-/* 看圖學日文：知識庫最上面的類別卡片（.pics）和全螢幕的學習畫面（.pic）。顏色都從主題的文字色、背景色、主色算出來，淺色主題也能用 */
+/* 看圖學日文：知識庫最上面（.pics）、全部類別（.pica）和全螢幕的學習畫面（.pic）。顏色都從主題的文字色、背景色、主色算出來，淺色主題也能用 */
 .pics, .pic {
   --p-face: color-mix(in srgb, var(--text-primary) 8%, var(--bg-primary));
   --p-line: color-mix(in srgb, var(--text-primary) 20%, var(--bg-primary));
@@ -7,26 +7,53 @@
 }
 .pics { margin: 0.75rem 0 1.5rem; }
 .pics[hidden], .pics [hidden], .pic [hidden] { display: none !important; }
-.pics-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
-.pics-head h2 { font-size: 1.25rem; line-height: 1.4; color: var(--text-primary); }
-.pics-head p { font-size: 0.9rem; color: var(--p-soft); }
-.pics-arrows { display: flex; gap: 10px; }
-.pics-row { display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; padding: 3px; margin: -3px; scroll-padding: 3px; }
-.pics-row::-webkit-scrollbar, .pic-track::-webkit-scrollbar, .pic-thumbs::-webkit-scrollbar, .pic-cats::-webkit-scrollbar { display: none; }
-.pics-card { position: relative; flex: none; width: min(318px, 82%); scroll-snap-align: start; border: 0; padding: 0; border-radius: 18px; overflow: hidden; background: var(--p-face); color: var(--text-primary); font: inherit; text-align: left; cursor: pointer; }
-.pics-card svg { display: block; width: 100%; aspect-ratio: 318 / 200; }
-.pics-pin { position: absolute; top: 12px; right: 12px; display: flex; align-items: center; gap: 5px; padding: 6px 12px 6px 9px; border-radius: 16px; background: #ffd166; color: #2b2000; font-size: 0.85rem; font-weight: 700; line-height: 1.3; }
-.pics-pin svg { width: 16px; height: 16px; aspect-ratio: auto; }
-.pics-info { display: block; padding: 12px 16px 16px; }
-.pics-name { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
-.pics-name b { font-size: 1.2rem; }
-.pics-name small { font-size: 0.85rem; color: var(--p-soft); }
+.pics h2 { font-size: 1.25rem; line-height: 1.4; margin-bottom: 10px; color: var(--text-primary); }
+.pics-home { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pics-go, .pics-link { border: 0; padding: 0; border-radius: 16px; overflow: hidden; background: var(--p-face); color: var(--text-primary); font: inherit; text-align: left; cursor: pointer; }
+.pics-go { grid-column: 1 / -1; display: flex; }
+.pics-cover { flex: 0 0 42%; max-width: 210px; position: relative; min-height: 118px; }
+.pics-cover svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pics-info { flex: 1; min-width: 0; align-self: center; padding: 14px 16px; }
+.pics-home small { display: block; font-size: 0.85rem; line-height: 1.5; color: var(--p-soft); }
+.pics-home b { display: block; font-size: 1.05rem; line-height: 1.4; }
+.pics-go b { font-size: 1.2rem; }
+.pics-go .pic-bar { margin-top: 8px; }
+.pics-link { display: flex; align-items: center; gap: 12px; min-height: 66px; padding: 10px 14px; }
+.pics-link:disabled { cursor: default; }
+.pics-link:disabled b { font-size: 0.94rem; font-weight: 500; }
+.pics-pins:not(:disabled) > svg { color: var(--p-bar); }
+@media (max-width: 360px) { .pics-link { gap: 8px; padding: 10px; } .pics-link small { white-space: nowrap; font-size: 0.8rem; } }
+@media (min-width: 760px) { .pics-home { grid-template-columns: 1.7fr 1fr 1fr; } .pics-go { grid-column: auto; } }
+
+.pica { box-sizing: border-box; max-width: 1160px; margin: 0 auto; padding: calc(10px + env(safe-area-inset-top, 0px)) 16px calc(28px + env(safe-area-inset-bottom, 0px)); }
+.pica-head { display: grid; grid-template-columns: 48px 1fr 48px; align-items: center; text-align: center; margin-bottom: 12px; }
+.pica-head h1 { font-size: 1.25rem; }
+.pica-find { display: flex; align-items: center; gap: 10px; padding: 0 14px; border: 1px solid var(--p-line); border-radius: 12px; background: var(--p-face); color: var(--p-soft); }
+.pica-find:focus-within { outline: 3px solid var(--p-bar); outline-offset: 1px; }
+.pica-find input { flex: 1; min-width: 0; height: 48px; border: 0; outline: 0; background: none; color: var(--text-primary); font: inherit; font-size: 1rem; }
+.pica-find input::placeholder { color: var(--p-soft); opacity: 1; }
+.pica-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 12px -16px 0; padding: 3px 16px; }
+.pica-chips::-webkit-scrollbar { display: none; }
+.pica-chips button { flex: none; min-height: 44px; padding: 0 16px; border: 1px solid var(--p-line); border-radius: 22px; background: var(--p-face); color: var(--text-primary); font: inherit; font-size: 0.94rem; font-weight: 600; cursor: pointer; }
+.pica-chips button[aria-pressed="true"] { background: var(--text-primary); border-color: transparent; color: var(--bg-primary); }
+.pica-list h2 { font-size: 1.05rem; margin: 18px 0 10px; }
+.pica-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.pica-tile { position: relative; display: flex; flex-direction: column; border: 0; padding: 0 0 12px; border-radius: 14px; overflow: hidden; background: var(--p-face); color: var(--text-primary); font: inherit; text-align: left; cursor: pointer; }
+.pica-tile > svg, .pica-art { display: block; width: 100%; aspect-ratio: 180 / 100; overflow: hidden; }
+.pica-art { aspect-ratio: 180 / 130; }
+.pica-art svg { display: block; width: 100%; height: 100%; }
+.pica-tile b { margin: 8px 12px 0; font-size: 1rem; line-height: 1.4; }
+.pica-tile b[lang] { font-family: 'Noto Sans JP', 'Hiragino Sans', sans-serif; font-size: 1.1rem; line-height: 1.7; }
+.pica-tile rt { font-size: .6em; font-weight: 500; color: var(--p-soft); }
+.pica-tile small { margin: 0 12px; font-size: 0.85rem; line-height: 1.5; color: var(--p-soft); }
+.pica-tile .pic-bar { margin: auto 12px 0; flex: none; height: 5px; }
+.pica-tile small + .pic-bar { margin-top: 6px; }
+.pics-pin { position: absolute; top: 8px; right: 8px; padding: 4px 9px; border-radius: 12px; background: #ffd166; color: #2b2000; font-size: 0.8rem; font-weight: 700; line-height: 1.3; }
+.pica-none { padding: 40px 0; text-align: center; color: var(--p-soft); }
+@media (min-width: 700px) { .pica { padding-left: 28px; padding-right: 28px; } .pica-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; } }
+
 .pic-bar { display: block; height: 6px; border-radius: 3px; background: var(--p-line); overflow: hidden; }
 .pic-bar i { display: block; height: 100%; border-radius: 3px; background: var(--p-bar); transition: width .25s; }
-.pics-dots { display: flex; justify-content: center; gap: min(7px, 1.1vw); margin-top: 12px; }
-.pics-dots i { width: 8px; height: 8px; border-radius: 4px; background: var(--p-line); transition: width .2s; }
-.pics-dots i.on { width: 22px; background: var(--p-bar); }
-@media (max-width: 700px) { .pics-dots { gap: 2px; } .pics-dots i { height: 5px; } .pics-dots i.on { width: 16px; flex: none; } }
 
 .pic-round { flex: none; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--p-line); background: var(--p-face); color: var(--text-primary); cursor: pointer; }
 .pic-round:disabled { opacity: .35; cursor: default; }
@@ -35,11 +62,12 @@
 
 .pic { position: fixed; inset: 0; z-index: 2000; overflow-y: auto; overscroll-behavior: contain; background: var(--bg-primary); color: var(--text-primary); font-family: 'Inter', 'Noto Sans TC', 'Noto Sans JP', sans-serif; }
 .pic-in { box-sizing: border-box; min-height: 100%; height: 100%; display: flex; flex-direction: column; padding: calc(10px + env(safe-area-inset-top, 0px)) 0 calc(14px + env(safe-area-inset-bottom, 0px)); }
-.pic-top { flex: none; display: grid; grid-template-columns: 48px 1fr 48px; align-items: center; gap: 0 12px; padding: 0 16px 12px; text-align: center; }
+.pic-top { flex: none; display: grid; grid-template-columns: 76px 1fr 76px; align-items: center; gap: 0 8px; padding: 0 16px 12px; text-align: center; }
 .pic-top h1 { font-size: 1.25rem; line-height: 1.3; }
 .pic-top p { font-size: 0.875rem; color: var(--p-soft); }
 .pic-top .pic-bar { grid-column: 1 / -1; margin-top: 10px; }
 .pic-back span { display: none; }
+.pic-other { min-height: 44px; padding: 0 4px; border: 1px solid var(--p-line); border-radius: 12px; background: var(--p-face); color: var(--text-primary); font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer; }
 .pic-cats { display: none; }
 .pic-main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .pic-stage { flex: 1 1 0; min-height: 210px; max-height: 470px; position: relative; display: flex; flex-direction: column; }
@@ -54,7 +82,7 @@
 .pic-pin { position: absolute; top: 12px; right: 52px; z-index: 1; display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px 0 12px; border: 0; border-radius: 22px; background: #17173a; color: #fff; font: inherit; font-size: 0.94rem; font-weight: 600; cursor: pointer; }
 .pic-pin.last { right: 36px; }
 .pic-pin[aria-pressed="true"] { background: #ffd166; color: #2b2000; }
-.pic-pin[aria-pressed="true"] path, .pics-pin path, .pic-thumbs i path { fill: currentColor; }
+.pic-pin[aria-pressed="true"] path, .pic-thumbs i path { fill: currentColor; }
 .pic-step { display: none; }
 .pic-tip { flex: none; padding: 8px 16px 0; text-align: center; font-size: 0.875rem; color: var(--p-soft); }
 .pic-thumbs { display: none; }
@@ -91,10 +119,11 @@
 /* 桌機：左邊大圖、右邊文字和按鈕 */
 @media (min-width: 900px) and (min-height: 521px) {
   .pic-in { height: auto; max-width: 1160px; margin: 0 auto; padding: 24px 28px 28px; gap: 18px; }
-  .pic-top { grid-template-columns: auto auto auto 1fr; gap: 16px; padding: 0; text-align: left; }
+  .pic-top { display: flex; gap: 16px; padding: 0; text-align: left; }
   .pic-top h1 { font-size: 1.75rem; }
   .pic-top p { font-size: 1rem; }
-  .pic-top .pic-bar { grid-column: auto; margin: 0; }
+  .pic-top .pic-bar { flex: 1; margin: 0; }
+  .pic-other { padding: 0 16px; order: 1; }
   .pic-top > div { display: contents; }
   .pic-back { width: auto; border-radius: 12px; display: flex; align-items: center; gap: 6px; padding: 0 16px; font: inherit; font-weight: 600; }
   .pic-back span { display: inline; }
