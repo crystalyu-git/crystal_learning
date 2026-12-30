@@ -91,7 +91,7 @@ function next(reply){const s=step();if(s.find){if(reply[0])tell(reply);return fi
  begin(reply)}
 // view.serve：店員要先去拿東西的話回傳 { say 畫面上的字, play(完成後呼叫), skip() }；view.cue：店員問這一句時的動作；view.act：聽懂後的反應
 function begin(reply){hintN=0;part=null;typing(0);const id=step().id;rec(step());const r=run,go=view.serve?.(m,log,id),ask=x=>{view.deal?.(m,log);view.cue?.(id,m,log);tell(join(x||['',''],step().q(m,log)));turn()};if(!go)return ask(reply);
- state='serve';const end=()=>{if(r===run&&state==='serve'){state='';ask()}};panel(`<p>${go.say}</p>`,[btn('不等了，直接繼續',()=>{if(state!=='serve')return;hush();go.skip();end()})]);if(reply[0])tell(reply);quiet(()=>{if(state==='serve')go.play(end)},r)}
+ state='serve';const end=()=>{if(r===run&&state==='serve'){state='';ask()}};panel(`<p>${go.say}</p>`,[btn('不等了，直接繼續',()=>{if(state!=='serve')return;hush();go.skip();end()})]);if(reply?.[0])tell(reply);quiet(()=>{if(state==='serve')go.play(end)},r)}
 const pins=()=>{const l=through(m).log;$('pins').innerHTML=order.filter((s,i)=>i<=at||!s.when||s.when(m,{...l,...log})).map((_,i)=>`<i class="${i<at?'on':''}"></i>`).join('')};
 
 /* ── 照店員說的去找 ── */
@@ -153,7 +153,9 @@ function start(){const r=run;hud();view.on.gate=on.gate=1;FX.sfx('door');v.gate=
 
 /* ── 結果 ── */
 const good=(s,L)=>!L.bad&&!L.hint;
-function leave(){if(state!=='end')return;const r=run;on.gate=1;FX.sfx('door');walk({...aim(...(view.exit||[[.42,1.5,1.2],[.42,1.4,3]]))},still?0:1500,()=>{if(r===run)result()})}
+// view.last(清單, 紀錄, 做完呼叫)：道別後、走出門前還想演的動作，選用
+function leave(){if(state!=='end')return;const r=run;let out=0;const go=()=>{if(r!==run||out)return;out=1;$('me').hidden=true;on.gate=1;FX.sfx('door');walk({...aim(...(view.exit||[[.42,1.5,1.2],[.42,1.4,3]]))},still?0:1500,()=>{if(r===run)result()})};
+ if(!view.last||still)return go();panel('',[btn('不等了，直接離開',go)]);view.last(m,log,go)}
 function result(){run++;state='';armed=0;hush();cap(0);const done=order.map(s=>[s,rec(s)]),n=done.filter(([s,L])=>good(s,L)).length,bad=done.filter(([s,L])=>!good(s,L));
  try{localStorage.setItem(key(),JSON.stringify({plays:(stats().plays||0)+1,r:{...Object.fromEntries(D.routes.map(x=>[x.id,times(x.id)])),[route]:times(route)+1},ok:n,all:done.length,best:Math.max(stats().best||0,Math.round(n/done.length*100)),at:Date.now()}))}catch{}
  const why=(s,L)=>good(s,L)?'一次就說對':L.off?'跟清單不一樣':L.hint>1?'看了整句':L.bad?`第 ${L.bad+1} 次說對`:'看了中文提示';
