@@ -23,7 +23,7 @@ const DW=/ぶりゅーど|ぶりゅー|こーるど|くりーむ|ばにら|だ�
 // 這次真正點到的飲料
 const dk=(m,l)=>l.take?.v===true?{d:'frap',t:'ice',s:l.size?.v||'T'}:{...(l.order?.v||m.cup),...(l.mishear?.v?{s:l.mishear.v}:{})},oops=v=>({d:v.d==='latte'?'mocha':'latte',t:ICE.test(v.d)?'hot':v.t,s:v.s}),foodOf=l=>l.soldout&&l.soldout.v!==undefined?l.soldout.v:l.food?.v;
 // 三位店員輪流
-const STAFF=[{look:{skin:'#f8cfae',hair:'#33282a',eye:'#4a3a34',badge:'そら'}},{voice:'voice/sim-cafe-guest-99.json',tall:1.05,look:{skin:'#f3c8a6',hair:'#5a4030',eye:'#3f4f4a',badge:'リト',short:1}},{voice:'voice/sim-cafe-guest-118.json',tall:1.01,look:{skin:'#f4c8a6',hair:'#3a3350',eye:'#4a3a5a',badge:'トバリ'}}];
+const STAFF=[{look:{skin:'#f8cfae',hair:'#33282a',eye:'#4a3a34',badge:'そら'}},{voice:'voice/sim-cafe-guest-99.json',tall:1.05,look:{skin:'#f3c8a6',hair:'#5a4030',eye:'#3f4f4a',badge:'リト',short:1}},{voice:'voice/sim-cafe-guest-69.json',tall:1.01,look:{skin:'#f4c8a6',hair:'#3a3350',eye:'#4a3a5a',badge:'ハナマル'}}];
 // 每次換一位店員、換一種時間天氣，不跟上次一樣
 const SKY=Stage.SKIES;let lastStaff=rnd(3),lastSky=rnd(4);const other=(n,k)=>(k+1+rnd(n-1))%n;
 Object.assign(CF,{dk,oops,foodOf,D,STAFF});
@@ -32,7 +32,7 @@ const MENU={note:'品名和價格是星巴克日本官網 2026 年 12 月的店�
 ['コーヒー',pd([['drip',415],['cold',460]])],['エスプレッソ',pd([['latte',475,'スターバックスラテ'],['soy',475],['capp',475],['amer',455],['mocha',525],['wmoc',525],['macchi',550]])],['フラペチーノ',pd([['frap',565],['fmoc',565],['fcar',580],['fvan',580]])],['ティー・その他',pd([['chai',525],['mtl',525],['hoji',545,'ほうじ茶《ちゃ》＆クラシックティーラテ'],['itea',451],['cocoa',470]])],
 ['ペストリー',pd([['scone',280,'チョコレートチャンクスコーン'],['donut',290,'シュガードーナツ'],['waffle',290,'アメリカンワッフル'],['roll',420],['pie',390,'あらびきソーセージパイ'],['quiche',490,'ベーコンとほうれん草《そう》のキッシュ']])],['ケーキ・サンドイッチ',pd([['cake',520,'ニューヨークチーズケーキ'],['mroll',490,'抹茶《まっちゃ》米粉《こめこ》ロールケーキ'],['tort',570,'チキン＆チーズホットトルティーヤ'],['sand',660,'クラブハウス石窯《いしがま》カンパーニュサンド']])]]};
 const every=Object.keys(D).flatMap(d=>ICE.test(d)?[{d,t:'ice'}]:[{d,t:'hot'},{d,t:'ice'}]);
-SIMS.push({menu:MENU,extra:()=>[...every.flatMap(v=>[`${cup(v)}の、`,`${cup(v)}です。`]),...Object.values(FOOD).flatMap(x=>[`${x[0]}ですね。`,`${x[0]}は、`])],id:'cafe-guest',title:'カフェ',name:'星巴克・客人',who:'店員',voice:'voice/sim-cafe-guest.json',cast:{staff:16,me:2},credit:'四国めたん、九州そら、離途、夜語トバリ',staff:STAFF,amb:'voice/amb-cafe.mp3',
+SIMS.push({menu:MENU,extra:()=>[...every.flatMap(v=>[`${cup(v)}の、`,`${cup(v)}です。`]),...Object.values(FOOD).flatMap(x=>[`${x[0]}ですね。`,`${x[0]}は、`])],id:'cafe-guest',title:'カフェ',name:'星巴克・客人',who:'店員',voice:'voice/sim-cafe-guest.json',cast:{staff:16,me:2},credit:'四国めたん、九州そら、離途、満別花丸',staff:STAFF,amb:'voice/amb-cafe.mp3',
 routes:[{id:'store',name:'店內喝',intro:'想在店裡坐一下。點一杯飲料，看要不要配點心，再到燈下面拿飲料。'},{id:'togo',name:'外帶',intro:'買了就走。幫自己和同事點飲料，跟店員說要帶走。'},{id:'custom',name:'問推薦、客製化',intro:'不知道喝什麼，先問店員什麼受歡迎。再換牛奶、調整鮮奶油。'}],
 demo:{twist:'',cup:{d:'latte',t:'hot',s:'T'},cup2:null,place:'in',mug:true,food:'scone',heat:true,cus:'soy',wh:'more',bag:false,pay:'card',rec:false,take:true},
 demoLog:{order:{v:{d:'latte',t:'hot',s:'T'}},food:{v:'cake'},cus:{v:'soy'},pay:{v:'cash'},place:{v:'in'}},

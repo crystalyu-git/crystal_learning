@@ -37,12 +37,12 @@ const card=(t,ks)=>ks.split(' ').map(k=>[t[k][4]||t[k][0],t[k][1],`${t[k][3]}円
 const MENU={note:'菜名和價格參考 Denny’s（デニーズ）日本官網 2026 年 12 月的菜單，都是含稅價，每家店多少不一樣。點餐時說簡單的名字就好，例如「オムライスをください」。',list:[['ステーキ・グリル',card(MAIN,'sir cut chik stew')],['ハンバーグ',card(MAIN,'wafu oro beef')],['ごはん・パスタ',card(MAIN,'omu doria carb meat tara')],
 ['セット・ドリンクバー',[['サラダセット（ライスかパン付《つ》き）','沙拉加白飯或麵包','495円'],['スープセット（ライスかパン付《つ》き）','玉米濃湯加白飯或麵包','330円'],['ドリンクバー','飲料吧，搭配餐點的價格','495円']]],['サイドメニュー',card(SIDE,'salad pote ebi kaki kara corn oni')],['デザート',card(DES,'cake tira pan matcha choc puri shira ice')],['おこさまメニュー',card(KID,'lunch komu curry udon ramen kpan')]]};
 // 三位店員，長相、名牌、聲音各不相同。look 給 person()，voice 是那位店員的錄音（第一位在主要那包裡）
-const STAFF=[{look:{skin:'#f4c8a6',hair:'#2f2a3a',eye:'#4a3a5a',badge:'トバリ'}},{voice:'voice/sim-restaurant-guest-100.json',tall:1.05,look:{skin:'#f3c8a6',hair:'#4a3428',eye:'#3f4a3a',badge:'クロサワ',short:1}},{voice:'voice/sim-restaurant-guest-53.json',tall:1.03,look:{skin:'#f0c4a0',hair:'#8d8a8c',brow:'#6f6a6c',eye:'#3a3230',badge:'ソウリン',short:1,old:1}}];
+const STAFF=[{look:{skin:'#f4c8a6',hair:'#2f2a3a',eye:'#4a3a5a',badge:'ハナマル'}},{voice:'voice/sim-restaurant-guest-100.json',tall:1.05,look:{skin:'#f3c8a6',hair:'#4a3428',eye:'#3f4a3a',badge:'クロサワ',short:1}},{voice:'voice/sim-restaurant-guest-53.json',tall:1.03,look:{skin:'#f0c4a0',hair:'#8d8a8c',brow:'#6f6a6c',eye:'#3a3230',badge:'ソウリン',short:1,old:1}}];
 // 每次換一位店員、換一種時間天氣，不跟上次一樣
 const SKY=['noon','dusk','night','rain'];let lastStaff=rnd(3),lastSky=rnd(4);const other=(n,k)=>(k+1+rnd(n-1))%n;
 RG.STAFF=STAFF;
 SIMS.push({menu:MENU,extra:()=>[...Object.values(ALL).flatMap(x=>[`${x[0]}、`,`${x[0]}ですね。`]),...Object.values(MAIN).flatMap(x=>[`${x[0]}は、`,`${x[0]}です。`,`${x[0]}を、`]),...[...Object.values(SET),...Object.values(BR),['ドリンクバー']].map(x=>`${x[0]}、`)],
-id:'restaurant-guest',title:'レストラン',name:'餐廳・客人',who:'店員',voice:'voice/sim-restaurant-guest.json',cast:{staff:118,me:2},credit:'四国めたん、夜語トバリ、黒沢冴白、麒ヶ島宗麟',staff:STAFF,amb:'voice/amb-restaurant.mp3',
+id:'restaurant-guest',title:'レストラン',name:'餐廳・客人',who:'店員',voice:'voice/sim-restaurant-guest.json',cast:{staff:69,me:2},credit:'四国めたん、満別花丸、黒沢冴白、麒ヶ島宗麟',staff:STAFF,amb:'voice/amb-restaurant.mp3',
 routes:[{id:'meal',name:'和朋友吃飯',intro:'和朋友去家庭餐廳吃飯。說幾個人、選座位，點自己的主餐和套餐，最後到收銀台結帳。'},{id:'steak',name:'一個人吃牛排',intro:'今天一個人吃好一點。點牛排，說清楚要幾分熟、什麼醬、配飯還是麵包。'},{id:'kids',name:'帶小孩',intro:'帶小孩來吃飯。要兒童椅、說有沒有過敏，幫小孩點餐，再跟店員要小盤子。'}],
 demo:{twist:'',n:2,ppl:{a:2,k:1},name:'rin',chair:true,seat:'win',main:'wafu',dn:'med',sauce:'oro',set:'salad',bread:'rice',size:'big',alg:'egg',kid:'udon',drink:true,side:null,des:'cake',split:'one',point:false,pay:'card',ryo:false},
 demoLog:{main:{v:'wafu'},set:{v:'salad'},bread:{v:'rice'},drink:{v:true},pay:{v:'card'}},
