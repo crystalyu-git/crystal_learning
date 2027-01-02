@@ -524,7 +524,7 @@ function handleTelegramMessage(e, message) {
         meaning: parsed.meaning,
         example: parsed.example,
         category: '每日一句',
-        audioUrl: '',
+        audioUrl: '', // 訊息附的語音不存，發音用系統語音
         imageUrl: '',
         lang: 'ja-JP',
         level: 0,
@@ -533,50 +533,13 @@ function handleTelegramMessage(e, message) {
         reviewCount: 0,
     };
 
-    // 訊息若附帶語音/音檔（例如發音檔），下載後存到 Drive，填入 audioUrl
-    const audioUrl = saveTelegramAudioIfPresent(message, card.lang);
-    if (audioUrl) card.audioUrl = audioUrl;
-
     const saved = JSON.parse(saveCard(card).getContent());
     if (!saved.success) {
         telegramReply(chatId, `⚠️ 沒有存成功：${parsed.word}（${saved.error}），請再轉發一次。`);
         return telegramResponse({ success: false });
     }
-    telegramReply(chatId, `✅ 已新增：${parsed.word}${audioUrl ? '（含發音檔）' : ''}`);
+    telegramReply(chatId, `✅ 已新增：${parsed.word}`);
     return telegramResponse({ success: true });
-}
-
-// 若 Telegram 訊息附帶語音（voice）或音檔（audio），下載後上傳到 Google Drive，
-// 回傳分享連結；沒有附帶或處理失敗則回傳 null（不影響卡片本身寫入）
-function saveTelegramAudioIfPresent(message, lang) {
-    const media = message.voice || message.audio;
-    if (!media || !media.file_id) return null;
-
-    try {
-        const token = PropertiesService.getScriptProperties().getProperty('TELEGRAM_BOT_TOKEN');
-        const blob = downloadTelegramFile(media.file_id, token);
-        const mimeType = media.mime_type || 'audio/ogg';
-        const filename = media.file_name || `telegram_${Date.now()}.${(mimeType.split('/')[1] || 'ogg')}`;
-        const base64Data = Utilities.base64Encode(blob.getBytes());
-
-        const result = JSON.parse(uploadAudio(base64Data, filename, mimeType, lang).getContent());
-        return result.success ? result.url : null;
-    } catch (err) {
-        return null;
-    }
-}
-
-// 透過 Telegram Bot API 的 getFile 取得檔案路徑，再下載實際檔案內容
-function downloadTelegramFile(fileId, token) {
-    const infoRes = UrlFetchApp.fetch(
-        `https://api.telegram.org/bot${token}/getFile?file_id=${encodeURIComponent(fileId)}`,
-        { muteHttpExceptions: true }
-    );
-    const info = JSON.parse(infoRes.getContentText());
-    if (!info.ok) throw new Error('getFile failed: ' + (info.description || ''));
-
-    const fileUrl = `https://api.telegram.org/file/bot${token}/${info.result.file_path}`;
-    return UrlFetchApp.fetch(fileUrl, { muteHttpExceptions: true }).getBlob();
 }
 
 // Telegram webhook 專用回應：ContentService.createTextOutput() 對 Telegram 而言會觸發
