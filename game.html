@@ -182,7 +182,7 @@ h1 { font-size: 34px; line-height: 1.15; margin: 4px 0 2px; }
   <p id="credit">語音：VOICEVOX:四国めたん、VOICEVOX:剣崎雌雄、VOICEVOX:黒沢冴白、VOICEVOX:離途、VOICEVOX:冥鳴ひまり、VOICEVOX:春日部つむぎ、VOICEVOX:夜語トバリ、VOICEVOX:麒ヶ島宗麟、VOICEVOX:九州そら、VOICEVOX:東北イタコ、VOICEVOX:満別花丸、VOICEVOX:栗田まろん、VOICEVOX:後鬼、VOICEVOX:波音リツ、VOICEVOX:東北きりたん、VOICEVOX:小夜/SAYO、VOICEVOX:猫使ビィ</p>
 </main>
 <script>window.JP_GAME=1</script>
-<script src="follow.js?v=2.98"></script>
+<script src="follow.js?v=2.99"></script>
 <script>
 {
 const $ = s => document.querySelector(s);
@@ -1368,7 +1368,7 @@ function buildArashi() {
   for (let i = 0; i < 7; i++) for (const z of [-7, -9]) lathe([-9 + i * 3, -1.2, z], .17, .15, 2.1, wood);
   person(-1.75, 1.22, -7.5, '#7a94c4', {}); person(0, 1.22, -7.5, '#c4b45a', {}); person(1.75, 1.22, -7.5, '#e8705a', {});
   parasol(1.95, 2.5, -7.3, '#a81c1c', '#ff5a3c', { region: 0 }); parasol(-1.95, 2.5, -7.3, '#1f4a94', '#6aa8e8', { region: 0 });
-  lathe([0, 2.98, -7.5], .3, .28, .04, M('#b8963a', '#ffe48a', { len: .14, wid: .05, cap: 1 })); lathe([0, 3, -7.5], .17, .14, .17, M('#b8963a', '#ffe48a', { len: .12, wid: .05, cap: 1 }));
+  lathe([0, 2.99, -7.5], .3, .28, .04, M('#b8963a', '#ffe48a', { len: .14, wid: .05, cap: 1 })); lathe([0, 3, -7.5], .17, .14, .17, M('#b8963a', '#ffe48a', { len: .12, wid: .05, cap: 1 }));
   // 山、對岸、櫻花
   for (let i = 0; i < 10; i++) ball([-24 + i * 7.2, -3, -34], [7, 6.4 + (i * 37 % 5) * .8, 4], M(['#4a3a7a', '#5a4484', '#3f4a7a'][i % 3], ['#b87a94', '#c88a8a', '#8a8ab4'][i % 3], { region: 4, len: 1.9, wid: .6, k: .45, tilt: .6, cover: 1.5 }));
   for (let i = 0; i < 12; i++) ball([-10 + i * 1.9, -.7, -27 - i % 2], [1.5, 1.3 + (i * 53 % 4) * .25, 1.2], M(['#3f5a4a', '#e07a94', '#4a6a4a'][i % 3], ['#a4b474', '#ffc4c8', '#c4b870'][i % 3], { region: 4, len: .8, wid: .28, cover: 1.6 }));
@@ -1586,7 +1586,7 @@ function buildInnHall() {
   quad([-3, 0, 5.4], [6, 0, 0], [0, 0, -4.6], M('#4a4a62', '#a8a0a8', { ...G, len: .34, wid: .13 })); quad([-3, 3.1, -3], [6, 0, 0], [0, 0, 8.4], M('#4a2c26', '#b07a4c', { ...G, len: .5, wid: .14, k: .45 }));
   quad([-3, .35, .8], [6, 0, 0], [0, 0, -3.8], M('#6a3a20', '#f0b46c', { ...G, len: .6, wid: .13 })); box(0, .12, .82, 6, .23, .12, trim);
   quad([-3, 0, 5.4], [0, 0, -8.4], [0, 3.1, 0], plaster); quad([3, 0, -3], [0, 0, 8.4], [0, 3.1, 0], plaster);
-  quad([-.45, 0, -3], [3.45, 0, 0], [0, 3.1, 0], plaster); quad([-3, 0, -3], [.75, 0, 0], [0, 3.1, 0], plaster); quad([-2.25, 2.75, -3], [1.8, 0, 0], [0, .35, 0], wood); box(-2.95, .35, -2.95, .12, 2.75, .12, trim); box(-2.6, 2.98, -2.95, .8, .12, .12, trim);
+  quad([-.45, 0, -3], [3.45, 0, 0], [0, 3.1, 0], plaster); quad([-3, 0, -3], [.75, 0, 0], [0, 3.1, 0], plaster); quad([-2.25, 2.75, -3], [1.8, 0, 0], [0, .35, 0], wood); box(-2.95, .35, -2.95, .12, 2.75, .12, trim); box(-2.6, 2.99, -2.95, .8, .12, .12, trim);
   for (const x of [-2.25, -.45, 2.95]) box(x, .35, -2.93, .14, 2.75, .14, trim); box(.2, 2.72, -2.92, 5.8, .12, .12, trim);
   // 鞋櫃：上面四格開著，寫 1～4；下面是櫃子
   const box4 = M('#5a2f1c', '#d08a4c', { ...G, len: .2, wid: .06, k: .66 }), sz = .9; box(-1.95, 0, sz, 2.1, .72, .4, M('#4a2a1c', '#b87440', { ...G, len: .26, wid: .08, k: .6 })); quad([-2.95, .72, sz - .12], [2, 0, 0], [0, .62, 0], M('#1c1220', '#5a3a34', { ...G, len: .18, wid: .07, k: .4 }));
@@ -2354,7 +2354,7 @@ void main(){
 }`;
 const FS = `#version 300 es
 precision highp float; in vec2 vq; in vec3 vCol; in float vSeed; out vec4 o;
-float h(float n){ return fract(sin(n*12.9898+vSeed*4.1)*43758.5453); }
+float h(float n){ return fract(sin(n*12.9998+vSeed*4.1)*43758.5453); }
 float nz(float x){ float i=floor(x),f=fract(x); return mix(h(i),h(i+1.),f*f*(3.-2.*f)); }
 void main(){
   float y=vq.y*4.+4., fw=clamp(1.-fwidth(y)*.9,0.,1.);
