@@ -28,7 +28,7 @@
 .sop h3{margin:0 0 6px;font-size:16px;line-height:1.5}.sop h3::before{content:counter(s) ". "}.sop.no h3::before{content:none}
 .ln{display:flex;align-items:center;gap:6px}.ln+.ln{margin-top:4px}
 .ln .go{flex:1;text-align:left;background:none;border-radius:12px;padding:6px 10px;min-height:48px;font-size:19px;line-height:1.9}.ln .go small,.ln .go em{display:block;font-style:normal;font-size:14px;line-height:1.5;color:#5b5075}
-.ln.st .go{font-size:17px;color:#2f6a48}.ln.st .go::before{content:"店員";font-size:13px;font-weight:700;margin-right:8px}
+.ln.st .go{font-size:17px;color:#2f6a48}.ln.st .go::before{content:attr(data-w);font-size:13px;font-weight:700;margin-right:8px}
 .ln .go:hover,.ln .go.now{background:#efe3cf}.ln .mk{width:46px;height:46px}
 .sop .vary{padding:4px 10px 0;font-size:14px;line-height:1.8;color:#5b5075}
 .enter{position:sticky;bottom:0;margin:20px -20px -28px;padding:14px 20px calc(14px + env(safe-area-inset-bottom,0px));background:#fff7ea;border-top:1px solid #2c254826;display:flex;gap:10px}

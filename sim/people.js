@@ -9,7 +9,7 @@ function person(o){
  const limb=(r,s,m,p)=>{const c=put(new T.CylinderGeometry(s,r,1,20),m,0,0,0,p),e=[ball(r,m,0,0,0,p),ball(s,m,0,0,0,p)];return(a,b)=>{A.set(...a);V.set(...b);e[0].position.copy(A);e[1].position.copy(V);V.sub(A);const l=V.length();c.position.copy(A).addScaledVector(V,.5);c.scale.y=l;c.quaternion.setFromUnitVectors(Y1,V.divideScalar(l))}};
  // 手勢：手肘、袖口、手腕、手，x 是往外。只給手肘和手的，中間自己算
  const mid=(e,h)=>[e,e.map((v,i)=>v+(h[i]-v)*.55),e.map((v,i)=>v+(h[i]-v)*.88),h],REST=[[.215,1.03,.03],[.18,.995,.15],[.14,.985,.22],[.125,.982,.243]];
- const POSE={rest:[REST,REST],carry:[mid([.225,1.0,.04],[.15,1.02,.31]),mid([.225,1.0,.04],[.15,1.02,.31])],reach:[mid([.2,1.04,.13],[.14,.93,.4]),mid([.2,1.04,.13],[.14,.93,.4])],write:[mid([.2,1.02,.08],[.055,1.06,.25]),mid([.21,1.03,.06],[.015,1.1,.27])],
+ const POSE={rest:[REST,REST],phone:[mid([.245,1.16,.1],[.158,1.42,.06]),REST],carry:[mid([.225,1.0,.04],[.15,1.02,.31]),mid([.225,1.0,.04],[.15,1.02,.31])],reach:[mid([.2,1.04,.13],[.14,.93,.4]),mid([.2,1.04,.13],[.14,.93,.4])],write:[mid([.2,1.02,.08],[.055,1.06,.25]),mid([.21,1.03,.06],[.015,1.1,.27])],
   right:[mid([.27,1.09,.05],[.4,1.17,.2]),REST],left:[REST,mid([.27,1.09,.05],[.4,1.17,.2])],give:[mid([.2,1.05,.13],[.05,1.03,.41]),mid([.2,1.05,.13],[.05,1.03,.41])]};
  const arms=[];
  // 身體：制服、領子、直條、名牌
