@@ -852,7 +852,7 @@ function tgApi(method, payload) {
     return JSON.parse(res.getContentText() || '{}');
 }
 
-// 目前進行中的那一筆（同一時間只會有一筆）：{ id, snoozeUntil }
+// 目前進行中的那一筆（同一時間只會有一筆）：{ id, snoozeUntil, sentAt（最近一次發出或打開的時間）}
 function getActiveBreak() {
     try {
         return JSON.parse(PropertiesService.getScriptProperties().getProperty('BREAK_ACTIVE') || 'null');
@@ -1086,7 +1086,7 @@ function sendBreakReminder(type, idPrefix) {
     const row = sheet.getLastRow();
     const messageId = sendBreakMessage(rec);
     writeBreakFields(sheet, row, { messageId: messageId });
-    setActiveBreak({ id: rec.id, snoozeUntil: 0 });
+    setActiveBreak({ id: rec.id, snoozeUntil: 0, sentAt: now });
     return rec.id;
 }
 
@@ -1098,7 +1098,7 @@ function resendSnoozedBreak(active) {
     if (rec.status !== 'snoozed') { setActiveBreak({ id: active.id, snoozeUntil: 0 }); return; }
     const messageId = sendBreakMessage(rec);
     writeBreakFields(sheet, row, { status: 'pending', messageId: messageId });
-    setActiveBreak({ id: active.id, snoozeUntil: 0 });
+    setActiveBreak({ id: active.id, snoozeUntil: 0, sentAt: Date.now() });
 }
 
 // ── 滑手機計時 ──
@@ -1166,6 +1166,12 @@ function startPhoneTimer(fromTg) {
     }
 }
 
+// 這則提醒是不是還在進行中：延後時間還沒到，或 20 分鐘內才發出／打開。
+// 沒做完的提醒要等下一則來才會結案，下班後、假日或上次滑手機留下的會一直掛著，不能算進行中
+function isBreakLive(active, now) {
+    return active.snoozeUntil > now || now - (Number(active.sentAt) || 0) < PHONE_TIMER_MIN * 60 * 1000;
+}
+
 // 計時到了（breakTick 呼叫，已持有 lock）
 // phone.breakId 是「目前在等回應的那則」：滑手機自己發的，或是蓋掉它／讓它延後的上班排程提醒。
 // 上班時間排程每 20 分一則（:10 / :30 / :50），滑手機的提醒幾乎都會在下次計時到之前被蓋掉，
@@ -1192,8 +1198,9 @@ function phoneTimerDue(phone) {
         return;
     }
     const now = Date.now();
-    // 有別的提醒（上班的排程提醒）還沒結束：不要蓋掉它，滑手機這邊晚 20 分再說，下次改看那則有沒有理
-    if (active && active.id !== phone.breakId) {
+    // 有別的提醒（上班的排程提醒）還沒結束：不要蓋掉它，滑手機這邊晚 20 分再說，下次改看那則有沒有理。
+    // 很久以前留下來的不算，直接發新的（發的時候會把舊的結案），不然會晚 20 分、還多算一次沒理
+    if (active && active.id !== phone.breakId && isBreakLive(active, now)) {
         setPhoneTimer(Object.assign({}, phone, { dueAt: now + PHONE_TIMER_MIN * 60 * 1000, breakId: active.id, ignored: ignored }));
         return;
     }
@@ -1316,7 +1323,7 @@ function loadBreakForAction(body) {
 // 已經打開在做了，就別再重送延後的提醒
 function stopSnoozeIfActive(id) {
     const active = getActiveBreak();
-    if (active && active.id === id && active.snoozeUntil) setActiveBreak({ id: id, snoozeUntil: 0 });
+    if (active && active.id === id && active.snoozeUntil) setActiveBreak({ id: id, snoozeUntil: 0, sentAt: Date.now() });
 }
 
 function markBreakDone(sheet, row, rec, fields) {
